@@ -1,0 +1,50 @@
+# Burst lane, warm variant: lives on the fork's default branch so every run shares main's cache scope.
+# Dispatched by the rtest burst dispatcher with inputs.branch = a burst/<sha10>-<stamp>-<p|n|b> snapshot branch; the job checks that branch out.
+name: burst-warm
+run-name: burst ${{ inputs.branch }}
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: burst snapshot branch
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  batch:
+    runs-on: ${{ contains(inputs.branch, '-b') && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: ${{ inputs.branch }}
+          persist-credentials: false
+      - id: go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: contains(inputs.branch, '-n') || contains(inputs.branch, '-b')
+        with:
+          node-version: "22"
+      - name: Run batch
+        env:
+          BURST_BRANCH: ${{ inputs.branch }}
+        run: bash .github/burst/run.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: burst
+          retention-days: 2
+          if-no-files-found: warn
+          path: burst-out/
