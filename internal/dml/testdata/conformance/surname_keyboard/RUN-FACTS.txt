@@ -1,6 +1,6 @@
 Capture date: 2026-11-13 UTC (2026-11-12 Pacific). Native capture of the surname fuzzy rules (plan Q2, panels A to I plus Lead mirrors of B and D).
 Org: one fresh 30-day Developer Edition scratch org from a campaign Dev Hub, default Contact and Lead duplicate rules (Standard_Contact_Duplicate_Rule, Standard_Lead_Duplicate_Rule). The Dev Hub active scratch record went from 1 to 0 after deletion and the local target no longer resolves.
-Frozen predictions: Glade capture branch 7b860d462 with GLADE_STANDARD_DUPLICATE_RULES=on, run through glade exec at API 67.0 with the same Apex helper, before each native run. frozen/predicted-stage1.json (panels A, B, C, D, E, F, G; 42 methods), frozen/predicted-stage1b.json (panel B2, below), frozen/predicted-stage2.json (panels H and I, whose positives were chosen from native stage 1 positives, then predicted before the stage 2 org run). Hashes of the helper source, the pair lists and the predictions are listed below.
+Frozen predictions: Glade campaign/v039-duplicate-test-reliability 7b860d462 with GLADE_STANDARD_DUPLICATE_RULES=on, run through glade exec at API 67.0 with the same Apex helper, before each native run. frozen/predicted-stage1.json (panels A, B, C, D, E, F, G; 42 methods), frozen/predicted-stage1b.json (panel B2, below), frozen/predicted-stage2.json (panels H and I, whose positives were chosen from native stage 1 positives, then predicted before the stage 2 org run). Hashes of the helper source, the pair lists and the predictions are listed below.
 Panel B stage 1 used trailing vowels (all equal match key, native 100, Glade 100) and did not test the Rynk shape. Panel B2 replaces it: 12 fresh pairs with consonant trailing letters and equal Metaphone 3 codes (3 to 4 letters and 4 to 5 letters), Contact and Lead, both directions. B2 predictions were frozen before its run.
 Design: one helper method per case, one Apex expression per case, typed AssertException, frame OBS|method|isTest|length|payload|ENDOBS. The deliberately raised assertion rolled back each transaction. Seeds carry exact first name Brannock and a per-pair email; Lead rows carry a distinct Company per pair. Each method holds only distinct stems, and each direction is its own method, so no pair can reach another pair's seed. Every method ends with an exact positive control and an unrelated negative control that are asserted inside Apex. Each entry records both Datacloud.FindDuplicates and Database.insert(row,false): label, int confidence and raw decimal string (label=int~raw), rule name (asserted), isAllowSave ('!' marks false), saved count. IDs are compared inside Apex; only labels are exported. Raw decimals were whole numbers in every observation.
 APIs 62.0 and 67.0, routes anonymous and @IsTest, each combination run twice (repeat 1 and 2). Helper and test classes were redeployed at each API and ApexClass.ApiVersion was read back through Tooling API. The driver fails on Apex log truncation or exhaustion text, a missing or incomplete frame, a route mismatch, or a class API mismatch.
@@ -19,3 +19,23 @@ frozen/predicted-stage1b.json sha256: b80deadb1cc3c1859bf8b0df3532922e5438a7eece
 frozen/predicted-stage2.json sha256: 93fddebaa82ae99734f4bc9c1c5b3394803c3e4141430bc58eb9e75d5b07815b
 org.tsv sha256: 249ad246da237d8a84970a70cf2982cc22f2b30b3025357bc436490b189b06dc
 comparison.tsv sha256: e28fd2dd213af7d62e099c0550ab08b2c5c88adb64916c42a40889195c7cad28
+
+Salesforce native run
+
+Source API versions: 50.0, 51.0, 52.0, 53.0, 54.0, 55.0, 56.0, 57.0, 58.0, 59.0, 60.0, 61.0, 63.0, 64.0, 65.0, 66.0, 68.0
+Captured at: 2026-12-07
+Observed outcomes: org.tsv
+
+Follow-up capture used one fresh Developer Edition scratch org with the standard
+Contact and Lead duplicate rules. The three stages used their original helper
+bodies and method names. Stage and API suffixes on the class names let all helper
+and test classes coexist. Tooling API readback confirmed both class API versions
+for each stage. Execute Anonymous and synchronous named Apex tests ran at the
+matching API. Each method ran twice per route, and the typed assertion frame
+validated the method, route flag, and payload length.
+
+All 4,216 follow-up observations match their corresponding historical API 62.0
+observations byte for byte. The original 496 observations are preserved.
+Expanded org.tsv sha256: 57e24a238fff243e84b7fbdf42c6636ade5744a264cd360e53f068b6540c42b6
+Scratch org deletion was verified by the Dev Hub active scratch record count
+changing from one to zero and by the local CLI listing.

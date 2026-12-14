@@ -6,7 +6,6 @@ canonicalTask: /guide/support-map
 # What Glade runs locally
 
 <script setup>
-import LocalTrace from '../../.vitepress/theme/LocalTrace.vue'
 import GladeSupportExplorer from '../../.vitepress/theme/GladeSupportExplorer.vue'
 import releaseManifest from '../../release-manifest.json'
 
@@ -18,27 +17,21 @@ const releaseUrl = `https://github.com/glade-sh/glade/releases/tag/${stable}`
 
 <div class="docs-intro">
   <p class="docs-intro-eyebrow">Capabilities</p>
-  <p>Check which Apex APIs run locally and which need Salesforce.
-  See <a href="#project-fit">project fit</a> and <a href="#release-evidence-and-scope">release evidence</a>.</p>
+  <p>Use this page to see what Glade runs locally, what runs with named limits, and what still requires Salesforce or a plugin.</p>
+  <p>Deciding on a pilot? Jump to <a href="#project-fit">Does Glade fit this project?</a> or the <a href="#release-evidence-and-scope">current release evidence</a>.</p>
 </div>
 
 <GladeSupportExplorer />
 
 ## Does Glade fit this project? {#project-fit}
 
-<LocalTrace view="support" />
-
 Pick the row that matches the path you want to run. Each row names the next step.
-
-<div class="glade-step-table">
 
 | Fit | What it covers | Next step |
 | --- | --- | --- |
 | Good first pilot | A bounded test that uses locally modeled behavior: Apex parse, check, and test, SOQL, DML, triggers, and SObjects, with callouts and live side effects mocked. | Run one named test in the [Quickstart](/guide/quickstart). Keep your Salesforce validation gate. |
 | Needs a compatibility check | Paths that involve permissions and sharing, automation (Flow, assignment rules, duplicate rules), managed packages, or modeled services such as messaging, HTTP and SOAP mocks, and search. These run locally with named limits. | Look the area up in the [capability lookup](#support-explorer-heading) and read [known limitations](/guide/known-limitations). Confirm the exact behavior in Salesforce. |
 | Requires Salesforce | Hosted services and final validation: live OAuth and sessions, deployment and retrieval, hosted Tooling objects, approval routing, Experience Cloud configuration, and email, notification, and event delivery. DataWeave and Slack are unsupported. | Test those paths in an org. See [Requires Salesforce](#requires-salesforce) below and [known limitations](/guide/known-limitations). |
-
-</div>
 
 ## Release evidence and scope
 
@@ -47,27 +40,24 @@ Salesforce validation gate for your project.
 
 ### Current stable release
 
-**Stable download: Glade {{ releaseManifest.version }}.** See the
-<a :href="authorityUrl">release authority</a> for the tagged commit and
-its checks, or read the <a :href="releaseUrl">release notes</a>.
+| Release | Checks passed against Salesforce | Published evidence |
+| --- | --- | --- |
+| {{ stable }} | 477 of 477 required checks, including 412 compiler, 53 runtime, and 12 lifecycle checks (totals verified for v0.3.16) | <a :href="authorityUrl">Release authority</a>, [Salesforce Correctness run](https://github.com/glade-sh/glade-tools/actions/runs/45769809160/attempts/1) for v0.3.16, and <a :href="releaseUrl">release notes</a> |
 
-### Historical Salesforce validation {#verified-example}
-
-**{{ verifiedVersion }}** passed 477 of 477 required checks, including 412 compiler, 53 runtime, and 12 lifecycle checks.
-The [Salesforce Correctness run](https://github.com/glade-sh/glade-tools/actions/runs/45769809160/attempts/1)
-records those totals in `salesforce-correctness-evidence`.
-These are Salesforce-run release checks for that version; they are not results of the local sample on this page.
+<p v-if="stable !== verifiedVersion"><strong>Totals are for {{ verifiedVersion }}.</strong> The current stable release is {{ stable }}. Read its <a :href="releaseUrl">release notes</a> and authority file for its own check totals.</p>
 
 The full CodeQL scan for v0.3.16 did not finish, so its results were not
 uploaded. Required CI, the Security workflow, and the Salesforce Correctness
 check passed on the release commit. See [Security & trust](/guide/security-trust)
 for the scan limits.
 
-See [earlier releases](#earlier-releases) for previous results.
+The release authority file identifies the check and links it to the tagged
+commit. The linked run's `salesforce-correctness-evidence` artifact contains
+the check totals. Earlier releases are listed under
+[Earlier releases](#earlier-releases).
 
-### Catalog scope
-
-The search results at the top of the page describe selected local behavior. The generated capability catalog is
+**Stable download: Glade {{ releaseManifest.version }}.** The search results at
+the top of the page describe selected local behavior. The generated capability catalog is
 incomplete: its Flow limits and Platform Cache entries summarize selected behavior, and an absent
 entry is not a support claim. Check the [Apex support reference](/reference/apex-support)
 and [automation guide](/guide/automation) as well. Checked Apex and runtime
@@ -85,15 +75,17 @@ above lists the checks that ran for a specific release.
 
 The supported window is **Apex 62.0-68.0, LWC and Visualforce 59.0-67.0**.
 Apex source API below 62.0 is unsupported, even when the loader preserves the
-version. HTTP Execute Anonymous admits source API 65.0, 66.0, 67.0, and 68.0.
+version. Execute Anonymous admits Tooling GET at API 50.0–68.0, Tooling POST at 65.0–68.0, and SOAP at 65.0–68.0.
 Explicit LWC bundle versions must be whole versions from 59.0 through 68.0;
 unversioned bundles use compiler default 68.0. The supported LWC window still
 ends at 67.0. Local HTTP endpoints
 separately support 60.0, 65.0, 66.0, 67.0, and 68.0 (default 65.0).
-DataWeave and Slack are unsupported. Glade provides ConnectApi types and
-[selected local test behavior](/guide/known-limitations#api-versions-and-hosted-services).
-Hosted ConnectApi services require Salesforce. Do not change
-project metadata merely to avoid a version error. See the
+
+Glade supports local [DataWeave script execution in Apex tests](/reference/cli#glade-toolchain),
+[plain-text Account feeds through ConnectApi](/guide/workflows/lwc-preview#try-a-local-account-feed),
+and [project Apex Slack apps](/guide/local-api-server#preview-an-apex-slack-app).
+Hosted ConnectApi services require Salesforce. Do not change project metadata
+merely to avoid a version error. See the
 [quickstart version box](/guide/quickstart#api-versions-are-separate-contracts)
 and [known limitations](/guide/known-limitations).
 

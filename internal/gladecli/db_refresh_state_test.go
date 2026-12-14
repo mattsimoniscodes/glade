@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/glade-sh/glade/internal/automation"
+	"github.com/glade-sh/glade/internal/diagnostic"
+	"github.com/glade-sh/glade/internal/project"
 	"github.com/glade-sh/glade/internal/resource"
 	"github.com/glade-sh/glade/internal/storage"
 )
@@ -437,4 +440,230 @@ func TestDBSchemaRefreshPreservesToolingWritesAndPurgedIDs(t *testing.T) {
 		t.Fatalf("removing the object with purge history: exit %d, error %s", code, stderr.String())
 	}
 	checkSaved()
+}
+
+func TestDBRefreshRetainsFlowWhenOnlyComponentVersionChanges(t *testing.T) {
+	root := t.TempDir()
+	const fixture = "../dml/testdata/conformance/flow_value_boundaries/project"
+	const objects = "force-app/main/default/objects"
+	const flow = "force-app/main/default/flows/ValueIntegerWholeTrigger.flow-meta.xml"
+	if err := os.CopyFS(filepath.Join(root, objects), os.DirFS(filepath.Join(fixture, objects))); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(fixture, flow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(root, "sfdx-project.json"), `{"sourceApiVersion":"62.0","packageDirectories":[{"path":"force-app","default":true}]}`)
+	check := func(t *testing.T, db, root, version string) {
+		t.Helper()
+		store, org, err := openDBStore(nil, db, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		rules := org.Objects["FlowValueRecord__c"].Definition.FlowRules
+		if len(rules) != 1 || !rules[0].ProjectSourceOwned || rules[0].APIVersion != version {
+			t.Fatalf("expected a saved project Flow with component API %s, got %+v", version, rules)
+		}
+	}
+	for _, route := range []string{"explicit_project", "stored_binding"} {
+		t.Run(route, func(t *testing.T) {
+			db := filepath.Join(t.TempDir(), "org.sqlite")
+			writeTestFile(t, filepath.Join(root, flow), string(body))
+			check(t, db, root, "62.0")
+			writeTestFile(t, filepath.Join(root, flow), strings.Replace(string(body), "<apiVersion>62.0</apiVersion>", "<apiVersion>50.0</apiVersion>", 1))
+			if route == "stored_binding" {
+				t.Chdir(t.TempDir())
+				check(t, db, ".", "50.0")
+			} else {
+				check(t, db, root, "50.0")
+			}
+		})
+	}
+}
+
+func TestDBRefreshToleratesUnrelatedFlowDiagnostics(t *testing.T) {
+	root := t.TempDir()
+	const fixture = "../dml/testdata/conformance/flow_value_boundaries"
+	const objects = "force-app/main/default/objects"
+	if err := os.CopyFS(filepath.Join(root, objects), os.DirFS(filepath.Join(fixture, "project", objects))); err != nil {
+		t.Fatal(err)
+	}
+	const sibling = "force-app/main/default/flows/ValueParentRecordUpdateTrigger.flow-meta.xml"
+	valid, err := os.ReadFile(filepath.Join(fixture, "project", sibling))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(root, sibling), string(valid))
+	writeTestFile(t, filepath.Join(root, "sfdx-project.json"), `{"sourceApiVersion":"50.0","packageDirectories":[{"path":"force-app","default":true}]}`)
+	db := filepath.Join(t.TempDir(), "org.sqlite")
+	store, _, err := openDBStore(nil, db, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	const invalid = "ValueInvalidNullUpdate.flow-meta.xml"
+	body, err := os.ReadFile(filepath.Join(fixture, "rejected", invalid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []struct{ name, xml string }{
+		{"semantic", string(body)},
+		{"malformed", "<Flow><apiVersion>50.0</apiVersion><actionCalls><flowTransactionModel>"},
+		{"malformed_tail", "<Flow><apiVersion>50.0</apiVersion><processType>AutoLaunchedFlow</processType><actionCalls><flowTransactionModel/></actionCalls></Flow><truncated>"},
+	} {
+		t.Run(input.name, func(t *testing.T) {
+			path := filepath.Join(root, "force-app/main/default/flows", invalid)
+			writeTestFile(t, path, input.xml)
+			if input.name == "malformed" {
+				p, err := project.Load(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				index, err := automation.LoadProject(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.ContainsFunc(index.Diagnostics, func(d diagnostic.Diagnostic) bool {
+					return d.File == path && d.Code == "GLADEAUTO003" && d.Severity == diagnostic.Warning
+				}) {
+					t.Fatalf("expected a warning for the truncated Flow, got %v", index.Diagnostics)
+				}
+			}
+			for _, route := range []string{"explicit_project", "stored_binding"} {
+				t.Run(route, func(t *testing.T) {
+					projectRoot := root
+					if route == "stored_binding" {
+						t.Chdir(t.TempDir())
+						projectRoot = "."
+					}
+					store, org, err := openDBStore(nil, db, projectRoot)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer store.Close()
+					if rules := org.Objects["FlowValueRecord__c"].Definition.FlowRules; len(rules) != 1 || !rules[0].ProjectSourceOwned {
+						t.Fatalf("valid sibling Flow missing from saved project: %+v", rules)
+					}
+				})
+			}
+		})
+	}
+}
+
+// standard_field_policy_combinations/org.tsv, API 62: orders-only and quotes-and-orders.
+func TestDBRepairsSavedOrderQuoteReferences(t *testing.T) {
+	for _, mode := range []string{"missing", "excess"} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "org.sqlite")
+			store, err := storage.OpenSQLite(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			org := storage.NewOrgState()
+			features := []string{"Quotes"}
+			if mode == "missing" {
+				features = append(features, "OrdersEnabled")
+			}
+			storage.ApplyProjectOrgShape(&org, features)
+			projectOrg := org.Clone()
+			binding := storage.ProjectBinding{ProjectRoot: root, ProjectFeatures: org.Features}
+			for object, field := range map[string]string{"Order": "QuoteId", "OrderItem": "QuoteLineItemId"} {
+				storage.EnsureStandardObject(&org, object)
+				saved := org.Objects[object]
+				saved.Definition = saved.Definition.Clone()
+				if mode == "missing" {
+					delete(saved.Definition.Fields, field)
+				} else {
+					saved.Definition.Fields[field] = storage.Field{APIName: field, Type: storage.FieldReference}
+				}
+				id := storage.ID(saved.Definition.KeyPrefix + "000000000001")
+				saved.PutRecord(id, storage.Record{ID: id, Object: object})
+				org.Objects[object] = saved
+			}
+			if err := store.Save(org); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SetProjectBinding(binding); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := validateDBProjectBinding(store, path, root, binding, true, binding, org, projectOrg); err != nil {
+				t.Fatal(err)
+			}
+			saved, err := store.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for object, field := range map[string]string{"Order": "QuoteId", "OrderItem": "QuoteLineItemId"} {
+				if _, exists := storage.ResolveFieldName(saved.Objects[object].Definition, "", field); exists != (mode == "missing") || len(saved.Objects[object].Records) != 1 {
+					t.Errorf("%s.%s present = %t, saved rows = %d", object, field, exists, len(saved.Objects[object].Records))
+				}
+			}
+		})
+	}
+}
+
+// A fixture's Orders request survives a temporary project override.
+func TestDBRefreshPreservesIndependentOrders(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "org.sqlite")
+	store, err := storage.OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	org := storage.NewOrgState()
+	storage.ApplyProjectOrgShape(&org, []string{"OrdersEnabled", "Quotes"})
+	binding := storage.ProjectBinding{ProjectRoot: root, ProjectFeatures: slices.Clone(org.Features)}
+	if err := storage.ApplyFixture(&org, storage.Fixture{Org: storage.FixtureOrg{Features: []string{"ordersenabled"}}}); err != nil {
+		t.Fatal(err)
+	}
+	references := map[string]string{"Order": "QuoteId", "OrderItem": "QuoteLineItemId"}
+	for object := range references {
+		storage.EnsureStandardObject(&org, object)
+		storage.EnsureChangeEventObject(&org, storage.ChangeEventAPIName(object))
+	}
+	if err := store.Save(org); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetProjectBinding(binding); err != nil {
+		t.Fatal(err)
+	}
+	for _, disabled := range []bool{true, false} {
+		features := []string{"Quotes", project.UnspecifiedStandardFieldShape}
+		if disabled {
+			features = append(features, "__glade_orders_disabled")
+		}
+		projectOrg := storage.NewOrgState()
+		storage.ApplyProjectOrgShape(&projectOrg, features)
+		expected := storage.ProjectBinding{ProjectRoot: root, ProjectFeatures: projectOrg.Features}
+		if _, err := validateDBProjectBinding(store, path, root, binding, true, expected, org, projectOrg); err != nil {
+			t.Fatal(err)
+		}
+		org, err = store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := org.HasFeatureReadOnly("OrdersEnabled"); got == disabled {
+			t.Errorf("Orders after refresh %v = %t", features, got)
+		}
+		if exported := storage.FixtureFromOrg(org).Org.Features; !slices.Contains(exported, "OrdersEnabled") {
+			t.Errorf("fixture capability lost during refresh %v: %v", features, exported)
+		}
+		for object, field := range references {
+			for _, name := range []string{object, storage.ChangeEventAPIName(object)} {
+				_, present := storage.ResolveFieldName(org.Objects[name].Definition, "", field)
+				if present == disabled {
+					t.Errorf("%s.%s after refresh %v present=%t", name, field, features, present)
+				}
+			}
+		}
+		binding = expected
+	}
 }

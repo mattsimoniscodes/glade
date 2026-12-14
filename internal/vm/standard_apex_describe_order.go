@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/glade-sh/glade/internal/apexversion"
@@ -8,7 +9,61 @@ import (
 	"github.com/glade-sh/glade/internal/storage"
 )
 
+func (vm *VM) capturedHistoricalNetworkAPI() string {
+	saved, err := apexversion.NormalizeSource(vm.currentMethod.SavedAPIVersion)
+	if err == nil && apexversion.Before(saved, apexversion.MinSourceMajor) &&
+		!vm.currentTrigger && len(vm.currentMethod.triggerLocalMethods) == 0 &&
+		vm.Org != nil && vm.Org.Namespace == "" && vm.currentCallerNamespace() == "" &&
+		vm.Org.HasFeatureReadOnly("NetworksEnabled") && vm.Org.HasFeatureReadOnly("Communities") &&
+		usesDeveloperQuoteSearchInventory(vm.Org) && vm.currentUserProfileName(vm.fieldPermissionPrincipal()) == "System Administrator" {
+		return saved
+	}
+	return ""
+}
+
+func (vm *VM) capturedFieldMapAPI(object string) string {
+	if strings.EqualFold(object, "Network") {
+		if api := "saved/" + vm.capturedHistoricalNetworkAPI(); storage.CapturedApexDescribeOrder(object, api).HasObservations() {
+			return api
+		}
+	}
+	return vm.capturedApexDescribeAPI(object)
+}
+
+// isolatedCommerceDescribeEdition recognizes the two captured Commerce-enabled
+// scratch configurations from b5b9_probe and standard_industries_schema.
+func (vm *VM) isolatedCommerceDescribeEdition() string {
+	if vm.Org == nil || vm.Org.Namespace != "" {
+		return ""
+	}
+	features := vm.Org.ResolvedFeaturesReadOnly()
+	for _, edition := range []string{project.StandardFieldEditionDeveloper, project.StandardFieldEditionEnterprise} {
+		if slices.Equal(features, []string{"B2BCommerce", "CommerceEnabled", "Communities", "NetworksEnabled", edition}) {
+			return edition
+		}
+	}
+	return ""
+}
+
 func (vm *VM) capturedApexDescribeAPI(object string) string {
+	if strings.EqualFold(object, "PricebookEntry") {
+		if !(apexversion.Range{Since: 50, Until: 55}).Allows(vm.currentMethod.APIVersion) ||
+			vm.Org == nil || vm.Org.Namespace != "" || vm.currentCallerNamespace() != "" || vm.currentTrigger ||
+			!vm.describeAsEnglishUSAdministrator() {
+			return ""
+		}
+		features := vm.Org.ResolvedFeaturesReadOnly()
+		if slices.Equal(features, []string{"B2BCommerce", "CommerceEnabled", "Communities", "ContactsToMultipleAccounts",
+			"MiddleNameEnabled", "NetworksEnabled", "OrderManagement", "OrderManagementEnabled", "PublicSectorAccess",
+			project.StandardFieldEditionEnterprise}) {
+			return vm.currentMethod.APIVersion
+		}
+		if edition := vm.isolatedCommerceDescribeEdition(); edition != "" &&
+			(vm.inTopLevelAnonymousSource() || edition == project.StandardFieldEditionDeveloper && vm.testContext != nil) {
+			return vm.currentMethod.APIVersion
+		}
+		return ""
+	}
 	if strings.EqualFold(object, "Network") {
 		if vm.Org != nil && vm.Org.HasFeature("NetworksEnabled") {
 			return vm.currentSourceExecutionPolicy().APIVersion
@@ -16,7 +71,15 @@ func (vm *VM) capturedApexDescribeAPI(object string) string {
 		return ""
 	}
 	if vm.testContext == nil || vm.currentMethod.ClassName == "" || vm.currentTrigger ||
-		vm.Org == nil || vm.Org.Namespace != "" || !vm.Org.HasFeature(project.PlainDeveloperObjectShape) {
+		vm.Org == nil || vm.Org.Namespace != "" {
+		return ""
+	}
+	if strings.EqualFold(object, "WebStore") {
+		if !vm.Org.HasFeature(project.StandardFieldEditionDeveloper) ||
+			!vm.Org.HasFeature("B2BCommerce") || !vm.Org.HasFeature("Communities") || !vm.Org.HasFeature("CommerceEnabled") {
+			return ""
+		}
+	} else if !vm.Org.HasFeature(project.PlainDeveloperObjectShape) {
 		return ""
 	}
 	return vm.currentSourceExecutionPolicy().APIVersion
@@ -50,7 +113,7 @@ func (vm *VM) apexFieldMapProjection(objectName string) storage.ApexDescribeFiel
 			return projection
 		}
 	}
-	return storage.CapturedApexDescribeOrder(objectName, vm.capturedApexDescribeAPI(objectName))
+	return storage.CapturedApexDescribeOrder(objectName, vm.capturedFieldMapAPI(objectName))
 }
 
 // capturedDescribeOrderFields supplies only fields established by a capture.
@@ -89,6 +152,7 @@ func applyCapturedApexDescribeOrder(fields *Value, projection storage.ApexDescri
 		ordered := make([]string, 0, len(original))
 		inCatalog := make(map[string]bool, len(projection.CatalogOrder))
 		for _, name := range projection.CatalogOrder {
+			name = strings.ToLower(name)
 			if len(aliases[name]) != 0 {
 				ordered = append(ordered, name)
 				inCatalog[name] = true

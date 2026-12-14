@@ -73,9 +73,14 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 	defer recoverJSONConversionError(&err)
 	// Bytecode called from an opaque operation may measure its own statics.
 	// Native code can mutate a backing both before and after that callback.
+	c := &vm.heapCheck
 	if vm.limitMode == LimitModeStrict {
-		if exit := vm.enterHeapCallback(); exit != nil {
-			defer exit()
+		active, call := c.staticActive, c.staticCall
+		if !active || call != nil {
+			c.staticActive, c.staticCall, c.statics = true, nil, nil
+			defer func() { c.staticActive, c.staticCall, c.statics = active, call, nil }()
+		} else {
+			defer func() { c.staticActive = true }()
 		}
 	}
 	if program.APIVersion != "" || program.Trigger {
@@ -118,20 +123,26 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 			return execOutcome{}, err
 		}
 		vm.heapChanged = false
+		if vm.limitMode == LimitModeStrict && !vm.heapStaticReadInstruction(inst) {
+			c.statics, c.staticActive = nil, false
+		}
 		heapPlan := vm.planHeapStatement(inst)
 		switch inst.Op {
 		case ir.OpDeclare:
 			value, rawReceiver := vm.mapFieldIncrementReceiver(inst, result)
 			if !rawReceiver {
 				if inst.Expr.Kind != "" {
-					evaluated, err := vm.evalForType(inst.Expr, inst.Type, paymentFlowContextInitializer(inst.Type, inst.Expr), result)
+					evaluated, err := vm.evalForType(inst.Expr, inst.Type, inst.Op, result)
 					if err != nil {
 						return execOutcome{}, err
 					}
 					value = plainNull(evaluated)
 				}
 				coerced, err := vm.coerceLiteralDeclaration(inst.Type, value, inst.Expr.Kind == ir.ExprLiteral)
-				if err != nil && inst.Expr.Kind == ir.ExprVariable && strings.EqualFold(inst.Type, "commercepayments.GatewayResponse") && strings.EqualFold(vm.paymentFlowCapturedInterface(value.Type), inst.Type) {
+				if err != nil && inst.Expr.Kind == ir.ExprVariable &&
+					(strings.EqualFold(inst.Type, "commercepayments.GatewayResponse") ||
+						strings.EqualFold(inst.Type, "commercepayments.PaymentGatewayRequest") && !strings.Contains(inst.Expr.Name, ".")) &&
+					strings.EqualFold(vm.paymentFlowCapturedInterface(value.Type), inst.Type) {
 					if class, found := vm.lookupClassRaw(inst.Type); !found || class.PlatformType {
 						coerced, err = value, nil
 					}
@@ -142,7 +153,7 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 				value = coerced
 			}
 			value.Static = inst.Type
-			vm.Globals[inst.Name] = value
+			vm.storeHeapLocal(inst.Name, value)
 			vm.VarTypes[inst.Name] = inst.Type
 			if vm.bindFrame.declWatch != nil {
 				vm.bindFrame.noteDeclared(inst.Name)
@@ -156,9 +167,16 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 				delete(vm.finalLocals, inst.Name)
 			}
 		case ir.OpAssign:
+			previousReads := vm.limits.heapSampleCount
 			value, err := vm.evalForAssignment(inst.Name, inst.Expr, result)
 			if err != nil {
 				return execOutcome{}, err
+			}
+			if previousReads == vm.limits.heapOverwriteCount && vm.limits.heapSampleCount == previousReads+1 &&
+				value.numericOrigin == heapSampleOrigin+numericValueOrigin(previousReads) && inst.Expr.Kind == ir.ExprCall && len(inst.Expr.Args) == 0 {
+				if local, ok := vm.lookupGlobalName(inst.Name); ok && vm.Globals[local].Kind == ValueInt && canonicalApexScalarType(vm.VarTypes[local]) == "Integer" {
+					vm.limits.heapOverwriteCount++
+				}
 			}
 			if heapPlan.kind == heapPlanLoopRow {
 				err = vm.assignHeapRow(inst.Name, value)
@@ -179,7 +197,7 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 				if vm.currentMethod.ReturnType != "" && !strings.EqualFold(vm.currentMethod.ReturnType, "void") {
 					returnType = vm.currentMethod.ReturnType
 				}
-				evaluated, err := vm.evalForType(inst.Expr, returnType, false, result)
+				evaluated, err := vm.evalForType(inst.Expr, returnType, inst.Op, result)
 				if err != nil {
 					return execOutcome{}, err
 				}
@@ -291,6 +309,7 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 		default:
 			return execOutcome{}, fmt.Errorf("unsupported instruction %q", inst.Op)
 		}
+		c.staticActive = vm.limitMode == LimitModeStrict
 		if err := vm.updateHeapLimitAfter(heapPlan); err != nil {
 			return execOutcome{}, err
 		}
@@ -321,7 +340,7 @@ func (vm *VM) updateHeapLimitAfter(plan heapStatementPlan) error {
 	} else if vm.heapAccount != nil || vm.heapChanged {
 		if a, fresh := vm.accountedHeap(); a != nil {
 			total = a.checked + vm.heapOverhead()
-			vm.invalidateHeapCheckLocals()
+			vm.invalidateHeapCheckCache()
 			if fresh {
 				vm.heapCheck.walked++
 			} else {
@@ -380,7 +399,7 @@ func (vm *VM) currentHeapSize() int {
 // uncached walk. Tests turn it on.
 var heapVerifyAgainstFullWalk bool
 
-// heapSeenScratch returns the empty visited set the heap walk reuses, so the
+// heapSeenScratch returns the visited set the heap walk reuses, so the
 // per-statement strict check does not allocate one. A set that grew large is
 // dropped rather than cleared, since clearing costs its capacity.
 func (vm *VM) heapSeenScratch() *heapVisitSet {
@@ -388,7 +407,9 @@ func (vm *VM) heapSeenScratch() *heapVisitSet {
 		vm.heapSeen = newHeapVisitSet()
 	}
 	seen := vm.heapSeen
+	vm.heapQueueableRoots.visit(seen)
 	vm.heapSeen = nil
+	seen.entryRecords = vm.inHeapSampleEntry()
 	return seen
 }
 
@@ -557,8 +578,25 @@ func (vm *VM) collectHeapStaticRootMaps(aliases map[string]map[string]Field) ([]
 	if aliases == nil {
 		seenClasses = heapStaticRootOwnersPool.Get().(map[string]struct{})
 	}
-	for name, class := range vm.classEntriesNoLazy() {
-		if class.PlatformType {
+	// The walk is read-only. Use the ranged base value on an overlay miss.
+	// A platform entry can only contribute if an overlay made it non-platform.
+	// Check that exception once up front, including aliases, without retaining
+	// any information across walks.
+	recheckPlatform := false
+	for name, next := range vm.classValueOverlay {
+		if !next.PlatformType && vm.Classes[name].PlatformType {
+			recheckPlatform = true
+			break
+		}
+	}
+	for name, class := range vm.Classes {
+		if class.PlatformType && !recheckPlatform {
+			continue
+		}
+		if next, exists := vm.classValueOverlay[name]; exists {
+			class = next
+		}
+		if class.lazy != nil || class.PlatformType {
 			continue
 		}
 		owner := runtimeClassName(class)
@@ -1241,6 +1279,8 @@ func (vm *VM) apexMethodFrameSymbol(method Method) string {
 }
 
 func (vm *VM) executeWhile(source string, inst ir.Instruction, result *Result) (execOutcome, error) {
+	vm.enterHeapLoop()
+	defer vm.leaveHeapLoop()
 	for {
 		if err := vm.ctx.Err(); err != nil {
 			return execOutcome{}, err
@@ -1308,6 +1348,8 @@ func (vm *VM) executeDoWhile(source string, inst ir.Instruction, result *Result)
 }
 
 func (vm *VM) executeFor(source string, inst ir.Instruction, result *Result) (execOutcome, error) {
+	vm.enterHeapLoop()
+	defer vm.leaveHeapLoop()
 	inits := inst.Inits
 	legacyInit := len(inits) == 0 && inst.Init != nil
 	if legacyInit {
@@ -1335,16 +1377,16 @@ func (vm *VM) executeFor(source string, inst ir.Instruction, result *Result) (ex
 		if retainInteger {
 			// The declaration is live again. A sample inside the loop will
 			// charge its current value through the regular locals walk.
-			delete(vm.heapForIntegers, initializer)
+			delete(vm.heapLoops.integers, initializer)
 		}
 		defer func() {
 			value, declared := vm.Globals[name]
 			declared = declared && (!existed || vm.bindFrame.declaredSince(name, declStart))
 			if retainInteger && declared && value.Kind == ValueInt {
-				if vm.heapForIntegers == nil {
-					vm.heapForIntegers = make(map[*ir.Instruction]struct{})
+				if vm.heapLoops.integers == nil {
+					vm.heapLoops.integers = make(map[*ir.Instruction]struct{})
 				}
-				vm.heapForIntegers[initializer] = struct{}{}
+				vm.heapLoops.integers[initializer] = struct{}{}
 			}
 			// The loop variable of a finished for statement still binds in
 			// dynamic SOQL (see soql_bind_scope.go).
@@ -1588,6 +1630,8 @@ func (vm *VM) noteSetTraversalMutation(collection Value, method string, member *
 }
 
 func (vm *VM) executeForEach(source string, inst ir.Instruction, result *Result) (execOutcome, error) {
+	vm.enterHeapLoop()
+	defer vm.leaveHeapLoop()
 	// The SOQL for-loop iterable has its own grouping exception route.
 	ordered := vm.OrderedGroupFields
 	vm.OrderedGroupFields = false

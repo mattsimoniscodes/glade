@@ -3,6 +3,7 @@ package storage
 import (
 	_ "embed"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -318,7 +319,15 @@ func standardOptionalFieldEnabledForDefinition(definition ObjectDefinition, fiel
 			return standardFieldPolicyPreservesConfiguredField(definition, field)
 		}
 		if gate, ok := standardPolicyLookup(policy.gates, field); ok {
-			return (!gate.Legacy && featureSignatureHas(signature, project.UnspecifiedStandardFieldShape)) || standardFieldPolicyPreservesConfiguredField(definition, field) || standardFieldPolicyGateEnabledForDefinition(gate, definition, signature)
+			unspecified := !gate.Legacy && featureSignatureHas(signature, project.UnspecifiedStandardFieldShape)
+			if unspecified && slices.Contains(gate.Features, "OrdersEnabled") && slices.Contains(gate.Features, "Quotes") {
+				// The prior overlay establishes where the generated quote
+				// reference came from, even in a newly unspecified shape.
+				previous := definition.Metadata[standardFieldsOverlayMarker]
+				unspecified = !standardFieldPolicyGateEnabled(gate, previous)
+			}
+			return unspecified || standardFieldPolicyPreservesConfiguredField(definition, field) ||
+				standardFieldPolicyGateEnabledForDefinition(gate, definition, signature)
 		}
 		if absent, _ := standardPolicyLookup(policy.absent, field); absent {
 			if groups, ok := standardPolicyLookup(policy.featureEnabledFields, field); ok {
@@ -702,7 +711,11 @@ func StandardFieldPolicyPreservesConfiguredField(definition ObjectDefinition, fi
 }
 
 func standardFieldPolicyPreservesConfiguredField(definition ObjectDefinition, field string) bool {
-	for remaining := definition.Metadata[standardConfiguredPolicyFields]; remaining != ""; {
+	return standardFieldSnapshotContains(definition.Metadata[standardConfiguredPolicyFields], field)
+}
+
+func standardFieldSnapshotContains(remaining, field string) bool {
+	for remaining != "" {
 		name, rest, _ := strings.Cut(remaining, ",")
 		if stringsEqualFold(field, name) {
 			return true

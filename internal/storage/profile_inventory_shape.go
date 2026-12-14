@@ -7,16 +7,16 @@ import (
 	"github.com/glade-sh/glade/internal/project"
 )
 
-// The profile inventory was captured in plain Developer orgs, with the
+// CapturedProfileInventoryShape covers plain Developer orgs, with the
 // Communities setting alone and with the feature plus setting. Other shapes
 // retain their existing bootstrap records.
-func capturedProfileInventoryShape(features []string) bool {
+func CapturedProfileInventoryShape(features []string) bool {
 	developer, communities, networks := false, false, false
-	for _, feature := range features {
+	for _, feature := range project.WithoutDeveloperOrdersShape(features) {
 		switch canonicalFeatureName(feature) {
 		case project.StandardFieldEditionDeveloper:
 			developer = true
-		case project.PlainDeveloperObjectShape, project.DeveloperOrdersShape:
+		case project.PlainDeveloperObjectShape:
 		case "Communities":
 			communities = true
 		case "NetworksEnabled":
@@ -40,7 +40,7 @@ func untouchedBootstrapProfile(id ID, record Record) bool {
 // match its complete original seed; imported and edited profiles keep their
 // own links. Missing license data leaves the record untouched until seeding.
 func reconcileBootstrapProfileLicenses(org *OrgState) {
-	if org == nil || !capturedProfileInventoryShape(org.Features) {
+	if org == nil || !CapturedProfileInventoryShape(org.Features) {
 		return
 	}
 	profiles, profilesOK := org.Objects["Profile"]
@@ -88,7 +88,7 @@ func reconcileBootstrapProfileLicenses(org *OrgState) {
 }
 
 func pruneUncapturedBootstrapProfiles(org *OrgState) {
-	if org == nil || !capturedProfileInventoryShape(org.Features) {
+	if org == nil || !CapturedProfileInventoryShape(org.Features) {
 		return
 	}
 	captured := map[string]bool{}

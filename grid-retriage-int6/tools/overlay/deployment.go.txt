@@ -1,0 +1,92 @@
+// Built only into the grid oracle. Resolve class dependencies without
+// starting a test, using the same source snapshot as the project check.
+package apextest
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/glade-sh/glade/internal/diagnostic"
+	"github.com/glade-sh/glade/internal/typesys"
+)
+
+func OracleDeploymentDiagnostics(index typesys.Index, artifacts *typesys.BuildArtifacts, diagnostics []diagnostic.Diagnostic) ([]diagnostic.Diagnostic, error) {
+	rows := append([]diagnostic.Diagnostic(nil), diagnostics...)
+	for i, d := range rows {
+		if d.NativeMessage != "" {
+			rows[i].Message = d.NativeMessage
+		}
+		if d.NativePosition != nil {
+			rows[i].Range = &diagnostic.Range{Start: *d.NativePosition, End: *d.NativePosition}
+		}
+	}
+	units := newCompileGateUnits(index)
+	byFile, attributed := units.attribute(rows)
+	if !attributed || len(byFile) == 0 {
+		return rows, nil
+	}
+	for _, failures := range byFile {
+		// A member or parameter type error is emitted before the body pass.
+		// Keep analyzer order in that case, including any earlier declaration
+		// error. Body errors from separate passes still follow source order.
+		if slices.ContainsFunc(failures, deploymentDeclarationTypeError) {
+			continue
+		}
+		sort.SliceStable(failures, func(i, j int) bool {
+			a, b := failures[i].Range, failures[j].Range
+			return a != nil && (b == nil || a.Start.Offset < b.Start.Offset)
+		})
+	}
+	sources := newSourceCache()
+	if err := sources.seedBuildArtifacts(index, artifacts); err != nil {
+		return nil, err
+	}
+	gate := compileGate{excludedFiles: map[string]bool{}, fileEntry: map[string]int{},
+		classEntry: map[string]int{}, rootProblems: map[string]string{}}
+	if !gate.exclude(index, units, byFile, sources) {
+		return nil, fmt.Errorf("could not resolve deployment dependencies")
+	}
+	// The excluded files are the dependency closure used to identify each
+	// root's own errors. Keep the original errors for a fallback root with
+	// no own errors, just as the compile gate does.
+	own := compileGateOwnErrors(units, byFile, gate.excludedFiles)
+	for file, problems := range own {
+		byFile[file] = problems
+	}
+	rows = slices.DeleteFunc(rows, func(d diagnostic.Diagnostic) bool {
+		if d.Severity != diagnostic.Error {
+			return false
+		}
+		file := filepath.Clean(d.File)
+		entry, excluded := gate.fileEntry[file]
+		return excluded && (gate.excluded[entry].DependsOn != "" || !slices.Contains(byFile[file], d))
+	})
+	for _, excluded := range gate.sortedExclusions() {
+		if excluded.DependsOn == "" {
+			continue
+		}
+		root := units.fileOf[strings.ToLower(excluded.Root)]
+		problems := byFile[root]
+		if len(problems) == 0 {
+			return nil, fmt.Errorf("deployment dependency has no root diagnostic")
+		}
+		d := problems[0]
+		message := excluded.Message
+		// Query excerpts start on a new line inside the dependency message.
+		if strings.HasSuffix(message, d.Message) && strings.Contains(d.Message, "\nERROR at Row:") {
+			message = strings.TrimSuffix(message, d.Message) + "\n" + d.Message
+		}
+		location := d.Range
+		// ORACLE_TRIGGER_DEPENDENCY_LOCATION
+		rows = append(rows, diagnostic.Diagnostic{Severity: diagnostic.Error, Code: "GLADESEMA_DEPENDENCY",
+			File: excluded.File, Range: location, Message: message})
+	}
+	return rows, nil
+}
+
+func deploymentDeclarationTypeError(d diagnostic.Diagnostic) bool {
+	return d.Code == "GLADESEMA002" || d.Code == "GLADESEMA004"
+}

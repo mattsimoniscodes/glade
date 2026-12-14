@@ -56,7 +56,7 @@ before initialization when the project file is missing.
 
 Initialization can create `glade.yml`. Inspect that file before committing it.
 A failure here does not establish that your Apex source is invalid. Continue
-with [checking and testing your project](/guide/quickstart#_4b-check-and-run-one-project-test).
+with the [Quickstart](/guide/quickstart).
 
 ## `glade doctor` fails
 
@@ -116,7 +116,7 @@ route](/guide/security-trust#report-a-vulnerability).
 
 ## Test server refuses to connect after an upgrade
 
-The persistent test server uses daemon protocol **4**. Stop a server started by
+The persistent test server requires daemon protocol **5**. Stop a server started by
 an older binary before upgrading, then restart it with the new binary:
 
 ```bash

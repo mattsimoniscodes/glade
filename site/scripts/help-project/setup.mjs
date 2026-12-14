@@ -58,8 +58,8 @@ private class RefinementServiceTest {
     @IsTest
     static void opensFile() {
         Account account = RefinementService.openFile('Quarterly refinement file');
-        Assert.isNotNull(account.Id);
-        Assert.areEqual(1, RefinementService.refinedCount());
+        System.assertNotEquals(null, account.Id);
+        System.assertEquals(1, RefinementService.refinedCount());
     }
 }
 `);

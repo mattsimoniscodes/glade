@@ -46,22 +46,8 @@ import (
 // heapSizeAndArm can reuse the static share while the static graph is unchanged.
 type heapCheckCache struct {
 	staticActive bool // inside bytecode whose effects on static containers are guarded
-	// statics prices the static graph until it can have changed; see
-	// heap_static_account.go.
-	statics    *heapStaticWalk
-	staticCall *heapStaticCall
-	// sections are the open native sections (enterHeapOpaque) since the
-	// innermost Apex callback.
-	sections []*heapOpaqueSection
-	// apexCallees caches heapClassDeclares for the current class set.
-	apexCallees map[heapApexKey]bool
-	apexClasses int
-	// deferScope and deferCount count checks of one scope that skipped
-	// building an account (deferHeapAccount).
-	deferScope uintptr
-	deferCount int
-	// captureRetry counts checks left before captureHeapStatics retries.
-	captureRetry int
+	statics      *heapStaticWalk
+	staticCall   *heapStaticCall
 	valid        bool
 	recordLoop   *heapRecordLoop
 	rowWrite     bool
@@ -77,6 +63,7 @@ type heapCheckCache struct {
 	// shares with another root. staticTotal is the static part. Both come
 	// from the exact check.
 	containerTotal int
+	entryRecords   bool
 	// localLong and staticLong summarise the long strings scalar roots held
 	// at the exact check; the cache prices only while both are unchanged.
 	localLong, staticLong heapLongSig
@@ -205,12 +192,6 @@ type heapStatementPlan struct {
 
 func (vm *VM) invalidateHeapCheckCache() {
 	vm.heapCheck.statics = nil
-	vm.invalidateHeapCheckLocals()
-}
-
-// invalidateHeapCheckLocals drops the per-statement cache but keeps the
-// static snapshot, which no local pricing can make stale.
-func (vm *VM) invalidateHeapCheckLocals() {
 	vm.heapCheck.valid = false
 	vm.heapCheck.scope = nil
 	vm.heapCheck.recordLoop = nil
@@ -224,7 +205,8 @@ func sameScope(a, b map[string]Value) bool {
 // statement and no unproven expression ran since the check, in this scope.
 func (vm *VM) heapCheckCurrent(instructions int) bool {
 	c := &vm.heapCheck
-	return c.valid && c.evalSeq == vm.heapEvalSeq && c.instructions == instructions && sameScope(c.scope, vm.Globals)
+	return c.valid && c.evalSeq == vm.heapEvalSeq && c.instructions == instructions &&
+		sameScope(c.scope, vm.Globals) && c.entryRecords == vm.inHeapSampleEntry()
 }
 
 // planHeapStatement classifies inst before it runs. It must be called after
@@ -369,7 +351,7 @@ var heapPureBinaryOperators = map[string]bool{
 }
 
 // heapPureExpr reports whether expr only reads literals, scalar locals and
-// scalar fields of record locals (heapRecordFieldRead) through operators. Such an expression cannot run Apex code (no call, and
+// scalar fields of record locals (heapRecordFieldKind) through operators. Such an expression cannot run Apex code (no call, and
 // scalar operands never reach equals, compareTo or toString) and writes
 // nothing.
 func (vm *VM) heapPureExpr(expr ir.Expr) bool {
@@ -377,7 +359,7 @@ func (vm *VM) heapPureExpr(expr ir.Expr) bool {
 	case ir.ExprLiteral:
 		return true
 	case ir.ExprVariable:
-		if vm.heapScalarLocal(expr.Name) || vm.heapRecordFieldRead(expr.Name) {
+		if vm.heapScalarLocal(expr.Name) || vm.heapRecordFieldKind(expr.Name) != "" {
 			return true
 		}
 		if !heapLocalName(expr.Name) {
@@ -578,25 +560,22 @@ func (vm *VM) heapLeafRead(expr ir.Expr) bool {
 	return ok && def.Type == storage.FieldID && !looksManagedQualifiedType(record.Type)
 }
 
-// heapRecordFieldRead matches root.Field on a record local whose field map
-// already holds a scalar under that exact, canonical name. The read then
-// returns the stored value: it takes none of the lazy paths that can fill the
-// map (missing, unqueried or relationship fields), so it writes nothing and
-// runs no Apex code.
-func (vm *VM) heapRecordFieldRead(name string) bool {
+// heapRecordFieldKind recognizes a stored scalar on a record local. Such
+// reads do not take the lazy field paths that fill in the record backing.
+func (vm *VM) heapRecordFieldKind(name string) ValueKind {
 	root, field, ok := strings.Cut(name, ".")
 	if !ok || !heapLocalName(root) || !heapLocalName(field) {
-		return false
+		return ""
 	}
 	record, ok := vm.heapRecordLocal(root)
 	if !ok {
-		return false
+		return ""
 	}
-	value, present := record.Fields[field]
-	if !present || !heapScalarKind(value.Kind) {
-		return false
+	if value, present := record.Fields[field]; present && heapScalarKind(value.Kind) &&
+		vm.packageTwinFieldName(record, field) == field && vm.resolveSObjectFieldName(record.Type, field) == field {
+		return value.Kind
 	}
-	return vm.resolveSObjectFieldName(record.Type, field) == field
+	return ""
 }
 
 // heapSharedIDRead matches root.Field on a record local whose field holds an
@@ -843,6 +822,8 @@ func (vm *VM) heapTreeSize(value Value) int {
 	if c.itemSeen == nil {
 		c.itemSeen = newHeapVisitSet()
 	}
+	c.itemSeen.entryRecords = c.entryRecords
+	vm.heapQueueableRoots.visit(c.itemSeen)
 	size := approxValueSizeSeen(value, c.itemSeen)
 	c.long = c.long || c.itemSeen.long
 	if c.itemSeen.size() > 64 {
@@ -857,6 +838,11 @@ func (vm *VM) heapTreeSize(value Value) int {
 // keeps the strict heap cache current; any other expression leaves it to
 // lapse.
 func (vm *VM) evalHeapNeutral(expr ir.Expr, result *Result) (Value, error) {
+	c := &vm.heapCheck
+	if c.staticActive && (c.statics == nil || !vm.heapStaticReadExpr(expr, "")) {
+		c.statics, c.staticActive = nil, false
+		defer func() { c.staticActive = true }()
+	}
 	if vm.limitMode != LimitModeStrict || !vm.heapCheckCurrent(vm.work.instructions) || !vm.heapPureExpr(expr) {
 		return vm.eval(expr, result)
 	}
@@ -1306,6 +1292,8 @@ func (vm *VM) heapFreshItemSize(item Value, refMark uint64, shared []uint64) (in
 	for _, ref := range shared {
 		c.itemSeen.visitRef(ref, heapObjectBit)
 	}
+	c.itemSeen.entryRecords = c.entryRecords
+	vm.heapQueueableRoots.visit(c.itemSeen)
 	size := approxValueSizeSeen(item, c.itemSeen)
 	c.long = c.long || c.itemSeen.long
 	if c.itemSeen.size() > 64 {
@@ -1379,18 +1367,20 @@ func (vm *VM) heapSizeAndArm() int {
 	clear(c.loopVars)
 	c.long = false
 	c.windowMark = nextValueRef.Load()
+	seen := vm.heapSeenScratch()
+	if c.statics != nil && c.statics.byFrame && c.entryRecords != seen.entryRecords {
+		c.statics = nil
+	}
+	c.entryRecords = seen.entryRecords
+	seen.describeShares = vm.describeTokenShares
 	if !vm.heapStaticFlatOK || !vm.heapStaticRootsOK || vm.heapStaticRootsLen != len(vm.Classes) {
 		vm.buildStaticHeapFlat()
 	}
-	canReuse := !heapStatementPlansOff && !vm.hasDebugHooks
+	canReuse := c.staticActive && c.staticCall == nil && !heapStatementPlansOff && !vm.hasDebugHooks
 	snapshot := c.statics
 	if !canReuse {
 		snapshot = nil
-	} else if snapshot == nil {
-		snapshot = vm.captureHeapStatics()
 	}
-	seen := vm.heapSeenScratch()
-	seen.describeShares = vm.describeTokenShares
 	if snapshot != nil {
 		seen.staticWalk = snapshot
 		seen.staticStrings = snapshot.strings
@@ -1418,12 +1408,14 @@ func (vm *VM) heapSizeAndArm() int {
 	} else {
 		if snapshot != nil {
 			seen.clear()
+			vm.heapQueueableRoots.visit(seen)
+			seen.entryRecords = c.entryRecords
+			seen.describeShares = vm.describeTokenShares
 			localTotal = heapLocalSize(vm.Globals, seen)
 		}
-		// While a separate capture waits to retry, try one during this same
-		// walk. A long local string or an identity already claimed by a
-		// local prevents it.
-		if snapshot == nil && canReuse && c.captureRetry != 0 && len(vm.heapStaticContainers) != 0 && len(seen.strings) == 0 {
+		// Capture the static share during this same walk. A long local
+		// string or an identity already claimed by a local prevents reuse.
+		if snapshot == nil && canReuse && len(vm.heapStaticContainers) != 0 && len(seen.strings) == 0 {
 			seen.staticWalk = &heapStaticWalk{views: make(map[uint64]heapStaticView)}
 			seen.captureStatic = true
 		}
@@ -1448,43 +1440,6 @@ func (vm *VM) heapSizeAndArm() int {
 	c.staticLong = vm.heapStaticLongSig
 	vm.armHeapCheck()
 	return total
-}
-
-// heapStaticCaptureRetry is how many checks wait after a failed separate
-// capture before the next one, so a static graph that cannot be captured costs
-// at most one extra walk per that many checks.
-const heapStaticCaptureRetry = 64
-
-// captureHeapStatics walks the static graph alone and keeps the result as
-// the snapshot. Walking it apart from the locals lets a local hold a static
-// record or collection: the statement walk then counts that part once, in
-// the snapshot total, as the reuse path always does.
-func (vm *VM) captureHeapStatics() *heapStaticWalk {
-	c := &vm.heapCheck
-	if len(vm.heapStaticContainers) == 0 {
-		return nil
-	}
-	if c.captureRetry > 0 {
-		c.captureRetry--
-		return nil
-	}
-	seen := vm.heapSeenScratch()
-	seen.describeShares = vm.describeTokenShares
-	seen.staticWalk = &heapStaticWalk{views: make(map[uint64]heapStaticView)}
-	seen.captureStatic = true
-	total, ok := vm.staticHeapSize(seen)
-	var snapshot *heapStaticWalk
-	if ok && !seen.conflict {
-		snapshot = seen.staticWalk
-		snapshot.total, snapshot.strings = total, seen.strings
-		seen.strings = nil
-	} else {
-		c.captureRetry = heapStaticCaptureRetry
-	}
-	c.walked++
-	vm.releaseHeapSeen(seen)
-	c.statics = snapshot
-	return snapshot
 }
 
 func (vm *VM) armHeapCheck() {

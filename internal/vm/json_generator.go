@@ -34,7 +34,6 @@ func (vm *VM) callJSONGeneratorMember(receiver Value, method string, args []Valu
 		defer vm.suspendHeapAccount()()
 	case "isClosed", "":
 	default:
-		vm.noteHeapStaticWrite(receiver)
 		vm.heapChanged = vm.heapWindow
 		if vm.heapAccount != nil && vm.heapAccount.tracks(receiver) {
 			defer vm.repriceWriterFields(receiver, "out", "stack", "rootWritten", "closed")()

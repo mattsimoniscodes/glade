@@ -94,6 +94,13 @@ func FixtureFromOrg(org OrgState) Fixture {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	independentOrders := org.ordersOutsideProject()
+	features := slices.DeleteFunc(slices.Clone(org.Features), func(f string) bool {
+		return f == project.OrdersDisabled || !independentOrders && canonicalFeatureName(f) == "OrdersEnabled"
+	})
+	if independentOrders && !hasCanonicalFeature(features, "OrdersEnabled") {
+		features = append(features, "OrdersEnabled")
+	}
 	fixture := Fixture{
 		Version: FixtureVersion,
 		Org: FixtureOrg{
@@ -101,7 +108,7 @@ func FixtureFromOrg(org OrgState) Fixture {
 			APIVersion: org.APIVersion,
 			Namespace:  org.Namespace,
 			DomainURL:  org.DomainURL,
-			Features:   slices.Clone(org.Features),
+			Features:   features,
 		},
 		IDSequences: copySequences(org.IDSequences),
 	}
@@ -188,6 +195,10 @@ func applyFixture(org *OrgState, fixture Fixture, later []Fixture, copyFields bo
 		org.Namespace = fixture.Org.Namespace
 	}
 	CanonicalizeObjectKeys(org)
+	if slices.Contains(fixture.Org.Features, project.OrdersDisabled) {
+		// Older exports included the source project's disable marker.
+		fixture.Org.Features = slices.DeleteFunc(slices.Clone(fixture.Org.Features), func(f string) bool { return f == project.OrdersDisabled })
+	}
 	if fixture.Org.Features != nil {
 		// Record the fixture's provenance before its shape applies, so object
 		// availability sees a standalone database throughout the import.
@@ -405,6 +416,7 @@ func applyFixture(org *OrgState, fixture Fixture, later []Fixture, copyFields bo
 			org.Metadata.FixtureFeatures = strings.Split(signature, ",")
 		}
 	}
+	reconcileSeedOrganizationEdition(org, false)
 	RefreshGeneratedCurrencyChoices(org)
 	return nil
 }
@@ -624,6 +636,11 @@ func containsString(values []string, want string) bool {
 	return false
 }
 
+func (org *OrgState) ordersOutsideProject() bool {
+	return hasCanonicalFeature(org.Metadata.FixtureFeatures, "OrdersEnabled") ||
+		FieldFlagValue(org.Metadata.OrdersOutsideProject, org.HasFeatureReadOnly("OrdersEnabled"))
+}
+
 // ApplyProjectOrgShape replaces the project field-policy certainty while
 // preserving the existing additive capability contract of ApplyOrgShape.
 // Project loaders pass a complete policy profile, including uncertainty when
@@ -634,22 +651,25 @@ func ApplyProjectOrgShape(org *OrgState, features []string) {
 	}
 	org.ensureFeatureProfile()
 	keepPlainDeveloperDescribe := slices.Contains(org.Features, project.StandardFieldEditionDeveloper) &&
-		slices.Contains(features, project.StandardFieldEditionDeveloper)
+		slices.Contains(features, project.StandardFieldEditionDeveloper) &&
+		!slices.Contains(features, project.DeveloperOrdersShape) && !hasCanonicalFeature(features, "Communities")
+	independentOrders := org.ordersOutsideProject()
+	quotesDisabled := slices.Contains(features, project.QuotesDisabled) && !hasCanonicalFeature(org.Metadata.FixtureFeatures, "Quotes")
 	previous := make([]string, 0, len(org.Features))
-	orders := slices.Contains(features, project.DeveloperOrdersShape)
 	for _, feature := range org.Features {
-		// Orders replaces the plain Developer describe policy from a prior load.
-		if orders && feature == project.PlainDeveloperDescribeShape {
-			continue
-		}
 		if feature != project.UnspecifiedStandardFieldShape &&
 			feature != project.StandardFieldEditionDeveloper &&
 			feature != project.StandardFieldEditionEnterprise &&
 			feature != project.StandardFieldEditionOther &&
 			feature != project.PlainDeveloperObjectShape && feature != project.DeveloperOrdersShape &&
+			feature != project.OrdersDisabled && canonicalFeatureName(feature) != "OrdersEnabled" &&
+			(!quotesDisabled || canonicalFeatureName(feature) != "Quotes") &&
 			(feature != project.PlainDeveloperDescribeShape || keepPlainDeveloperDescribe) {
 			previous = append(previous, feature)
 		}
+	}
+	if independentOrders {
+		previous = append(previous, "OrdersEnabled")
 	}
 	combined := append(append([]string(nil), previous...), features...)
 	captured := slices.Contains(features, project.PlainDeveloperDescribeShape) && capturedPlainSpreadFeatures(combined)
@@ -659,6 +679,11 @@ func ApplyProjectOrgShape(org *OrgState, features []string) {
 	org.StandardSpreadCapturedPlain = captured
 	org.Features = previous
 	ApplyOrgShape(org, features)
+	org.Metadata.OrdersOutsideProject = nil
+	if hasCanonicalFeature(features, "OrdersEnabled") || slices.Contains(features, project.OrdersDisabled) {
+		org.Metadata.OrdersOutsideProject = BoolFlag(independentOrders)
+	}
+	reconcileSeedOrganizationEdition(org, false)
 }
 
 // restorePrunedStandardSpread reverses only this branch's removals. A
@@ -727,6 +752,12 @@ func ApplyOrgShape(org *OrgState, features []string) {
 	if org == nil {
 		return
 	}
+	if org.Metadata.OrdersOutsideProject != nil && hasCanonicalFeature(features, "OrdersEnabled") {
+		org.Metadata.OrdersOutsideProject = BoolFlag(true)
+	}
+	if hasCanonicalFeature(org.Metadata.FixtureFeatures, "OrdersEnabled") {
+		features = append(slices.Clone(features), "OrdersEnabled")
+	}
 	combined := append(append([]string(nil), org.Features...), features...)
 	captured := capturedPlainSpreadFeatures(combined)
 	if !captured {
@@ -752,7 +783,11 @@ func applyOrgShape(org *OrgState, features []string) {
 	features = orgCapabilityFeatures(features)
 	CanonicalizeObjectKeys(org)
 	personAccountsEnabled := org.HasFeature("PersonAccounts")
-	org.setFeatureProfile(append(append([]string(nil), org.Features...), features...))
+	effective := slices.Concat(org.Features, features)
+	if slices.Contains(effective, project.OrdersDisabled) {
+		effective = slices.DeleteFunc(effective, func(feature string) bool { return canonicalFeatureName(feature) == "OrdersEnabled" })
+	}
+	org.setFeatureProfile(effective)
 	clearOrganizationFeatureFlagRecords(org)
 	for _, f := range features {
 		switch canonicalFeatureName(f) {
@@ -818,6 +853,8 @@ func refreshOrgFeatureFieldsWithCatalog(org *OrgState, group spreadTemplateKey, 
 		}
 		org.Objects[name] = object
 	}
+	refreshOrderQuoteChangeEventReference(org, "Order", "QuoteId")
+	refreshOrderQuoteChangeEventReference(org, "OrderItem", "QuoteLineItemId")
 	org.ClearRuntimeSchemaStamp()
 }
 
@@ -991,7 +1028,9 @@ func applySitesAndCommunities(org *OrgState, seedSite bool) {
 		"GuestUserId":   {APIName: "GuestUserId", Type: FieldReference, ReferenceTo: []string{"User"}, RelationshipName: "GuestUser"},
 		"IsActive":      {APIName: "IsActive", Type: FieldBoolean},
 	})
-	if org.HasFeature("NetworksEnabled") {
+	// The feature refresh installs the catalog definitions for a plain Developer
+	// project whose fixture enabled Networks.
+	if org.HasFeature("NetworksEnabled") && !org.HasFeature(project.PlainDeveloperObjectShape) {
 		ensureObject(org, "Network", "0DB", map[string]Field{
 			"Name": {APIName: "Name", Type: FieldString, Required: true},
 			"SelfRegProfileId": {
@@ -1111,6 +1150,10 @@ func EnsureProbeSchemaData(org *OrgState) {
 	})
 }
 
+const manageProfilesAndPermsField = "PermissionsManageProfilesAndPerms"
+
+var fixtureManageProfilesAndPermsField = Field{APIName: manageProfilesAndPermsField, Type: FieldBoolean}
+
 func EnsureDeterministicPlatformData(org *OrgState) {
 	if org.Objects == nil {
 		org.Objects = make(map[string]ObjectState)
@@ -1204,7 +1247,7 @@ func EnsureDeterministicPlatformData(org *OrgState) {
 		"PermissionsManageUsers":            {APIName: "PermissionsManageUsers", Type: FieldBoolean},
 		"PermissionsViewSetup":              {APIName: "PermissionsViewSetup", Type: FieldBoolean},
 		"PermissionsAssignPermissionSets":   {APIName: "PermissionsAssignPermissionSets", Type: FieldBoolean},
-		"PermissionsManageProfilesAndPerms": {APIName: "PermissionsManageProfilesAndPerms", Type: FieldBoolean},
+		"PermissionsManageProfilesAndPerms": fixtureManageProfilesAndPermsField,
 		"PermissionsInstallPackaging":       {APIName: "PermissionsInstallPackaging", Type: FieldBoolean},
 	})
 	ensureObject(org, "PermissionSetAssignment", "0Pa", map[string]Field{
@@ -1212,6 +1255,10 @@ func EnsureDeterministicPlatformData(org *OrgState) {
 		"PermissionSetId":      {APIName: "PermissionSetId", Type: FieldReference, ReferenceTo: []string{"PermissionSet"}, RelationshipName: "PermissionSet"},
 		"PermissionSetGroupId": {APIName: "PermissionSetGroupId", Type: FieldReference, ReferenceTo: []string{"PermissionSetGroup"}, RelationshipName: "PermissionSetGroup"},
 	})
+	assignments := org.Objects["PermissionSetAssignment"]
+	if refreshAssignmentStateFields(&assignments.Definition) {
+		org.Objects["PermissionSetAssignment"] = assignments
+	}
 	ensureObject(org, "Group", "00G", map[string]Field{
 		"Name":          {APIName: "Name", Type: FieldString, Required: true},
 		"DeveloperName": {APIName: "DeveloperName", Type: FieldString},
@@ -1346,10 +1393,10 @@ func EnsureDeterministicPlatformData(org *OrgState) {
 			"DefaultLocaleSidKey":  StringValue("en_US"),
 			"TimeZoneSidKey":       StringValue("America/Los_Angeles"),
 			"LanguageLocaleKey":    StringValue("en_US"),
-			"OrganizationType":     StringValue("Developer Edition"),
 			"FiscalYearStartMonth": IntegerValue(1),
 		},
 	})
+	reconcileSeedOrganizationEdition(org, true)
 	salesforceLicense := Record{
 		ID:     salesforceLicenseID,
 		Object: "UserLicense",
@@ -1517,6 +1564,7 @@ func EnsureDeterministicPlatformData(org *OrgState) {
 		Fields: map[string]Value{
 			"AssigneeId":      IDValue(userID),
 			"PermissionSetId": IDValue(profilePermissionSets["System Administrator"]),
+			"IsActive":        BooleanValue(true),
 		},
 	})
 	// Repoint persisted legacy rows before the dependent seeds run, so a
@@ -2039,15 +2087,24 @@ func maxRecordTypeSequence(org OrgState) uint64 {
 }
 
 func ensureRecordTypeObject(org *OrgState) {
-	ensureObject(org, "RecordType", "012", map[string]Field{
+	fields := map[string]Field{
 		"Name":            {APIName: "Name", Type: FieldString},
 		"DeveloperName":   {APIName: "DeveloperName", Type: FieldString},
 		"NamespacePrefix": {APIName: "NamespacePrefix", Type: FieldString},
 		"SobjectType":     {APIName: "SobjectType", Type: FieldString},
 		"IsActive":        {APIName: "IsActive", Type: FieldBoolean},
-		"IsPersonType":    {APIName: "IsPersonType", Type: FieldBoolean},
 		"Description":     {APIName: "Description", Type: FieldString},
-	})
+	}
+	if recordTypeSeedIncludesPersonField(org) {
+		fields["IsPersonType"] = Field{APIName: "IsPersonType", Type: FieldBoolean}
+	}
+	ensureObject(org, "RecordType", "012", fields)
+}
+
+// Keep the original bootstrap field when the org shape is unknown.
+func recordTypeSeedIncludesPersonField(org *OrgState) bool {
+	features := org.ResolvedFeaturesReadOnly()
+	return features == nil || hasCanonicalFeature(features, project.UnspecifiedStandardFieldShape) || hasCanonicalFeature(features, "PersonAccounts")
 }
 
 type recordTypeSeedContext struct {
@@ -2342,6 +2399,10 @@ func ensureObject(org *OrgState, name, prefix string, fields map[string]Field) {
 	if object.Definition.KeyPrefix == "" {
 		object.Definition.KeyPrefix = prefix
 	}
+	if name == "PermissionSet" || (name == "RecordType" && org.HasFeatureReadOnly("PersonAccounts")) {
+		// Capture project fields before platform seeding adds generated fields.
+		snapshotConfiguredStandardPolicyFields(&object.Definition)
+	}
 	if object.Definition.Fields == nil {
 		object.Definition.Fields = make(map[string]Field)
 	}
@@ -2456,6 +2517,43 @@ func replaceStaleOrganizationRecords(org *OrgState, orgID ID) {
 	}
 }
 
+// Only the seeder supplies a missing edition. Project and SQLite refreshes
+// may update that default while it still matches its recorded source value.
+func reconcileSeedOrganizationEdition(org *OrgState, seedMissing bool) {
+	id := ID(strings.TrimSpace(org.OrgID))
+	if id == "" {
+		id = ID(DefaultOrgID)
+	}
+	const field = "OrganizationType"
+	key, record, found := LookupRecordByID(org.Objects["Organization"].Records, id)
+	if !found || record.HasExplicitNull(field) {
+		return
+	}
+	value, present := record.GetField(field)
+	if present {
+		source, generated := record.InsertDefaults[field]
+		if !generated || source.Kind != ValueString || value.Kind != ValueString || value.String != source.String {
+			return
+		}
+	} else if !seedMissing {
+		return
+	}
+	edition := "Developer Edition"
+	if org.HasFeature(project.StandardFieldEditionEnterprise) {
+		edition = "Enterprise Edition"
+	}
+	if value.String == edition {
+		return
+	}
+	EnsureMutableObjectRecords(org, "Organization")
+	object := org.Objects["Organization"]
+	record = object.Records[key].Clone()
+	record.Fields[field] = StringValue(edition)
+	record.MarkInsertDefault(field, record.Fields[field])
+	object.PutRecord(key, record)
+	org.Objects["Organization"] = object
+}
+
 func putSeedRecord(org *OrgState, objectName string, record Record) {
 	if org.Objects[objectName].RecordsShared || org.Objects[objectName].IndexesShared {
 		EnsureMutableObjectRecords(org, objectName)
@@ -2543,7 +2641,8 @@ func copySequences(in map[string]uint64) map[string]uint64 {
 func orgCapabilityFeatures(features []string) []string {
 	var kept []string
 	for i, feature := range features {
-		if feature == project.SiteCapabilityOnly || strings.HasPrefix(feature, project.StaticOnlyShapeFeaturePrefix) {
+		if feature == project.SiteCapabilityOnly || feature == project.QuotesDisabled ||
+			strings.HasPrefix(feature, project.StaticOnlyShapeFeaturePrefix) {
 			if kept == nil {
 				kept = append(make([]string, 0, len(features)), features[:i]...)
 			}

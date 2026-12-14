@@ -712,19 +712,29 @@ def build_policy(root, combinations=None):
 
     # Some constructor-populated values are not describe defaults. Keep them
     # in a separate plain-Developer constructor policy rather than rewriting
-    # the public describe facets. Require all captured profiles, flag states,
-    # APIs, and the false-overload control to agree.
+    # the public describe facets. Require the loaded and blank values to agree
+    # across APIs and profile controls wherever the probe completes.
     value_rows = inputs.tsv("../load_defaults_values/org.tsv")
     inputs.provenance("../load_defaults_values", required=True)
     values = {}
     for row in value_rows:
-        key = (row["source_api"], row["profile"], row["marketing"])
+        key = (row["source_api"], row["profile"], row["marketing"], row["run"])
         group = values.setdefault(row["subject"], {})
         if key in group:
             raise ValueError("duplicate constructor value observation")
         group[key] = dict(item.split("=", 1) for item in row["observation"].split("|"))
-    expected_values = {(api, profile, marketing) for api in APIS
-                       for profile, marketing in (("admin", "false"), ("admin", "true"), ("standard", "false"))}
+    controls = (("admin", "false"), ("admin", "true"), ("standard", "false"))
+    runs = ("original", "1", "2")
+    # At APIs 50 and 51 the probe stops before reporting values for any field.
+    transfer_mode = values["Product2.TransferRecordMode"]
+    missing_field = {"throw": "System.SObjectException: Invalid field TransferRecordMode for Product2"}
+    for api in ("50.0", "51.0"):
+        for profile, marketing in controls:
+            for run in runs:
+                if transfer_mode.pop((api, profile, marketing, run), None) != missing_field:
+                    raise ValueError(f"unexpected TransferRecordMode exception: {api} {profile} {marketing} run {run}")
+    expected_values = {(f"{api}.0", profile, marketing, run) for api in range(52, 69)
+                       for profile, marketing in controls for run in runs}
     for subject, group in sorted(values.items()):
         if set(group) != expected_values or any(v != next(iter(group.values())) for v in group.values()):
             raise ValueError(f"constructor values differ across controls: {subject}")
@@ -862,6 +872,22 @@ def build_policy(root, combinations=None):
         if not any(gate["object"] == "PricebookEntry" and gate["field"]["name"] == field
                    for gate in gates):
             gates.append({"object": "PricebookEntry", "features": commerce_features, "field": facets[0]})
+    # The isolated settings matrix identifies both required settings. The P5
+    # combined profile supplies the reference facets for the two fields.
+    for obj, name in (("Order", "QuoteId"), ("OrderItem", "QuoteLineItemId")):
+        for profile in ("neither", "quotes-only", "orders-only", "quotes-and-orders"):
+            for api in APIS:
+                for route in ("anonymous", "named", "test-runner"):
+                    sample = next(row for row in combination_rows if row["profile"] == profile
+                                  and row["api"] == api and row["route"] == route and row["case"] == "fields")
+                    present = profile == "quotes-and-orders" and route != "anonymous"
+                    if json.loads(sample["observation"])[f"{obj}.{name}"] != present:
+                        raise ValueError(f"inconsistent quote/order membership: {obj}.{name} {profile} {route} {api}")
+        facets = [next(field for field in snapshots["P5"][api]["describes"][obj]["fields"]
+                       if field["name"] == name) for api in APIS]
+        if facets[0] != facets[1]:
+            raise ValueError(f"P5 quote/order describe facets differ: {obj}.{name}")
+        gates.append({"object": obj, "features": ["OrdersEnabled", "Quotes"], "field": facets[0]})
     # Preserve existing gates without expanding their metadata or attribution.
     # Settings-group and HealthCloud observations remain separate evidence.
     for obj, field, feature in (("Account", "IsActive", "HealthCloud"),

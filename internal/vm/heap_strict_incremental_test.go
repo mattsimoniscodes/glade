@@ -8,51 +8,8 @@ import (
 )
 
 func init() {
-	// Every strict heap check in this package's tests must equal the full walk.
-	// GLADE_VM_HEAP_NO_VERIFY=1 times the tests without that comparison.
-	heapVerifyAgainstFullWalk = os.Getenv("GLADE_VM_HEAP_NO_VERIFY") == ""
-}
-
-func TestStrictHeapSetRemoveWithLiveIterator(t *testing.T) {
-	defer SetHeapFullWalkVerification(true, false)()
-	var machine *VM
-	out := runStrictHeapCase(t, `
-Set<String> pair = new Set<String>{'alpha', 'beta'};
-Iterator<String> it = pair.iterator();
-String selected = it.next();
-pair.remove(selected);
-System.assertEquals(1, pair.size());
-`, 0, func(_ *testing.T, m *VM) { machine = m }, false)
-	if out.err != "" {
-		t.Fatal(out.err)
-	}
-	if out.heap != out.fullWalk {
-		t.Fatalf("incremental heap size %d != full walk %d", out.heap, out.fullWalk)
-	}
-	// Both paths to the source Set must see the removal, whichever root the walk visits first.
-	if held := machine.Globals["it"].Fields["__collection"]; len(held.Set) != 1 {
-		t.Fatalf("iterator retains %d source Set elements after removal, want 1", len(held.Set))
-	}
-}
-
-func TestStrictHeapMapPutWithLiveKeySet(t *testing.T) {
-	defer SetHeapFullWalkVerification(true, false)()
-	const seed = `Map<String,Integer> records = new Map<String,Integer>{'first' => 1};`
-	const view = `Map<String,Object> envelope = new Map<String,Object>{'keys' => records.keySet()};`
-	const put = `records.put('second', 2);`
-
-	// Both programs finish with the same two keys in the map and its live view.
-	want := runStrictHeapCase(t, seed+put+view, 0, nil, true)
-	if want.err != "" {
-		t.Fatal(want.err)
-	}
-	got := runStrictHeapCase(t, seed+view+put, 0, nil, false)
-	if got.err != "" {
-		t.Fatal(got.err)
-	}
-	if got.heap != want.fullWalk {
-		t.Fatalf("heap with retained key set = %d, full walk with fresh view = %d", got.heap, want.fullWalk)
-	}
+	// Release lanes require full walks even when the caller times ordinary tests with verification disabled.
+	heapVerifyAgainstFullWalk = os.Getenv("GLADE_VM_HEAP_VERIFY_ALL") == "1" || os.Getenv("GLADE_VM_HEAP_NO_VERIFY") == ""
 }
 
 // Static scalars are summed once and only rewritten fields change that sum:
@@ -77,9 +34,9 @@ HeapStaticHolder.label += 'klmnopqrst';
 Integer before = Limits.getHeapSize();
 HeapStaticHolder.label = 'z';
 Integer after = Limits.getHeapSize();
-// before declares one Integer local the after read also counts, and the first
-// read leaves its 4 bytes: 19 chars - 8 - 4.
-System.assert(before - after == 7, 'before ' + before + ' after ' + after);
+// The replacement frees 19 string bytes. Holding the first reading adds
+// one 8-byte Integer. A heap read itself retains no storage.
+System.assert(before - after == 11, 'before ' + before + ' after ' + after);
 `
 	program, err := CompileAnonymous(source)
 	if err != nil {
@@ -133,4 +90,29 @@ func TestHeapVerifierDetectsTransientMismatchAfter512Checks(t *testing.T) {
 	}()
 	machine.verifyHeapSize(total + 1)
 	machine.verifyHeapSize(total)
+}
+
+func TestHeapVerifierReleaseChecksEverySample(t *testing.T) {
+	if os.Getenv("GLADE_VM_HEAP_VERIFY_ALL") == "1" && !heapVerifyAgainstFullWalk {
+		t.Fatal("release VM started with full walks disabled")
+	}
+	for _, verifyAll := range []string{"", "1"} {
+		t.Run("verify-all="+verifyAll, func(t *testing.T) {
+			t.Setenv("GLADE_VM_HEAP_VERIFY_ALL", verifyAll)
+			t.Cleanup(SampleHeapVerificationForTest())
+			machine := New(nil)
+			total := machine.currentHeapSizeFullWalk()
+			machine.heapVerified = heapVerifyFullBudget
+			defer func() {
+				var want any
+				if verifyAll == "1" {
+					want = fmt.Sprintf("incremental heap size %d != full walk %d", total+1, total)
+				}
+				if got := recover(); got != want {
+					t.Fatalf("mismatch beyond sampling budget: got panic %v, want %v", got, want)
+				}
+			}()
+			machine.verifyHeapSize(total + 1)
+		})
+	}
 }

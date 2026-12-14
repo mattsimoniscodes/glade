@@ -42,7 +42,7 @@ var childRelFilterBlob []byte
 // recognizes (canonicalFeatureName). TestChildRelationshipFilterFeatureListIsComplete
 // keeps the list in step with that function.
 var childRelFilterFeatureNames = []string{
-	"PersonAccounts", "MultiCurrency", "Quotes", "OrderManagement", "OrderManagementEnabled",
+	"PersonAccounts", "MultiCurrency", "Quotes", "OrdersEnabled", "OrderManagement", "OrderManagementEnabled",
 	"B2BCommerce", "CommerceEnabled", "Territory2", "AccountTeams", "Forecasts", "OpportunityTeam",
 	"OpportunitySplits", "OmniChannel", "Surveys", "CampaignInfluence2Enabled", "KnowledgeEnabled",
 	"NetworksEnabled", "Sites", "Communities", "StateAndCountryPicklist", "ContactsToMultipleAccounts",

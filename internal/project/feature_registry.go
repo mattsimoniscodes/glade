@@ -149,6 +149,13 @@ var scratchFeatureRegistry = []ScratchFeatureDescriptor{
 		},
 	},
 	{
+		Name: "B2CLoyaltyManagement",
+		Consumers: []FeatureConsumer{
+			{"storage", "internal/storage/org_object_availability.go"},
+			{"vm", "internal/vm/permissions_runtime.go"},
+		},
+	},
+	{
 		Name: "OrderManagement",
 		Consumers: []FeatureConsumer{
 			{"storage", "internal/storage/org_object_availability.go"},
@@ -236,6 +243,14 @@ var scratchFeatureRegistry = []ScratchFeatureDescriptor{
 	{
 		Name: "NameSuffixEnabled",
 		Consumers: []FeatureConsumer{
+			{"project", "internal/project/project.go"},
+		},
+	},
+	{
+		Name: "OrdersEnabled",
+		Consumers: []FeatureConsumer{
+			{"storage-policy-data", "internal/storage/standard_field_policy.json"},
+			{"vm", "internal/vm/describe_runtime.go"},
 			{"project", "internal/project/project.go"},
 		},
 	},

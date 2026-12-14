@@ -1,0 +1,38 @@
+cluster	companion_class	message	native_line_columns	glade_line_columns
+U0008	V035VisOut	Type is not visible: List<V035Vis.Pv>	8:25	8:25
+U0008	V035VisOut	Type is not visible: Map<String,V035Vis.Pv>	12:25	12:25
+U0008	V035VisOut	Type is not visible: V035Vis.Dn	2:25, 2:85	2:25, 2:25
+U0008	V035VisOut	Type is not visible: V035Vis.Pen	6:25, 6:83, 13:25	6:25, 13:25
+U0008	V035VisOut	Type is not visible: V035Vis.Pi	7:25	7:25
+U0008	V035VisOut	Type is not visible: V035Vis.Pv	3:25, 3:85, 9:69, 10:42, 10:100, 11:34, 14:25	3:25, 3:25, 9:82, 10:42, 10:42, 11:25, 14:25
+U0008	V035VisOut	Type is not visible: V035Vis.Tdn	5:25, 5:87	5:25, 5:25
+U0008	V035VisOut	Type is not visible: V035Vis.Tv	4:25, 4:85	4:25, 4:25
+U0008	V035VisOutT	Type is not visible: List<V035Vis.Pv>	8:33	8:33
+U0008	V035VisOutT	Type is not visible: Map<String,V035Vis.Pv>	12:33	12:33
+U0008	V035VisOutT	Type is not visible: V035Vis.Dn	2:33, 2:93	2:33, 2:33
+U0008	V035VisOutT	Type is not visible: V035Vis.Pen	6:33, 6:91, 13:33	6:33, 13:33
+U0008	V035VisOutT	Type is not visible: V035Vis.Pi	7:33	7:33
+U0008	V035VisOutT	Type is not visible: V035Vis.Pv	3:33, 3:93, 9:77, 10:50, 10:108, 11:42, 14:33	3:33, 3:33, 9:90, 10:50, 10:50, 11:33, 14:33
+U0008	W01	Type is not visible: V035Vis.Pv	1:20	1:31
+U0008	W02	Type is not visible: V035Vis.Pv	1:45	1:34
+U0008	W03	Type is not visible: V035Vis.Pv	1:38	1:20
+U0008	W04	Type is not visible: V035Vis.Pv	1:38	1:20
+U0008	W06	Type is not visible: V035Vis.Pv	1:49	1:38
+U0008	W07	Type is not visible: V035Vis.Pv	1:49	1:38
+U0008	W08	Type is not visible: V035Vis.Pv	1:50	1:63
+U0008	W09	Type is not visible: V035Vis.Pv	1:46	1:46, 1:46
+U0008	W10	Type is not visible: V035Vis.Pv	1:43, 1:58	1:38, 1:43
+U0008	W14	Invalid type: GLADENS004.v035vis.PV	1:38	1:38
+U0008	W16	Type is not visible: V035Vis.Pi	1:14	1:1
+U0023	Q3ShareReject62	Variable does not exist: NotARealReason	2:43	2:1
+U0023	Q3ShareReject67	Variable does not exist: NotARealReason	2:43	2:1
+U0023	Q3VarManual62	Variable does not exist: Manual	2:78	2:59
+U0023	Q3VarManual67	Variable does not exist: Manual	2:78	2:59
+U0023	Q3VarName62	Variable does not exist: Name	2:78	2:59
+U0023	Q3VarName67	Variable does not exist: Name	2:78	2:59
+U0023	Q3VarNotARealMember62	Variable does not exist: NotARealMember	2:78	2:59
+U0023	Q3VarNotARealMember67	Variable does not exist: NotARealMember	2:78	2:59
+U0023	Q3VarOwner62	Variable does not exist: Owner	2:78	2:59
+U0023	Q3VarOwner67	Variable does not exist: Owner	2:78	2:59
+U0023	Q3VariableReject62	Variable does not exist: Manual	3:20	3:1
+U0023	Q3VariableReject67	Variable does not exist: Manual	3:20	3:1
