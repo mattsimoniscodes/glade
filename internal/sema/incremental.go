@@ -49,7 +49,7 @@ type IncrementalState struct {
 // diagnostics read another type only through that index, its superclass
 // chain and the hydration history, which validation already covers. Measured
 // on the sema corpus and a large private project: every narrowed result
-// equaled the full rule's (archived-advisor/private/v0314-daemon-edit.md).
+// equaled the full rule's (advisor/private/v0314-daemon-edit.md).
 func (s *IncrementalState) SkipMentionRechecks() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -535,6 +535,9 @@ func cloneDiagnostics(items []diagnostic.Diagnostic) []diagnostic.Diagnostic {
 		if out[i].Range != nil {
 			r := *out[i].Range
 			out[i].Range = &r
+		}
+		if out[i].SavedCallRange != nil {
+			out[i].SavedCallRange = new(*out[i].SavedCallRange)
 		}
 		if out[i].NativeLine != nil {
 			n := *out[i].NativeLine

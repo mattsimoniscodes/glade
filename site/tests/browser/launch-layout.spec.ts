@@ -76,10 +76,10 @@ test('documentation header destinations fit and mobile navigation remains usable
     }
 
     if (!(await page.locator('.VPNavBarMenu').isVisible())) {
-      const menu = page.getByRole('button', { name: 'Site navigation' })
+      const menu = page.getByRole('button', { name: /mobile navigation/i })
       await menu.click()
       await expect(menu).toHaveAttribute('aria-expanded', 'true')
-      const install = page.locator('.VPNavScreen').getByRole('link', { name: 'Install Glade', exact: true })
+      const install = page.locator('.VPNavScreen').getByRole('link', { name: 'Install', exact: true })
       await expect(install).toBeVisible()
       await install.click()
       await expect(page).toHaveURL(/\/guide\/installation$/)
@@ -127,7 +127,7 @@ test('fenced code exposes a full copy target without covering its language or so
     value: { writeText: async (value: string) => { (window as any).__launchCopied = value } }
   }))
   await copy.click()
-  await expect.poll(() => page.evaluate(() => (window as any).__launchCopied)).toBe('curl -fsSL https://glade.sh/install.sh | sh\nexport PATH="$HOME/.local/bin:$PATH"\nglade version')
+  await expect.poll(() => page.evaluate(() => (window as any).__launchCopied)).toBe('curl -fsSL https://glade.sh/install.sh | sh\nglade version')
   await expect.poll(() => copy.evaluate((button) => getComputedStyle(button, '::before').content)).toContain('Copied')
 })
 

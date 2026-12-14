@@ -13,19 +13,15 @@ const skippedDirectories = new Set(["node_modules", ".vitepress/cache", ".vitepr
 
 // Files that build:site writes inside the digested tree. Each one is listed in
 // site/.gitignore, so a fresh checkout does not have it before the first build.
-// sync-release-manifest.mjs fetches the manifest. render-brand-assets.mjs
-// renders the images, packages the Case sample and compiles the page styles.
-// Their source files and all other files under site/ stay in the digest.
+// They are build outputs, not release inputs: the manifest is fetched from the
+// download host by sync-release-manifest.mjs, and the brand rasters are
+// rendered by render-brand-assets.mjs from the checked-in SVGs, which stay in
+// the digest. Every other file under site/ is still hashed.
 export const generatedOutputs = new Set([
   ".vitepress/release-check.json",
   "release-manifest.json",
   "docs-src/public/apple-touch-icon.png",
   "docs-src/public/favicon.ico",
-  "docs-src/public/local-trace.png",
-  "docs-src/public/case-status.zip",
-  "docs-src/public/css/home-page.css",
-  "docs-src/public/css/documentation.css",
-  "docs-src/public/css/trace-guides.css",
   "docs-src/public/social-card.png"
 ]);
 

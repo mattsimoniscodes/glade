@@ -230,12 +230,9 @@ func TestStrictHeapStaticWalkOverlappingViews(t *testing.T) {
 	m.heapCheck.statics = nil
 	delete(m.Globals, "text")
 	check(true)
-	// The statics are captured apart from the locals. The local's shorter
-	// view of the same list then conflicts with the snapshot on every check.
-	if m.heapCheck.statics == nil {
-		t.Fatal("did not capture the static graph")
+	if m.heapCheck.statics != nil {
+		t.Fatal("captured a static graph partly claimed by a local")
 	}
-	check(true)
 }
 
 func BenchmarkStrictHeapStaticSelector(b *testing.B) {

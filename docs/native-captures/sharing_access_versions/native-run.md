@@ -2,7 +2,7 @@
 
 The saved Apex tests and metadata come from the three sharing_access fixture projects under `internal/apextest/testdata/conformance`. The versioned observations and case table are in `sharing_access_versions` in that directory. The grid uses the selected source API for the test class and its companions. The assertions return the result of the operation, including the stored field or row count where applicable.
 
-The table below identifies the archived native rows in commit `archived-campaign-capture` (2026-11-27). Paths are relative to `archived-grid/chunks`. The manifest in `archived-grid/oracle-root/manifest-chunk-NN.jsonl` associates each probe with its entry point. Every cited result has status `fail` and exception type `System.AssertException`.
+The table below identifies the archived native rows in commit `5c5dde830e4d1d12ff5f9bb42af1484f826b1e01` (2026-11-27). Paths are relative to `grid-retriage-int6/chunks`. The manifest in `grid-retriage-int6/oracle-root/manifest-chunk-NN.jsonl` associates each probe with its entry point. Every cited result has status `fail` and exception type `System.AssertException`.
 
 | Entry point | API versions | Native rows |
 | --- | --- | --- |
@@ -137,3 +137,17 @@ without assigning the deployed set. The original capture omitted the profile's
 field permissions, so the source of its effective access is unknown. The replay
 retains the original three true flags in the measured positive control and
 checks all three false flags for the measured default profile.
+
+## Independent scratch org recapture
+
+On 2026-12-02 UTC, a new Developer scratch org ran all 32 entry points in `cases.tsv` twice at each API from 50.0 through 68.0. Salesforce CLI 2.159.7 deployed the same fixture objects, permission sets, selected methods, setup, sharing companions and formatter described above. A Tooling API query verified the source API of all 323 deployed classes. Parallel Apex testing was disabled. Each pass used five distinct test jobs, with fresh transactions for the repeat.
+
+| Source APIs | Observations per pass | First pass (UTC) | Repeat (UTC) |
+| --- | ---: | --- | --- |
+| 50.0–53.0 | 128 | 11:18:50 | 11:34:10 |
+| 54.0–57.0 | 128 | 11:22:03 | 11:37:15 |
+| 58.0–61.0 | 128 | 11:25:02 | 11:40:15 |
+| 62.0–65.0 | 128 | 11:28:43 | 11:43:51 |
+| 66.0–68.0 | 96 | 11:30:59 | 11:45:54 |
+
+All 1,216 results were deliberate `System.AssertException` failures. After fixture ID masking, each complete message matched the archived result for that method and API across all four sibling classes. In `org.tsv`, rows 32–41 record the first pass and rows 42–51 record the repeat. Both passes reproduced the undelete exception type change at API 58.0. After deletion, the Dev Hub reported status `Deleted`, a deletion timestamp and zero matching `ActiveScratchOrg` records.

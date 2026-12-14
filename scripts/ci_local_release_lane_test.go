@@ -63,6 +63,7 @@ func runLocalReleaseLaneFixture(t *testing.T, args []string, fixture localReleas
 	goScript := `#!/usr/bin/env bash
 if [[ "$1" == "list" ]]; then cat "$FIXTURE_DIR/metadata"; exit 0; fi
 if [[ "$1" == "run" ]]; then cat "$FIXTURE_DIR/rows"; exit 0; fi
+if [[ "$*" == "env GOOS" ]]; then printf "%s\n" "${GOOS:-linux}"; exit 0; fi
 if [[ "$*" == "test -vet=off -trimpath -list ^Test ./internal/apextest" ]]; then
   cat "$FIXTURE_DIR/discovery"
   exit 0
@@ -70,6 +71,7 @@ fi
 printf '%s\n' "$*" >> "$FIXTURE_DIR/calls"
 printf 'GOMAXPROCS=%s GOFLAGS=%s\n' "${GOMAXPROCS-unset}" "${GOFLAGS-unset}" >> "$FIXTURE_DIR/environment"
 printf '%s\n' "${GLADE_LWC_BROWSER-unset}" >> "$FIXTURE_DIR/browser-environment"
+printf '%s %s\n' "${GLADE_VM_HEAP_VERIFY_ALL-unset}" "$*" >> "$FIXTURE_DIR/heap-environment"
 if [[ "$1" == "vet" ]]; then exit "$FIXTURE_NATIVE_RC"; fi
 if [[ "$1" != "test" || "$2" != "-json" ]]; then exit 91; fi
 if [[ -s "$FIXTURE_DIR/events" ]]; then cat "$FIXTURE_DIR/events"; exit "$FIXTURE_NATIVE_RC"; fi
@@ -113,6 +115,45 @@ exit "$FIXTURE_NATIVE_RC"
 		t.Fatal(readErr)
 	}
 	return string(out), cmdErr, string(calls), artifacts
+}
+
+func TestCILocalReleaseCLIUIPlatformSkips(t *testing.T) {
+	const pkg = "github.com/glade-sh/glade/internal/gladecli"
+	const stdoutTest = "TestCommandJSONGeneratedArtifactAliasedToStdout/init_glade.yml/symlink"
+	const stdoutReason = "command_output_test.go:629: requires Linux /dev/stdout semantics"
+	const caseTest = "TestCPURiskReadOnlyRejectsProjectCaseAlias"
+	const caseReason = "test_cpu_risk_test.go:133: fixture filesystem is case-sensitive"
+	const windowsTest = "TestOpenDBStoreCreatesPrivateFiles"
+	const windowsReason = "db_permissions_test.go:13: Unix permission bits are not available on Windows"
+	for _, tc := range []struct {
+		name, goos, test, reason string
+		allowed                  bool
+	}{
+		{"darwin allows Linux-only leaf", "darwin", stdoutTest, stdoutReason, true},
+		{"linux reports Darwin skip", "linux", stdoutTest, stdoutReason, false},
+		{"linux allows case-sensitive filesystem skip", "linux", caseTest, caseReason, true},
+		{"darwin reports Linux skip", "darwin", caseTest, caseReason, false},
+		{"windows allows Unix-only test", "windows", windowsTest, windowsReason, true},
+		{"darwin reports Windows skip", "darwin", windowsTest, windowsReason, false},
+		{"darwin reports wrong reason", "darwin", stdoutTest, "command_output_test.go:629: unexpected skip", false},
+		{"darwin reports unlisted leaf", "darwin", strings.Replace(stdoutTest, "/symlink", "/redirect", 1), stdoutReason, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			events := fmt.Sprintf("{\"Action\":\"output\",\"Package\":%q,\"Test\":%q,\"Output\":%q}\n", pkg, tc.test, "    "+tc.reason+"\n") +
+				fmt.Sprintf("{\"Action\":\"skip\",\"Package\":%q,\"Test\":%q}\n", pkg, tc.test) +
+				fmt.Sprintf("{\"Action\":\"pass\",\"Package\":%q}\n", pkg)
+			out, err, _, _ := runLocalReleaseLaneFixture(t, []string{"local-release-lane", "cli-ui"}, localReleaseLaneFixture{
+				env: []string{"GOOS=" + tc.goos}, events: events,
+			})
+			want := "skipped test results: " + pkg + "/" + tc.test
+			if tc.allowed {
+				want = "deferred " + pkg + "/" + tc.test
+			}
+			if (err == nil) != tc.allowed || !strings.Contains(out, want) {
+				t.Fatalf("cli-ui skip acceptance = %v, want %v with %q; output:\n%s", err == nil, tc.allowed, want, out)
+			}
+		})
+	}
 }
 
 func TestCILocalReleaseLaneRunsOnlyItsOwnedPackages(t *testing.T) {
@@ -198,6 +239,38 @@ func TestCILocalReleaseLaneInheritsConcurrencyEnvironment(t *testing.T) {
 		if err != nil || string(data) != want {
 			t.Fatalf("inherited environment = %q / %v, want %q", data, err, want)
 		}
+	}
+}
+
+func TestCILocalReleaseForcesFullVMHeapVerification(t *testing.T) {
+	for _, args := range [][]string{{"local-release"}, {"local-release-lane", "remaining"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			out, err, _, artifacts := runLocalReleaseLaneFixture(t, args, localReleaseLaneFixture{
+				env: []string{"GLADE_VM_HEAP_VERIFY_ALL=0"},
+			})
+			if err != nil {
+				t.Fatalf("release lane: %v\n%s", err, out)
+			}
+			data, err := os.ReadFile(filepath.Join(filepath.Dir(artifacts), "heap-environment"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			vmCalls := 0
+			for _, call := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+				value, args, _ := strings.Cut(call, " ")
+				want := "0"
+				if strings.Contains(" "+args+" ", " ./internal/vm ") {
+					want = "1"
+					vmCalls++
+				}
+				if value != want {
+					t.Fatalf("verify-all=%q, want %q for %s", value, want, args)
+				}
+			}
+			if vmCalls != 1 {
+				t.Fatalf("got %d VM calls, want 1", vmCalls)
+			}
+		})
 	}
 }
 

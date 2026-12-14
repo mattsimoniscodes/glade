@@ -37,7 +37,6 @@ func (vm *VM) callXmlStreamWriterMember(receiver Value, method string, args []Va
 		return Null, receiver, false, true, xmlNullArgument(index)
 	}
 	if method != "getXmlString" && method != "toString" {
-		vm.noteHeapStaticWrite(receiver)
 		vm.heapChanged = vm.heapWindow
 		if vm.heapAccount != nil && vm.heapAccount.tracks(receiver) {
 			defer vm.repriceWriterFields(receiver, "xml", "stack", "namespaceStack", "openStart", "emptyStart", "closed", "defaultNamespace")()

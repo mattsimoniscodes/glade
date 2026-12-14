@@ -17,6 +17,11 @@ npm ci --prefix third_party/lwc
 GLADE_TOOLS_DIR=/path/to/glade-tools scripts/release-check.sh
 ```
 
+Each platform build emits a separate native DataWeave helper. The base
+release embeds the exact helper URL and SHA-256 in the verified CLI. The
+GitHub Release includes the helper as an optional asset. Glade downloads it
+when the user runs `glade toolchain install dataweave`.
+
 The distribution build rejects tracked or untracked changes so that embedded Go
 VCS metadata identifies a clean candidate. Commit intended release changes
 before this gate; use a separate checkout when other work is in progress.
@@ -61,17 +66,15 @@ clean candidate tree:
 scripts/ci-local-all
 ```
 
-Use Go 1.27.5 with CGO, Node 22 and npm, `actionlint`, the CodeQL CLI and Go
-query packs, and Playwright Chromium for the site and LWC runtime. The runner
-installs lockfile-pinned npm dependencies with `npm ci`; install the matching
-Playwright Chromium beforehand using the repository's
-`scripts/ci-install-playwright.sh`. It reports each lane and its log path and
-exits nonzero for a failure or `SKIP-ENV`. A missing Node, browser, Go, actionlint
-or CodeQL toolchain is not a pass. By default shards run serially; `--jobs N`
-allows concurrent shard workers on a host with sufficient capacity. Use
-`--log-dir PATH` to choose a new evidence directory. CodeQL uses the workflow's
-fast query configuration on the whole local tree when PR diff information is
-unavailable; it does not upload GitHub results. Local results do not replace
+Use Go 1.27.4 with CGO, Node 22 and npm, `actionlint`, the CodeQL CLI and Go
+query packs, and the system libraries required by Playwright Chromium. The runner
+installs lockfile-pinned npm dependencies with `npm ci` and the matching
+Chromium for the site and LWC runtime. It reports each lane and its log path and
+exits nonzero for a failure or `SKIP-ENV`. By default shards run serially.
+The `--jobs N` option allows concurrent shard workers on a host with sufficient
+capacity. Use `--log-dir PATH` to choose a new evidence directory. CodeQL uses
+the workflow's fast query configuration on the whole local tree when PR diff
+information is unavailable and keeps results local. Local results do not replace
 the required hosted checks or release attestations.
 
 ## 2. Freeze the approved pair, tag and push

@@ -24,7 +24,7 @@ in `AGENTS.md` and the completion checks from the table below.
 
 ## Local prerequisites
 
-Run from the checkout being changed. Use Go `1.27.5` (the version in `go.mod`),
+Run from the checkout being changed. Use Go `1.27.4` (the version in `go.mod`),
 a C compiler, and CGO for normal builds and tests:
 
 ```bash
@@ -58,6 +58,7 @@ below assume `CGO_ENABLED=1` unless a no-CGO test is explicitly requested.
 | Changed surface | Source and checks |
 | --- | --- |
 | CLI and repository conventions | `internal/gladecli`, `internal/repoguard`; `go test ./internal/gladecli ./internal/repoguard` |
+| DataWeave | `scripts/ci-dataweave.sh missing` checks clean-home diagnostics. Run `scripts/ci-dataweave.sh installed` to build the native helper and run the engine, VM, and typed Apex tests. |
 | Parser and semantics | `internal/apexast`, `internal/sema`; run affected package tests. For `third_party/glade-apex-parser`, run `go test ./...` inside that module with both `CGO_ENABLED=1` and `CGO_ENABLED=0`. Root tests do not include it. |
 | Runtime and data | `internal/vm`, `internal/apextest`, `internal/soql`, `internal/dml`, `internal/storage`, `internal/server`; run affected package tests and `scripts/smoke-runtime.sh ./bin/glade` against a freshly built binary when integration moves. |
 | Site content | `site/docs-src`, `site/.vitepress`; `npm test --prefix site`. For rendered behavior, use the sequence below. |
@@ -155,8 +156,9 @@ it alongside another broad suite on the same host.
 `scripts/ci-local-all` runs the jobs behind `Required CI` without GitHub
 Actions, with the same shard counts: apextest 16, vm 3, gladecli 2, sema 2,
 LWC compile 8 and Visualforce 4. It needs Go with CGO, Node 22, actionlint,
-the CodeQL CLI and Go query packs, and Playwright Chromium. A missing tool is
-`SKIP-ENV`, which exits nonzero. Shards run serially unless `--jobs N` is set.
+the CodeQL CLI and Go query packs, and the Playwright Chromium system libraries.
+The runner installs the matching Chromium and exits nonzero when it reports a
+missing tool as `SKIP-ENV`. Shards run serially unless `--jobs N` is set.
 
 ## Hosted CI
 

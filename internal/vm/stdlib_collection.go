@@ -205,7 +205,6 @@ func (vm *VM) callMapStdlibMember(receiver Value, method string, args []Value) (
 }
 
 func (vm *VM) addHeapCollectionSlots(owner Value, items []Value) {
-	vm.noteHeapStaticWrite(owner)
 	if len(items) != 0 {
 		vm.heapChanged = vm.heapWindow
 	}
@@ -220,7 +219,6 @@ func (vm *VM) addHeapCollectionSlots(owner Value, items []Value) {
 // A membership callback can throw while evaluating removeAll or retainAll.
 // Charge removals only after the whole replacement has succeeded.
 func (vm *VM) removeHeapSetSlots(owner Value, removed []int) {
-	vm.noteHeapStaticWrite(owner)
 	if vm.heapAccount == nil || !vm.heapAccount.tracks(owner) {
 		return
 	}
@@ -232,7 +230,6 @@ func (vm *VM) removeHeapSetSlots(owner Value, removed []int) {
 // Only the encoded key and mapped value are charged; MapKeys and MapOrder
 // describe the same Apex entry.
 func (vm *VM) setHeapMapEntry(owner Value, key string, item Value) (Value, bool) {
-	vm.noteHeapStaticWrite(owner)
 	previous, exists := owner.Map[key]
 	owner.Map[key] = item
 	if vm.heapAccount == nil {

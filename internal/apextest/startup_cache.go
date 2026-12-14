@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/glade-sh/glade/internal/apexversion"
+	"github.com/glade-sh/glade/internal/schema"
 	"github.com/glade-sh/glade/internal/startupcache"
 	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/typesys"
@@ -17,8 +18,9 @@ import (
 
 var disableDiskCache atomic.Bool
 
-// v66 requires the saved class API version for inherited and reflective initialization.
-const testRuntimeCacheABI = "apextest-runtime-v66"
+// v69 requires PersonAccount record type validation in addition to v68's
+// invalidation of cached duplicate AuthProvider query problems.
+const testRuntimeCacheABI = "apextest-runtime-v69"
 
 // TestRuntimeCacheABI is the runtime version used by the test runner and cache status.
 const TestRuntimeCacheABI = testRuntimeCacheABI
@@ -66,6 +68,13 @@ func diskRuntimeCacheKey(index typesys.Index, key runtimeCacheKey, input *startu
 			// Earlier runtimes could share the same content key without
 			// preserving the authority of a verified field inventory.
 			diskKey += "|complete-field-snapshot-v1"
+			break
+		}
+	}
+	for _, object := range index.Objects {
+		if schema.TracksCustomObjectDeploymentOrder(object.Name) {
+			// Earlier payloads derived deployment order from the sorted index.
+			diskKey += "|custom-object-deployment-order-v2"
 			break
 		}
 	}

@@ -4,12 +4,7 @@ canonicalTask: /reference/cli
 ---
 
 <script setup>
-import { onMounted } from 'vue'
-import { setupCommandFilter, setupCommandLookup } from '../../.vitepress/theme/commandSearch'
 import releaseManifest from '../../release-manifest.json'
-
-onMounted(setupCommandFilter)
-onMounted(setupCommandLookup)
 </script>
 
 # CLI reference
@@ -176,12 +171,40 @@ See [setup suggestions](/reference/config#setup-suggestions).
 
 Install or inspect the global LWC toolchain used by local Lightning Out routes.
 Release installs populate it for normal use; source checkouts can refresh it
-from the current tree. DataWeave is unsupported in Glade.
+from the current tree.
 
 ```bash
 glade toolchain status
 glade toolchain status --json
 glade toolchain install --from path/to/glade
+```
+
+Install the optional native DataWeave helper to run project `.dwl` resources
+from local Apex. Release builds verify the helper against a checksum embedded
+in Glade. Set `GLADE_HOME` to use a separate toolchain root.
+
+```bash
+glade toolchain install dataweave --json
+glade toolchain status dataweave --json
+```
+
+For an offline or source installation, explicitly select a helper you trust.
+
+```bash
+CGO_ENABLED=0 go build -o ./bin/glade-dataweave ./cmd/glade-dataweave
+glade toolchain install dataweave --engine-from ./bin/glade-dataweave
+```
+
+The local compatibility tests cover JSON, CSV, XML, text, binary, and typed Apex
+record transformations. Glade checks the installed helper before each script
+execution. Projects with DataWeave resources receive a setup warning when the
+helper is unavailable.
+
+From a Glade source checkout, run the sample transform through the Apex test
+runner after installing the toolchain:
+
+```bash
+glade test --project testdata/local-tests/dataweave-typed --class TypedCsvTransformTest --read-only
 ```
 
 ## `glade completion`
@@ -448,7 +471,7 @@ only this standard socket, even when the server uses a custom socket.
 
 Discover and run local Apex tests. The
 `RefinementServiceTest.createsAndLabelsFileRow` examples match the bundled
-[Refinement Service example](/guide/examples#refinement-service); substitute a class and
+[Quickstart sample](/guide/quickstart#sample-project); substitute a class and
 method that exist in your project. Read
 JSON counts: an empty selection can exit `0`, and an unsupported test outcome
 exits `1` as a test error.
@@ -529,7 +552,6 @@ mkdir -p reports
 glade test --project . --class RefinementServiceTest --method createsAndLabelsFileRow --junit reports/glade-junit.xml
 glade test --project . --connect --class RefinementServiceTest
 glade test changed --project . --since origin/main --json --no-progress
-glade test --project . --changed-since origin/main --junit reports/glade-junit.xml
 glade test failed --project .
 glade test --project . --wizard
 glade test --project . --watch
@@ -538,11 +560,7 @@ glade test --project . --limit-mode permissive --json
 glade test daemon stop --project .
 ```
 
-Use `--changed-since <ref>` with `glade test` to generate JUnit for the
-tests selected by a Git diff. The `glade test changed` shorthand accepts
-`--since` but does not accept `--junit`. See [the CI commands](/guide/ci-artifacts).
-
-The persistent test server uses daemon protocol **4**. Stop a server started by
+The persistent test server requires daemon protocol **5**. Stop a server started by
 an older binary before upgrading, then restart it with the new binary:
 
 ```bash

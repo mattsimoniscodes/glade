@@ -393,7 +393,7 @@
         "private class PassingTest {",
         "  @IsTest",
         "  static void passes() {",
-        "    Assert.areEqual(1, 1);",
+        "    System.assertEquals(1, 1);",
         "  }",
         "}"
       ].join("\n"),
