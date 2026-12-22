@@ -2,6 +2,9 @@ package project
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -22,6 +25,13 @@ const (
 	StandardFieldEditionOther      = "__glade_edition_other"
 )
 
+// OrdersDisabled marks an explicit setting in the consuming project's org definition.
+const OrdersDisabled = "__glade_orders_disabled"
+
+// QuotesDisabled tells an existing org shape to apply a deployed Quotes
+// disable when it merges the consuming project's capabilities.
+const QuotesDisabled = "__glade_quotes_disabled"
+
 // PlainDeveloperObjectShape marks a consuming project whose every declaration
 // is a captured plain Developer shape (plain_global_describe org P and org S).
 // Only then does the native plain object inventory establish object absence.
@@ -30,13 +40,15 @@ const PlainDeveloperObjectShape = "__glade_plain_developer_objects"
 // DeveloperOrdersShape identifies the Developer capture with only the Orders setting enabled.
 const DeveloperOrdersShape = "__glade_developer_orders"
 
-// WithoutDeveloperOrdersShape returns the feature profile used before Orders
-// provenance was recorded. Other policy markers keep their existing meaning.
+// WithoutDeveloperOrdersShape returns the feature profile used by captures
+// that predate recording the Orders setting as a capability.
 func WithoutDeveloperOrdersShape(features []string) []string {
 	if !slices.Contains(features, DeveloperOrdersShape) {
 		return features
 	}
-	return slices.DeleteFunc(slices.Clone(features), func(feature string) bool { return feature == DeveloperOrdersShape })
+	return slices.DeleteFunc(slices.Clone(features), func(feature string) bool {
+		return feature == DeveloperOrdersShape || strings.EqualFold(feature, "OrdersEnabled")
+	})
 }
 
 // PlainDeveloperDescribeShape identifies the narrower definition captured for field describes.
@@ -47,7 +59,24 @@ const PlainDeveloperDescribeShape = "__glade_plain_developer_describe"
 // declaration establishes its target shape. Dependency development definitions
 // supply positive capabilities, never proof that the consumer lacks a field.
 func StandardFieldPolicyFeatures(p Project) []string {
-	features := EffectiveOrgShapeFeatures(p)
+	var deployed scratchOrgDefinition
+	features := effectiveOrgShapeFeatures(p, &deployed)
+	// The consumer's deployed settings apply to the combined org, including dependencies.
+	// An excluded copy can mask a deployed enable in the positive evidence scan.
+	for _, feature := range scratchSettingsFeatures(deployed.Settings) {
+		if (feature == "Quotes" || feature == "OrdersEnabled") && !slices.Contains(features, feature) {
+			features = append(features, feature)
+		}
+	}
+	quoteSettings, _ := deployed.Settings["quoteSettings"].(map[string]any)
+	if quoteSettings["enableQuote"] == false {
+		features = slices.DeleteFunc(features, func(feature string) bool { return strings.EqualFold(feature, "Quotes") })
+		features = append(features, QuotesDisabled)
+	}
+	if rootOrdersDisabled(p, deployed) {
+		features = slices.DeleteFunc(features, func(feature string) bool { return strings.EqualFold(feature, "OrdersEnabled") })
+		features = append(features, OrdersDisabled)
+	}
 	if edition := standardFieldRootEdition(p.inputs, p.Root); edition != "" {
 		features = append(features, edition)
 	}
@@ -61,6 +90,57 @@ func StandardFieldPolicyFeatures(p Project) []string {
 		return features
 	}
 	return append(features, UnspecifiedStandardFieldShape)
+}
+
+// Only settings in the consuming project's deployable package source override
+// the scratch defaults. Policy callers can supply just the project root.
+func deployablePolicySettingsFiles(p Project, files []string) []string {
+	if len(p.PackageDirectories) == 0 {
+		descriptor, _ := readProjectDescriptorFiles(p.Root, p.inputs)
+		p.PackageDirectories = descriptor.sfdx.PackageDirectories
+	}
+	roots := p.PackageRoots()
+	ignore := newForceIgnoreSet()
+	ignore.inputs = p.inputs
+	return slices.DeleteFunc(files, func(file string) bool {
+		for _, root := range roots {
+			rel, err := filepath.Rel(root, file)
+			if err == nil && filepath.IsLocal(rel) && p.IncludesSourcePath(root, rel) {
+				return ignore.Ignored(file)
+			}
+		}
+		return true
+	})
+}
+
+// A missing setting or conflicting scratch definitions do not establish that
+// orders are disabled. A deployed source setting overrides the scratch setting.
+func rootOrdersDisabled(p Project, deployed scratchOrgDefinition) bool {
+	if p.Root == "" {
+		return false
+	}
+	enabled := func(def scratchOrgDefinition) (bool, bool) {
+		return nestedBoolBlockFold(def.Settings, "orderSettings", "enableOrders")
+	}
+	if value, specified := enabled(deployed); specified {
+		return !value
+	}
+	disabled := false
+	for _, path := range scratchOrgConfigFiles(p.inputs, p.Root) {
+		data, err := p.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		var def scratchOrgDefinition
+		if err != nil || json.Unmarshal(data, &def) != nil {
+			return false
+		}
+		if value, specified := enabled(def); !specified || value {
+			return false
+		}
+		disabled = true
+	}
+	return disabled
 }
 
 // Only the consuming project's declaration can identify its edition. If the

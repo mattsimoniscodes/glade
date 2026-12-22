@@ -215,11 +215,13 @@ func (vm *VM) profileOwnedPermissionSetID(profileID string) string {
 
 // undeletableFollowsDeletable reports whether describe isUndeletable tracks the
 // profile's delete permission. The owned standard_profile_object_crud rows show
-// isUndeletable equal to isDeletable for Standard User and Standard Platform User.
+// isUndeletable equal to isDeletable for Standard User and Standard Platform
+// User, custom_profile_access for Minimum Access and the deployed profiles.
 func (vm *VM) undeletableFollowsDeletable(user Value) bool {
-	switch vm.currentUserProfileName(user) {
-	case "Standard User", "Standard Platform User":
+	name := vm.currentUserProfileName(user)
+	switch name {
+	case "Standard User", "Standard Platform User", "Minimum Access - Salesforce":
 		return true
 	}
-	return false
+	return vm.grantBasedProfile(name, stringField(user, "ProfileId"))
 }

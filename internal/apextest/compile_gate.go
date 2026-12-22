@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +35,12 @@ import (
 // class whose only errors are missing implementations an excluded supertype
 // requires is a dependent of its nearest excluded supertype (GATE2-09,
 // GATE4-02).
+// A class whose only error is its file name is excluded without dependents: the
+// deployment reports nothing for the classes that use the declared name
+// (class_file_name_combined all-files), and the rerun without the misnamed
+// class reports the unknown name in each of them (without-failed). A misnamed
+// class that uses an invalid class is a dependent like any other
+// (absent_type_uses d2-misname).
 // Type.forName and string literals are not references (G08, G12), and using
 // a valid interface does not depend on an invalid implementer (G09). The
 // excluded classes are listed by name (G05, GATE2-13B).
@@ -181,12 +188,28 @@ func compileGateMetadataError(diag diagnostic.Diagnostic) bool {
 	return strings.HasSuffix(strings.ToLower(diag.File), "-meta.xml") || diag.Code == "GLADESEMA_VERSION"
 }
 
+// compileGateComponentError reports a metadata component the org rejects on
+// its own (gladecli.deployedComponents). The classes compile without it, and
+// a class that fails for its absence has its own error and its own dependents
+// (deployed_components/deploy.tsv, EaAddrDep).
+func compileGateComponentError(diag diagnostic.Diagnostic) bool {
+	switch diag.Code {
+	case "GLADEPROJECT008", "GLADEPROJECT009", "GLADEPROJECT010", "GLADEPROJECT011", "GLADEPROJECT012",
+		"GLADEPROJECT013", "GLADEPROJECT014":
+		return true
+	}
+	return false
+}
+
 // attribute groups error diagnostics by compile unit. It reports false when
 // any error belongs to no project class file or is a metadata error.
 func (units compileGateUnits) attribute(diagnostics []diagnostic.Diagnostic) (map[string][]diagnostic.Diagnostic, bool) {
 	byFile := make(map[string][]diagnostic.Diagnostic)
 	for _, diag := range diagnostics {
 		if diag.Severity != diagnostic.Error {
+			continue
+		}
+		if compileGateComponentError(diag) {
 			continue
 		}
 		if diag.File == "" || compileGateMetadataError(diag) {
@@ -294,11 +317,11 @@ func compileGateNestedProgress(progress func(TestProgress)) func(TestProgress) {
 func (g *compileGate) exclude(index typesys.Index, units compileGateUnits, byFile map[string][]diagnostic.Diagnostic, sources *sourceCache) bool {
 	// If every compile unit has only own errors, none can inherit a dependent
 	// error or remain runnable. Do not read/parse their bodies or build a graph
-	// that cannot affect the report. Missing implementation diagnostics need
-	// the normal supertype/closure analysis, even when every file has errors.
+	// that cannot affect the report. Missing implementation and file name
+	// diagnostics need the normal analysis, even when every file has errors.
 	if compileGateAllOwnErrors(units, byFile) {
 		for _, file := range units.order {
-			g.excludeRoot(units, file, byFile[file])
+			g.excludeRoot(units, file, byFile[file], sources)
 		}
 		return true
 	}
@@ -333,8 +356,12 @@ func (g *compileGate) exclude(index typesys.Index, units compileGateUnits, byFil
 		return refs, true
 	}
 	invalid := make(map[string]bool)
+	// A class whose only error is its file name compiled. It is excluded, but
+	// it invalidates no class that uses the declared name.
+	compiled := make(map[string]bool)
 	for file, diags := range byFile {
 		invalid[file] = len(diags) > 0
+		compiled[file] = !slices.ContainsFunc(diags, func(d diagnostic.Diagnostic) bool { return d.Code != sema.ClassFileNameCode })
 	}
 	// Bind the closure of files that reach an invalid file. dependents maps a
 	// lowercased class name to the files that reference it, in file order.
@@ -342,7 +369,7 @@ func (g *compileGate) exclude(index typesys.Index, units compileGateUnits, byFil
 	closure := make(map[string]bool)
 	var frontier []string
 	for _, file := range units.order {
-		if invalid[file] {
+		if invalid[file] && !compiled[file] {
 			closure[file] = true
 			frontier = units.appendTypeTargets(frontier, file)
 		}
@@ -373,7 +400,10 @@ func (g *compileGate) exclude(index typesys.Index, units compileGateUnits, byFil
 		if len(diags) == 0 {
 			diags = byFile[file]
 		}
-		g.excludeRoot(units, file, diags)
+		g.excludeRoot(units, file, diags, sources)
+		if compiled[file] {
+			return
+		}
 		frontier = units.appendTypeTargets(frontier, file)
 	}
 	// spread excludes the dependents of the frontier, nearest first, so each
@@ -407,7 +437,8 @@ func (g *compileGate) exclude(index typesys.Index, units compileGateUnits, byFil
 		}
 	}
 	for _, file := range units.order {
-		if invalid[file] && len(own[file]) > 0 {
+		// A misnamed class that uses an invalid one is its dependent.
+		if invalid[file] && len(own[file]) > 0 && !(compiled[file] && closure[file]) {
 			addRoot(file)
 		}
 	}
@@ -433,7 +464,7 @@ func compileGateAllOwnErrors(units compileGateUnits, byFile map[string][]diagnos
 			return false
 		}
 		for _, diag := range byFile[file] {
-			if diag.Code == "GLADESEMA017" {
+			if diag.Code == "GLADESEMA017" || diag.Code == sema.ClassFileNameCode {
 				return false
 			}
 		}
@@ -450,9 +481,9 @@ func (units compileGateUnits) hasSavedSignatureMismatch(file string, diag diagno
 	return ok && filepath.Clean(owner.File) != file
 }
 
-func (g *compileGate) excludeRoot(units compileGateUnits, file string, diags []diagnostic.Diagnostic) {
+func (g *compileGate) excludeRoot(units compileGateUnits, file string, diags []diagnostic.Diagnostic, sources *sourceCache) {
 	g.excludedFiles[file] = true
-	g.rootProblems[file] = indexCompileError(diags).Error()
+	g.rootProblems[file] = indexCompileError(savedBodyDiagnostics(diags, sources)).Error()
 	for _, diag := range diags {
 		if units.hasSavedSignatureMismatch(file, diag) {
 			if g.signatureInvalidations == nil {
