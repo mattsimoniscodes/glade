@@ -36,7 +36,7 @@ func semiJoinCompileDiagnosticMessage(ctx queryTextContext, err error) (string, 
 			return captured.CompileMessage, true
 		}
 		if captured.CompileObject != "" {
-			if offset := semiJoinNestedObjectOffset(ctx.queryText, captured.CompileObject); offset >= 0 {
+			if offset := selectObjectOffset(ctx.queryText, captured.CompileObject, 2); offset >= 0 {
 				return semiJoinNativeDiagnostic(ctx, captured.Message, captured.CompileObject, offset, true).NativeMessage, true
 			}
 		}
@@ -45,7 +45,39 @@ func semiJoinCompileDiagnosticMessage(ctx queryTextContext, err error) (string, 
 	return "", false
 }
 
+// semiJoinRefusal gives a rejected semi-join of a static query its deployment
+// position: the opening bracket, wherever the query stands. A semi-join inside
+// another one also has the excerpt of the printed query, with the caret under
+// the object of the inner select.
+//
+// NATIVE soql_semi_join_refusal internal/apextest/testdata/conformance/soql_semi_join_refusal/deploy.tsv deploy 50.0, 62.0, 68.0
+func (c querySemanticsChecker) semiJoinRefusal(ctx queryTextContext, err error, item diagnostic.Diagnostic) diagnostic.Diagnostic {
+	var captured *soql.SemiJoinError
+	if c.anonymousRoute || ctx.file == "" || !errors.As(err, &captured) || captured.CompileMessage != "" {
+		return item
+	}
+	item = ctx.atOpeningBracket(item)
+	if captured.CompileObject != "" {
+		offset := semiJoinNestedObjectOffset(ctx.queryText, captured.CompileObject)
+		if offset < 0 {
+			return item
+		}
+		item = c.deployedQueryProblem(ctx, item, offset, captured.Message)
+		item.Message = item.NativeMessage
+	}
+	return item
+}
+
+// semiJoinNestedObjectOffset finds the object of a select inside a semi-join:
+// two parentheses deep, or three inside a child relationship query.
 func semiJoinNestedObjectOffset(query, object string) int {
+	if offset := selectObjectOffset(query, object, 2); offset >= 0 {
+		return offset
+	}
+	return selectObjectOffset(query, object, 3)
+}
+
+func selectObjectOffset(query, object string, selectDepth int) int {
 	spans := newSemaCodeSpans(query)
 	depth := 0
 	for i := 0; i < len(query); i++ {
@@ -58,7 +90,7 @@ func semiJoinNestedObjectOffset(query, object string) int {
 		case ')':
 			depth--
 		}
-		if depth != 2 || !wordAtFold(query, i, "FROM") {
+		if depth != selectDepth || !wordAtFold(query, i, "FROM") {
 			continue
 		}
 		offset := i + len("FROM")
