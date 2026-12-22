@@ -1056,6 +1056,9 @@ func (vm *VM) sObjectNameForID(idText string) (string, bool) {
 		if name, ok := vm.orgObjectNameHoldingID(storage.ID(idText)); ok {
 			return name, true
 		}
+		if vm.outboundTemplateStockRowID(idText) {
+			return "OutboundEngagementTmplView", true
+		}
 	}
 	return vm.sObjectNameForIDPrefix(idText[:3])
 }

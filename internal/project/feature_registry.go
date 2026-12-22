@@ -247,6 +247,14 @@ var scratchFeatureRegistry = []ScratchFeatureDescriptor{
 		},
 	},
 	{
+		Name: "OrdersEnabled",
+		Consumers: []FeatureConsumer{
+			{"storage-policy-data", "internal/storage/standard_field_policy.json"},
+			{"vm", "internal/vm/describe_runtime.go"},
+			{"project", "internal/project/project.go"},
+		},
+	},
+	{
 		Name: "EnhancedCommerceOrders",
 		Consumers: []FeatureConsumer{
 			{"storage-policy-data", "internal/storage/standard_field_policy.json"},

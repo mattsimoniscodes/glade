@@ -26,8 +26,10 @@ import (
 
 // Version 24 invalidates snapshots from both version 23 branches. Rebuilt
 // snapshots exclude rejected custom metadata batches and include administrator
-// grants and Process Builder registration order.
-const Version = 24
+// grants and Process Builder registration order. Version 25 adds
+// MetadataRegistry.OrdersOutsideProject, the Orders capability retained while a
+// project overrides Orders.
+const Version = 25
 
 const manifestSchemaVersion = 1
 

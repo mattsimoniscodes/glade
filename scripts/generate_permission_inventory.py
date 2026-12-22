@@ -170,3 +170,95 @@ for obj in subjects:
     elif any(before != after for _, before, after in controls):
         raise ValueError(f'unsupported object permission axis change: {obj}')
 (root / 'internal/storage/seeddata/object_permission_requirements.json').write_text(json.dumps(requirements, indent=2) + '\n')
+
+# Account and Contact ObjectPermissions and FieldPermissions rows of the
+# standard permission sets, and the field rows of profile-owned sets beyond
+# the two profiles seeded above (standard_permission_set_rows, anonymous, APIs
+# 50.0, 62.0, 63.0 and 68.0). A parent is P:<profile> for a profile-owned set,
+# S:<name> for another set, and N:<prefix>:<license> for a license parent.
+# License-parented rows appear only from API 63.0; the runtime hides them
+# from queries at earlier APIs.
+import html
+with (capture.parent / 'standard_permission_set_rows' / 'org.tsv').open() as f:
+    stdperm = {r['api']: html.unescape(r['outcome']).removeprefix('OBS ').split(';OBS ')
+               for r in csv.DictReader(f, delimiter='\t')}
+def stdperm_rows(api, licenses):
+    return sorted(line for line in stdperm[api]
+                  if licenses == line.split('|')[1].startswith('N:') and not line.startswith(('OPTOTAL', 'FPTOTAL')))
+if stdperm_rows('50.0', False) != stdperm_rows('62.0', False) or stdperm_rows('62.0', False) != stdperm_rows('63.0', False) \
+        or stdperm_rows('63.0', False) != stdperm_rows('68.0', False):
+    raise ValueError('permission set rows differ by API')
+if stdperm_rows('62.0', True) or stdperm_rows('63.0', True) != stdperm_rows('68.0', True):
+    raise ValueError('license-parented rows differ from the captured API split')
+named = {}
+for seed in sets:
+    if seed['name'] and not seed['profile']:
+        if seed['name'] in named:
+            raise ValueError(f'standard permission set name is ambiguous: {seed["name"]}')
+        named[seed['name']] = seed['namespace']
+seeded_profiles = {row['profile'] for row in field_rows}
+seeded_fields = {(row['profile'], row['field'], row['read'], row['edit']) for row in field_rows}
+seeded_objects = {(row['profile'], row['object']): row['flags'] for row in object_rows}
+set_objects, set_fields, skipped = [], [], set()
+for line in stdperm_rows('68.0', False):
+    kind, parent, obj, *rest = line.split('|')
+    owner, name = parent.split(':', 1)
+    if owner == 'S' and name not in named:
+        skipped.add(name)
+        continue
+    if kind == 'OP':
+        flags = [c == '1' for c in rest[0]]
+        if owner == 'P':
+            if seeded_objects.get((name, obj)) != flags:
+                raise ValueError(f'profile object row differs from the profile seed: {name} {obj}')
+            continue
+        set_objects.append(dict(set=name, namespace=named[name], object=obj, flags=flags))
+        continue
+    prefix, count, listed = rest
+    entries = listed.split(',')
+    if prefix != '0PS' or len(entries) != int(count):
+        raise ValueError(f'unexpected field row group: {parent} {obj}')
+    if owner == 'P' and name in seeded_profiles:
+        for entry in entries:
+            field, flags = entry.split(':')
+            if (name, f'{obj}.{field}', flags[0] == '1', flags[1] == '1') not in seeded_fields:
+                raise ValueError(f'profile field row differs from the profile seed: {name} {obj}.{field}')
+        continue
+    # Two profile-owned sets can share a profile name; each lists every row,
+    # so the group holds each field once per set.
+    unique = sorted(set(entries))
+    if len(entries) % len(unique) or sorted(unique * (len(entries) // len(unique))) != sorted(entries):
+        raise ValueError(f'profile-owned sets of one profile list different rows: {name} {obj}')
+    for entry in unique:
+        field, flags = entry.split(':')
+        set_fields.append({'set': name if owner == 'S' else '', 'namespace': named.get(name, '') if owner == 'S' else '',
+                           'profile': name if owner == 'P' else '', 'object': obj, 'field': f'{obj}.{field}',
+                           'read': flags[0] == '1', 'edit': flags[1] == '1'})
+inventory_profiles = {seed['profile'] for seed in sets if seed['profile']}
+if any(row['profile'] and row['profile'] not in inventory_profiles for row in set_fields):
+    raise ValueError('captured profile is absent from the permission inventory')
+if skipped != {'IdentityWasmRefAppC2CPermSet'}:
+    raise ValueError(f'unexpected permission sets outside the inventory: {sorted(skipped)}')
+# A license parent is N:0PL:PSL:<DeveloperName> or N:100:UL:<LicenseDefinitionKey>.
+# Its label comes from the queried license inventories, so the seed can add a
+# license the permission set inventory does not reference.
+set_license_names = {r['DeveloperName']: r['MasterLabel'] for r in set_licenses.values()}
+user_license_names = {r['LicenseDefinitionKey']: r['Name'] for r in user_licenses.values()}
+license_objects = []
+for line in stdperm_rows('68.0', True):
+    kind, parent, obj, flags = line.split('|')
+    _, prefix, license = parent.split(':', 2)
+    source, key = license.split(':', 1)
+    if kind != 'OP' or (prefix, source) not in (('0PL', 'PSL'), ('100', 'UL')):
+        raise ValueError(f'unexpected license-parented row: {line}')
+    names = set_license_names if source == 'PSL' else user_license_names
+    if key not in names:
+        raise ValueError(f'license is absent from the queried license inventories: {key}')
+    license_objects.append({'kind': 'PermissionSetLicense' if source == 'PSL' else 'UserLicense',
+                            'key': key, 'name': names[key], 'object': obj, 'flags': [c == '1' for c in flags]})
+if len(license_objects) != 82:
+    raise ValueError(f'expected 82 license-parented object rows, got {len(license_objects)}')
+with (root / 'internal/storage/seeddata/standard_permission_set_rows.json').open('w') as f:
+    f.write('{"objects": [\n' + ',\n'.join(json.dumps(r) for r in set_objects) + '\n],\n')
+    f.write('"licenseObjects": [\n' + ',\n'.join(json.dumps(r) for r in license_objects) + '\n],\n')
+    f.write('"fields": [\n' + ',\n'.join(json.dumps(r) for r in set_fields) + '\n]}\n')

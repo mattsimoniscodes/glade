@@ -179,6 +179,11 @@ func TestPermissionInventoryLegacyMigrationReferences(t *testing.T) {
 				continue
 			}
 			if _, _, found := LookupRecordByID(sets, target); !found {
+				// From API 63.0 the native org lists ObjectPermissions rows whose
+				// parent is a license (standard_permission_set_rows).
+				if reference.object == "ObjectPermissions" && reference.field == "ParentId" && licenseRecordExists(&org, target) {
+					continue
+				}
 				if _, _, profile := LookupRecordByID(org.Objects["Profile"].Records, target); !profile {
 					t.Errorf("%s %s.%s points at missing %s", reference.object, id, reference.field, target)
 				}
@@ -201,4 +206,13 @@ func TestPermissionInventoryLegacyMigrationReferences(t *testing.T) {
 	if len(org.Objects["ObjectPermissions"].Records) != len(fresh.Objects["ObjectPermissions"].Records) {
 		t.Errorf("migrated org has %d ObjectPermissions rows, fresh seed %d", len(org.Objects["ObjectPermissions"].Records), len(fresh.Objects["ObjectPermissions"].Records))
 	}
+}
+
+func licenseRecordExists(org *OrgState, id ID) bool {
+	for _, object := range []string{"PermissionSetLicense", "UserLicense"} {
+		if _, _, found := LookupRecordByID(org.Objects[object].Records, id); found {
+			return true
+		}
+	}
+	return false
 }

@@ -47,8 +47,10 @@ type Diagnostic struct {
 	Code     string   `json:"code,omitempty"`
 	Message  string   `json:"message"`
 	File     string   `json:"file,omitempty"`
-	Range    *Range   `json:"range,omitempty"`
-	Excerpt  string   `json:"excerpt,omitempty"`
+	// Component names the metadata component when File holds several of them.
+	Component string `json:"component,omitempty"`
+	Range     *Range `json:"range,omitempty"`
+	Excerpt   string `json:"excerpt,omitempty"`
 	// NativeMessage retains a measured Apex compiler diagnostic while Message
 	// keeps the richer local explanation for editors and existing consumers.
 	NativeMessage string `json:"nativeMessage,omitempty"`

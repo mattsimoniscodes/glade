@@ -302,6 +302,10 @@
     "UserRoleId",
     "UserType",
     "Username"
+   ],
+   "plain_developer_absent": [
+    "IsPortalEnabled",
+    "PortalRole"
    ]
   },
   "WebStore": {
@@ -1561,6 +1565,11 @@
    },
    "plain_developer_absent": [
     "PermissionsViewProductLimits"
+   ]
+  },
+  "UserRole": {
+   "plain_developer_absent": [
+    "PortalRole"
    ]
   },
   "Waitlist": {

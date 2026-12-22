@@ -261,7 +261,12 @@ func (vm *VM) jsonFromValueForSerialize(value Value, suppressObjectNulls bool) a
 // Public JSON entry points reject circular collections and source objects.
 // The legacy converter also serves display/DTO APIs with separate behavior.
 func (vm *VM) jsonFromValueForJSONSerialize(value Value, suppressObjectNulls bool) any {
-	return vm.jsonFromValueForSerializeWithState(value, suppressObjectNulls, &jsonSerializationState{rejectCycles: true, rejectUnsupportedTypes: true, root: true, rootValue: value})
+	state := &jsonSerializationState{rejectCycles: true, rejectUnsupportedTypes: true, root: true, rootValue: value}
+	document := vm.jsonFromValueForSerializeWithState(value, suppressObjectNulls, state)
+	if state.brokenDecimal {
+		return nil
+	}
+	return document
 }
 
 type jsonSerializationState struct {
@@ -273,6 +278,8 @@ type jsonSerializationState struct {
 	rootKey                string
 	rootIndex              int
 	rejectUnsupportedTypes bool
+	// A broken Decimal anywhere makes the document null (held_numeric.go).
+	brokenDecimal bool
 }
 
 func (vm *VM) jsonFromValueForSerializeWithActive(value Value, suppressObjectNulls bool, active map[jsonSerializationIdentity]bool) any {
@@ -288,6 +295,12 @@ func (vm *VM) jsonFromValueForSerializeWithState(value Value, suppressObjectNull
 	}
 	root := state.root
 	state.root = false
+	if value.numericOrigin == overwrittenNumberOrigin {
+		panic(jsonConversionFailure{err: overwrittenNumberJSONError()})
+	}
+	if brokenDecimal(value) {
+		state.brokenDecimal = true
+	}
 	// List mutation can leave an earlier slice header inside the same logical
 	// list. Track its reference even when that snapshot has no elements.
 	if state.rejectCycles && value.Kind == ValueList && value.Ref != 0 {
@@ -2497,6 +2510,9 @@ func (vm *VM) typedValueFromJSON(typeName string, raw any, strict bool) (Value, 
 		}
 	}
 	vm.hydrateJSONParentLookupFields(obj)
+	if typedObjectIsSObject {
+		vm.restoreJSONLoadedInsertDefaults(&obj)
+	}
 	return obj, nil
 }
 
@@ -2839,6 +2855,7 @@ func (vm *VM) sObjectValueFromJSON(raw any, strict bool) (Value, error) {
 		vm.registerSObjectAliasField(obj, key, obj.Fields[key])
 	}
 	vm.hydrateJSONParentLookupFields(obj)
+	vm.restoreJSONLoadedInsertDefaults(&obj)
 	return obj, nil
 }
 

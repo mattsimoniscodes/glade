@@ -1,0 +1,1230 @@
+bundle	source_api	type	component	file	line	column	diagnostic
+absent-standard-apex	50.0	ApexClass	MaName	MaName.cls	10	5	Invalid type: Approval
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	3	10	Invalid type: AccountContactRelation
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	3	39	Variable does not exist: AccountContactRelations
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	3	77	Variable does not exist: r
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	6	11	Variable does not exist: AccountContactRelations
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	6	48	Variable does not exist: AccountContactRelations
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	9	14	Variable does not exist: AccountContactRelations
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	10	18	Variable does not exist: AccountContactRelations
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	11	16	Variable does not exist: AccountContactRelations
+absent-standard-apex	50.0	ApexClass	MaRel	MaRel.cls	14	27	Variable does not exist: AccountContactRelations
+absent-standard-apex	50.0	ApexClass	MaToken	MaToken.cls	3	16	Variable does not exist: AccountContactRelation
+absent-standard-apex	50.0	ApexClass	MaToken	MaToken.cls	4	16	Variable does not exist: Schema.AccountContactRelation
+absent-standard-apex	50.0	ApexClass	MaToken	MaToken.cls	5	16	Variable does not exist: Schema.SObjectType.AccountContactRelation.fields
+absent-standard-apex	50.0	ApexClass	MaToken	MaToken.cls	6	16	Variable does not exist: AccountContactRelation.Roles
+absent-standard-apex	50.0	ApexClass	MaToken	MaToken.cls	7	16	Variable does not exist: NavigationMenuItem.SObjectType
+absent-standard-apex	50.0	ApexClass	MaToken	MaToken.cls	8	5	Invalid type: AccountContactRelation
+absent-standard-apex	50.0	ApexClass	MaToken	MaToken.cls	9	5	Variable does not exist: m
+absent-standard-apex	62.0	ApexClass	MaName	MaName.cls	10	5	Invalid type: Approval
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	3	10	Invalid type: AccountContactRelation
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	3	39	Variable does not exist: AccountContactRelations
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	3	77	Variable does not exist: r
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	6	11	Variable does not exist: AccountContactRelations
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	6	48	Variable does not exist: AccountContactRelations
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	9	14	Variable does not exist: AccountContactRelations
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	10	18	Variable does not exist: AccountContactRelations
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	11	16	Variable does not exist: AccountContactRelations
+absent-standard-apex	62.0	ApexClass	MaRel	MaRel.cls	14	27	Variable does not exist: AccountContactRelations
+absent-standard-apex	62.0	ApexClass	MaToken	MaToken.cls	3	16	Variable does not exist: AccountContactRelation
+absent-standard-apex	62.0	ApexClass	MaToken	MaToken.cls	4	16	Variable does not exist: Schema.AccountContactRelation
+absent-standard-apex	62.0	ApexClass	MaToken	MaToken.cls	5	16	Variable does not exist: Schema.SObjectType.AccountContactRelation.fields
+absent-standard-apex	62.0	ApexClass	MaToken	MaToken.cls	6	16	Variable does not exist: AccountContactRelation.Roles
+absent-standard-apex	62.0	ApexClass	MaToken	MaToken.cls	7	16	Variable does not exist: NavigationMenuItem.SObjectType
+absent-standard-apex	62.0	ApexClass	MaToken	MaToken.cls	8	5	Invalid type: AccountContactRelation
+absent-standard-apex	62.0	ApexClass	MaToken	MaToken.cls	9	5	Variable does not exist: m
+absent-standard-apex	68.0	ApexClass	MaName	MaName.cls	10	5	Invalid type: Approval
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	3	10	Invalid type: AccountContactRelation
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	3	39	Variable does not exist: AccountContactRelations
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	3	77	Variable does not exist: r
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	6	11	Variable does not exist: AccountContactRelations
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	6	48	Variable does not exist: AccountContactRelations
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	9	14	Variable does not exist: AccountContactRelations
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	10	18	Variable does not exist: AccountContactRelations
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	11	16	Variable does not exist: AccountContactRelations
+absent-standard-apex	68.0	ApexClass	MaRel	MaRel.cls	14	27	Variable does not exist: AccountContactRelations
+absent-standard-apex	68.0	ApexClass	MaToken	MaToken.cls	3	16	Variable does not exist: AccountContactRelation
+absent-standard-apex	68.0	ApexClass	MaToken	MaToken.cls	4	16	Variable does not exist: Schema.AccountContactRelation
+absent-standard-apex	68.0	ApexClass	MaToken	MaToken.cls	5	16	Variable does not exist: Schema.SObjectType.AccountContactRelation.fields
+absent-standard-apex	68.0	ApexClass	MaToken	MaToken.cls	6	16	Variable does not exist: AccountContactRelation.Roles
+absent-standard-apex	68.0	ApexClass	MaToken	MaToken.cls	7	16	Variable does not exist: NavigationMenuItem.SObjectType
+absent-standard-apex	68.0	ApexClass	MaToken	MaToken.cls	8	5	Invalid type: AccountContactRelation
+absent-standard-apex	68.0	ApexClass	MaToken	MaToken.cls	9	5	Variable does not exist: m
+absent-standard-object	50.0	ApexClass	EhUse	EhUse.cls	3	5	Invalid type: BusinessLicenseApplication
+absent-standard-object	50.0	ApexClass	EhUse	EhUse.cls	3	70	DML requires SObject or SObject list type: BusinessLicenseApplication
+absent-standard-object	50.0	CustomObject	BusinessLicenseApplication	BusinessLicenseApplication.object	0	0	'BusinessLicenseApplication' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+absent-standard-object	62.0	ApexClass	EhUse	EhUse.cls	3	5	Invalid type: BusinessLicenseApplication
+absent-standard-object	62.0	ApexClass	EhUse	EhUse.cls	3	70	DML requires SObject or SObject list type: BusinessLicenseApplication
+absent-standard-object	62.0	CustomObject	BusinessLicenseApplication	BusinessLicenseApplication.object	0	0	'BusinessLicenseApplication' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+absent-standard-object	68.0	ApexClass	EhUse	EhUse.cls	3	5	Invalid type: BusinessLicenseApplication
+absent-standard-object	68.0	ApexClass	EhUse	EhUse.cls	3	70	DML requires SObject or SObject list type: BusinessLicenseApplication
+absent-standard-object	68.0	CustomObject	BusinessLicenseApplication	BusinessLicenseApplication.object	0	0	'BusinessLicenseApplication' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+activity-fields	50.0	ApexClass	Ak05	Ak05.cls	3	34	Variable does not exist: No__c
+activity-fields	50.0	ApexClass	Ak06	Ak06.cls	3	37	Variable does not exist: No__c
+activity-fields	50.0	ApexClass	Ak07	Ak07.cls	3	23	SELECT Id, (SELECT No__c FROM OpenActivities) FROM\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'OpenActivity'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+activity-fields	50.0	ApexClass	Ak08	Ak08.cls	3	23	SELECT Id, (SELECT No__c FROM ActivityHistories) FROM\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'ActivityHistory'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+activity-fields	50.0	ApexClass	Ak16	Ak16.cls	3	34	Variable does not exist: Act__c
+activity-fields	62.0	ApexClass	Ak05	Ak05.cls	3	34	Variable does not exist: No__c
+activity-fields	62.0	ApexClass	Ak06	Ak06.cls	3	37	Variable does not exist: No__c
+activity-fields	62.0	ApexClass	Ak07	Ak07.cls	3	23	SELECT Id, (SELECT No__c FROM OpenActivities) FROM\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'OpenActivity'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+activity-fields	62.0	ApexClass	Ak08	Ak08.cls	3	23	SELECT Id, (SELECT No__c FROM ActivityHistories) FROM\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'ActivityHistory'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+activity-fields	62.0	ApexClass	Ak16	Ak16.cls	3	34	Variable does not exist: Act__c
+activity-fields	68.0	ApexClass	Ak05	Ak05.cls	3	34	Variable does not exist: No__c
+activity-fields	68.0	ApexClass	Ak06	Ak06.cls	3	37	Variable does not exist: No__c
+activity-fields	68.0	ApexClass	Ak07	Ak07.cls	3	23	SELECT Id, (SELECT No__c FROM OpenActivities) FROM\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'OpenActivity'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+activity-fields	68.0	ApexClass	Ak08	Ak08.cls	3	23	SELECT Id, (SELECT No__c FROM ActivityHistories) FROM\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'ActivityHistory'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+activity-fields	68.0	ApexClass	Ak16	Ak16.cls	3	34	Variable does not exist: Act__c
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	3	17	Field does not exist: Site__City__s on Account
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	3	17	Field does not exist: Site__Street__s on Account
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	5	7	Variable does not exist: Site__Street__s
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	6	18	Variable does not exist: Site__Street__s
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	7	19	Variable does not exist: Site__c
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	8	18	Variable does not exist: Site__c
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	9	11	Variable does not exist: Site__c
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	11	23	SELECT Site__c FROM Account\n       ^\nERROR at Row:1:Column:8\nNo such column 'Site__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	12	9	SELECT Site__Street__s, Site__City__s FROM\n       ^\nERROR at Row:1:Column:8\nNo such column 'Site__Street__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	13	9	WHERE Site__City__s = 'a' ORDER BY Site__Street__s\n                                   ^\nERROR at Row:1:Column:59\nNo such column 'Site__Street__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	14	37	Variable does not exist: Site__c
+address-apex	50.0	ApexClass	EaAddr	EaAddr.cls	15	17	Variable does not exist: Site__City__s
+address-apex	50.0	CustomField	Account.Site__c	Account.object	15	13	Invalid data type.
+address-apex	50.0	CustomField	Account.Zite__c	Account.object	20	13	Invalid data type.
+address-apex	50.0	PermissionSet	EaBoth	EaBoth.permissionset	0	0	In field: field - no CustomField named Account.Site__c found
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	3	17	Field does not exist: Site__City__s on Account
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	3	17	Field does not exist: Site__Street__s on Account
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	5	7	Variable does not exist: Site__Street__s
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	6	18	Variable does not exist: Site__Street__s
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	7	19	Variable does not exist: Site__c
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	8	18	Variable does not exist: Site__c
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	9	11	Variable does not exist: Site__c
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	11	23	SELECT Site__c FROM Account\n       ^\nERROR at Row:1:Column:8\nNo such column 'Site__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	12	9	SELECT Site__Street__s, Site__City__s FROM\n       ^\nERROR at Row:1:Column:8\nNo such column 'Site__Street__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	13	9	WHERE Site__City__s = 'a' ORDER BY Site__Street__s\n                                   ^\nERROR at Row:1:Column:59\nNo such column 'Site__Street__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	14	37	Variable does not exist: Site__c
+address-apex	62.0	ApexClass	EaAddr	EaAddr.cls	15	17	Variable does not exist: Site__City__s
+address-apex	62.0	CustomField	Account.Site__c	Account.object	15	13	Invalid data type.
+address-apex	62.0	CustomField	Account.Zite__c	Account.object	20	13	Invalid data type.
+address-apex	62.0	PermissionSet	EaBoth	EaBoth.permissionset	0	0	In field: field - no CustomField named Account.Site__c found
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	3	17	Field does not exist: Site__City__s on Account
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	3	17	Field does not exist: Site__Street__s on Account
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	5	7	Variable does not exist: Site__Street__s
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	6	18	Variable does not exist: Site__Street__s
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	7	19	Variable does not exist: Site__c
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	8	18	Variable does not exist: Site__c
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	9	11	Variable does not exist: Site__c
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	11	23	SELECT Site__c FROM Account\n       ^\nERROR at Row:1:Column:8\nNo such column 'Site__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	12	9	SELECT Site__Street__s, Site__City__s FROM\n       ^\nERROR at Row:1:Column:8\nNo such column 'Site__Street__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	13	9	WHERE Site__City__s = 'a' ORDER BY Site__Street__s\n                                   ^\nERROR at Row:1:Column:59\nNo such column 'Site__Street__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	14	37	Variable does not exist: Site__c
+address-apex	68.0	ApexClass	EaAddr	EaAddr.cls	15	17	Variable does not exist: Site__City__s
+address-apex	68.0	CustomField	Account.Site__c	Account.object	15	13	Invalid data type.
+address-apex	68.0	CustomField	Account.Zite__c	Account.object	20	13	Invalid data type.
+address-apex	68.0	PermissionSet	EaBoth	EaBoth.permissionset	0	0	In field: field - no CustomField named Account.Site__c found
+address-order	50.0	CustomField	Account.Site__c	Account.object	30	13	Invalid data type.
+address-order	50.0	CustomField	Contact.a_b__c	Contact.object	4	13	Invalid data type.
+address-order	50.0	CustomField	Contact.Site__c	Contact.object	9	13	Invalid data type.
+address-order	50.0	CustomField	Contact.zite__c	Contact.object	14	13	Invalid data type.
+address-order	50.0	CustomField	Contact.Zite2__c	Contact.object	19	13	Invalid data type.
+address-order	50.0	CustomField	EjA__c.Site__c	EjA__c.object	11	13	Invalid data type.
+address-order	62.0	CustomField	Account.Site__c	Account.object	30	13	Invalid data type.
+address-order	62.0	CustomField	Contact.a_b__c	Contact.object	4	13	Invalid data type.
+address-order	62.0	CustomField	Contact.Site__c	Contact.object	9	13	Invalid data type.
+address-order	62.0	CustomField	Contact.zite__c	Contact.object	14	13	Invalid data type.
+address-order	62.0	CustomField	Contact.Zite2__c	Contact.object	19	13	Invalid data type.
+address-order	62.0	CustomField	EjA__c.Site__c	EjA__c.object	11	13	Invalid data type.
+address-order	68.0	CustomField	Account.Site__c	Account.object	30	13	Invalid data type.
+address-order	68.0	CustomField	Contact.a_b__c	Contact.object	4	13	Invalid data type.
+address-order	68.0	CustomField	Contact.Site__c	Contact.object	9	13	Invalid data type.
+address-order	68.0	CustomField	Contact.zite__c	Contact.object	14	13	Invalid data type.
+address-order	68.0	CustomField	Contact.Zite2__c	Contact.object	19	13	Invalid data type.
+address-order	68.0	CustomField	EjA__c.Site__c	EjA__c.object	11	13	Invalid data type.
+address-permissions	50.0	ApexClass	EbUse	EbUse.cls	7	18	Variable does not exist: Site__c
+address-permissions	50.0	CustomField	EbOwn__c.Site__c	EbOwn__c.object	17	13	Invalid data type.
+address-permissions	50.0	PermissionSet	EbPs	EbPs.permissionset	0	0	In field: field - no CustomField named EbOwn__c.Site__c found
+address-permissions	62.0	ApexClass	EbUse	EbUse.cls	7	18	Variable does not exist: Site__c
+address-permissions	62.0	CustomField	EbOwn__c.Site__c	EbOwn__c.object	17	13	Invalid data type.
+address-permissions	62.0	PermissionSet	EbPs	EbPs.permissionset	0	0	In field: field - no CustomField named EbOwn__c.Site__c found
+address-permissions	68.0	ApexClass	EbUse	EbUse.cls	7	18	Variable does not exist: Site__c
+address-permissions	68.0	CustomField	EbOwn__c.Site__c	EbOwn__c.object	17	13	Invalid data type.
+address-permissions	68.0	PermissionSet	EbPs	EbPs.permissionset	0	0	In field: field - no CustomField named EbOwn__c.Site__c found
+apex-fields	50.0	ApexClass	EqUse	EqUse.cls	3	16	Field does not exist: Lk__c on EqB__c
+apex-fields	50.0	ApexClass	EqUse	EqUse.cls	5	18	Variable does not exist: Lk__r
+apex-fields	50.0	ApexClass	EqUse	EqUse.cls	6	11	Variable does not exist: Lk__c
+apex-fields	50.0	ApexClass	EqUse	EqUse.cls	7	22	SELECT Lk__c FROM EqB__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'Lk__c' on entity 'EqB__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+apex-fields	50.0	ApexClass	EqUse	EqUse.cls	8	9	SELECT Lk__r.Name FROM EqB__c\n       ^\nERROR at Row:1:Column:8\nDidn't understand relationship 'Lk__r' in field path. If you are attempting to use a custom relationship, be sure to append the '__r' after the custom relationship name. Please reference your WSDL or the describe call for the appropriate names.
+apex-fields	50.0	ApexClass	EqUse	EqUse.cls	10	36	Variable does not exist: Lk__c
+apex-fields	50.0	CustomField	EqA__c.Md__c	EqA__c.object	11	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+apex-fields	50.0	CustomField	EqB__c.Lb__c	EqB__c.object	19	13	referenceTo value of 'BusinessLicenseApplication' does not resolve to a valid sObject type
+apex-fields	50.0	CustomField	EqB__c.Le__c	EqB__c.object	27	13	referenceTo value of 'Zork__e' does not resolve to a valid sObject type
+apex-fields	50.0	CustomField	EqB__c.Lf__c	EqB__c.object	35	13	referenceTo value of 'zorknc__No__c' does not resolve to a valid sObject type
+apex-fields	50.0	CustomField	EqB__c.Lk__c	EqB__c.object	43	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+apex-fields	50.0	CustomField	EqB__c.Lz__c	EqB__c.object	51	13	referenceTo value of 'Zork' does not resolve to a valid sObject type
+apex-fields	50.0	CustomObject	BusinessLicenseApplication	BusinessLicenseApplication.object	0	0	'BusinessLicenseApplication' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+apex-fields	50.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+apex-fields	50.0	CustomTab	Zork__c	Zork__c.tab	0	0	In field: fullName - no CustomObject named Zork__c found
+apex-fields	50.0	CustomTab	zorknb__Yes__c	zorknb__Yes__c.tab	0	0	In field: fullName - no CustomObject named zorknb__Yes__c found
+apex-fields	50.0	Index	EqB__c.K__c	EqB__c.object	59	14	Indexes are only supported for Big Objects.
+apex-fields	62.0	ApexClass	EqUse	EqUse.cls	3	16	Field does not exist: Lk__c on EqB__c
+apex-fields	62.0	ApexClass	EqUse	EqUse.cls	5	18	Variable does not exist: Lk__r
+apex-fields	62.0	ApexClass	EqUse	EqUse.cls	6	11	Variable does not exist: Lk__c
+apex-fields	62.0	ApexClass	EqUse	EqUse.cls	7	22	SELECT Lk__c FROM EqB__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'Lk__c' on entity 'EqB__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+apex-fields	62.0	ApexClass	EqUse	EqUse.cls	8	9	SELECT Lk__r.Name FROM EqB__c\n       ^\nERROR at Row:1:Column:8\nDidn't understand relationship 'Lk__r' in field path. If you are attempting to use a custom relationship, be sure to append the '__r' after the custom relationship name. Please reference your WSDL or the describe call for the appropriate names.
+apex-fields	62.0	ApexClass	EqUse	EqUse.cls	10	36	Variable does not exist: Lk__c
+apex-fields	62.0	CustomField	EqA__c.Md__c	EqA__c.object	11	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+apex-fields	62.0	CustomField	EqB__c.Lb__c	EqB__c.object	19	13	referenceTo value of 'BusinessLicenseApplication' does not resolve to a valid sObject type
+apex-fields	62.0	CustomField	EqB__c.Le__c	EqB__c.object	27	13	referenceTo value of 'Zork__e' does not resolve to a valid sObject type
+apex-fields	62.0	CustomField	EqB__c.Lf__c	EqB__c.object	35	13	referenceTo value of 'zorknc__No__c' does not resolve to a valid sObject type
+apex-fields	62.0	CustomField	EqB__c.Lk__c	EqB__c.object	43	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+apex-fields	62.0	CustomField	EqB__c.Lz__c	EqB__c.object	51	13	referenceTo value of 'Zork' does not resolve to a valid sObject type
+apex-fields	62.0	CustomObject	BusinessLicenseApplication	BusinessLicenseApplication.object	0	0	'BusinessLicenseApplication' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+apex-fields	62.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+apex-fields	62.0	CustomTab	Zork__c	Zork__c.tab	0	0	In field: fullName - no CustomObject named Zork__c found
+apex-fields	62.0	CustomTab	zorknb__Yes__c	zorknb__Yes__c.tab	0	0	In field: fullName - no CustomObject named zorknb__Yes__c found
+apex-fields	62.0	Index	EqB__c.K__c	EqB__c.object	59	14	Indexes are only supported for Big Objects.
+apex-fields	68.0	ApexClass	EqUse	EqUse.cls	3	16	Field does not exist: Lk__c on EqB__c
+apex-fields	68.0	ApexClass	EqUse	EqUse.cls	5	18	Variable does not exist: Lk__r
+apex-fields	68.0	ApexClass	EqUse	EqUse.cls	6	11	Variable does not exist: Lk__c
+apex-fields	68.0	ApexClass	EqUse	EqUse.cls	7	22	SELECT Lk__c FROM EqB__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'Lk__c' on entity 'EqB__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+apex-fields	68.0	ApexClass	EqUse	EqUse.cls	8	9	SELECT Lk__r.Name FROM EqB__c\n       ^\nERROR at Row:1:Column:8\nDidn't understand relationship 'Lk__r' in field path. If you are attempting to use a custom relationship, be sure to append the '__r' after the custom relationship name. Please reference your WSDL or the describe call for the appropriate names.
+apex-fields	68.0	ApexClass	EqUse	EqUse.cls	10	36	Variable does not exist: Lk__c
+apex-fields	68.0	CustomField	EqA__c.Md__c	EqA__c.object	11	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+apex-fields	68.0	CustomField	EqB__c.Lb__c	EqB__c.object	19	13	referenceTo value of 'BusinessLicenseApplication' does not resolve to a valid sObject type
+apex-fields	68.0	CustomField	EqB__c.Le__c	EqB__c.object	27	13	referenceTo value of 'Zork__e' does not resolve to a valid sObject type
+apex-fields	68.0	CustomField	EqB__c.Lf__c	EqB__c.object	35	13	referenceTo value of 'zorknc__No__c' does not resolve to a valid sObject type
+apex-fields	68.0	CustomField	EqB__c.Lk__c	EqB__c.object	43	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+apex-fields	68.0	CustomField	EqB__c.Lz__c	EqB__c.object	51	13	referenceTo value of 'Zork' does not resolve to a valid sObject type
+apex-fields	68.0	CustomObject	BusinessLicenseApplication	BusinessLicenseApplication.object	0	0	'BusinessLicenseApplication' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+apex-fields	68.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+apex-fields	68.0	CustomTab	Zork__c	Zork__c.tab	0	0	In field: fullName - no CustomObject named Zork__c found
+apex-fields	68.0	CustomTab	zorknb__Yes__c	zorknb__Yes__c.tab	0	0	In field: fullName - no CustomObject named zorknb__Yes__c found
+apex-fields	68.0	Index	EqB__c.K__c	EqB__c.object	59	14	Indexes are only supported for Big Objects.
+child-kinds	50.0	BusinessProcess	BusinessLicenseApplication.K	BusinessLicenseApplication.object	3	24	Unable to find the SObject type for the business process 'BusinessLicenseApplication.K'
+child-kinds	50.0	BusinessProcess	Zork__c.K	Zork__c.object	3	24	Unable to find the SObject type for the business process 'Zork__c.K'
+child-kinds	50.0	CompactLayout	BusinessLicenseApplication.K	BusinessLicenseApplication.object	11	21	referring to invalid entity object.
+child-kinds	50.0	CompactLayout	Zork__c.K	Zork__c.object	11	21	referring to invalid entity object.
+child-kinds	50.0	CustomField	Zork__c.Q__c	Zork__c.object	26	13	Entity 'Zork__c' not found.
+child-kinds	50.0	FieldSet	BusinessLicenseApplication.K	BusinessLicenseApplication.object	16	16	In field: name - no CustomObject named BusinessLicenseApplication found
+child-kinds	50.0	FieldSet	Zork__c.K	Zork__c.object	16	16	In field: name - no CustomObject named Zork__c found
+child-kinds	50.0	Index	BusinessLicenseApplication.K__c	BusinessLicenseApplication.object	26	14	Entity 'BusinessLicenseApplication' not found.
+child-kinds	50.0	Index	Zork__c.K__c	Zork__c.object	32	14	Entity 'Zork__c' not found.
+child-kinds	50.0	ListView	BusinessLicenseApplication.K	BusinessLicenseApplication.object	34	16	Entity 'BusinessLicenseApplication' not found.
+child-kinds	50.0	ListView	Zork__c.K	Zork__c.object	40	16	Entity 'Zork__c' not found.
+child-kinds	50.0	RecordType	Zork__c.K	Zork__c.object	45	18	Unable to find the SObject type for the record type 'Zork__c.K'
+child-kinds	50.0	SharingReason	BusinessLicenseApplication.K__c	BusinessLicenseApplication.object	39	21	Entity 'BusinessLicenseApplication' not found.
+child-kinds	50.0	SharingReason	Zork__c.K__c	Zork__c.object	50	21	Entity 'Zork__c' not found.
+child-kinds	50.0	ValidationRule	BusinessLicenseApplication.K	BusinessLicenseApplication.object	43	22	Entity 'BusinessLicenseApplication' not found.
+child-kinds	50.0	ValidationRule	Zork__c.K	Zork__c.object	54	22	Entity 'Zork__c' not found.
+child-kinds	50.0	WebLink	BusinessLicenseApplication.K	BusinessLicenseApplication.object	49	15	Entity 'BusinessLicenseApplication' not found.
+child-kinds	50.0	WebLink	Zork__c.K	Zork__c.object	60	15	Entity 'Zork__c' not found.
+child-kinds	62.0	BusinessProcess	BusinessLicenseApplication.K	BusinessLicenseApplication.object	3	24	Unable to find the SObject type for the business process 'BusinessLicenseApplication.K'
+child-kinds	62.0	BusinessProcess	Zork__c.K	Zork__c.object	3	24	Unable to find the SObject type for the business process 'Zork__c.K'
+child-kinds	62.0	CompactLayout	BusinessLicenseApplication.K	BusinessLicenseApplication.object	11	21	referring to invalid entity object.
+child-kinds	62.0	CompactLayout	Zork__c.K	Zork__c.object	11	21	referring to invalid entity object.
+child-kinds	62.0	CustomField	Zork__c.Q__c	Zork__c.object	26	13	Entity 'Zork__c' not found.
+child-kinds	62.0	FieldSet	BusinessLicenseApplication.K	BusinessLicenseApplication.object	16	16	In field: name - no CustomObject named BusinessLicenseApplication found
+child-kinds	62.0	FieldSet	Zork__c.K	Zork__c.object	16	16	In field: name - no CustomObject named Zork__c found
+child-kinds	62.0	Index	BusinessLicenseApplication.K__c	BusinessLicenseApplication.object	26	14	Entity 'BusinessLicenseApplication' not found.
+child-kinds	62.0	Index	Zork__c.K__c	Zork__c.object	32	14	Entity 'Zork__c' not found.
+child-kinds	62.0	ListView	BusinessLicenseApplication.K	BusinessLicenseApplication.object	34	16	Entity 'BusinessLicenseApplication' not found.
+child-kinds	62.0	ListView	Zork__c.K	Zork__c.object	40	16	Entity 'Zork__c' not found.
+child-kinds	62.0	RecordType	Zork__c.K	Zork__c.object	45	18	Unable to find the SObject type for the record type 'Zork__c.K'
+child-kinds	62.0	SharingReason	BusinessLicenseApplication.K__c	BusinessLicenseApplication.object	39	21	Entity 'BusinessLicenseApplication' not found.
+child-kinds	62.0	SharingReason	Zork__c.K__c	Zork__c.object	50	21	Entity 'Zork__c' not found.
+child-kinds	62.0	ValidationRule	BusinessLicenseApplication.K	BusinessLicenseApplication.object	43	22	Entity 'BusinessLicenseApplication' not found.
+child-kinds	62.0	ValidationRule	Zork__c.K	Zork__c.object	54	22	Entity 'Zork__c' not found.
+child-kinds	62.0	WebLink	BusinessLicenseApplication.K	BusinessLicenseApplication.object	49	15	Entity 'BusinessLicenseApplication' not found.
+child-kinds	62.0	WebLink	Zork__c.K	Zork__c.object	60	15	Entity 'Zork__c' not found.
+child-kinds	68.0	BusinessProcess	BusinessLicenseApplication.K	BusinessLicenseApplication.object	3	24	Unable to find the SObject type for the business process 'BusinessLicenseApplication.K'
+child-kinds	68.0	BusinessProcess	Zork__c.K	Zork__c.object	3	24	Unable to find the SObject type for the business process 'Zork__c.K'
+child-kinds	68.0	CompactLayout	BusinessLicenseApplication.K	BusinessLicenseApplication.object	11	21	referring to invalid entity object.
+child-kinds	68.0	CompactLayout	Zork__c.K	Zork__c.object	11	21	referring to invalid entity object.
+child-kinds	68.0	CustomField	Zork__c.Q__c	Zork__c.object	26	13	Entity 'Zork__c' not found.
+child-kinds	68.0	FieldSet	BusinessLicenseApplication.K	BusinessLicenseApplication.object	16	16	In field: name - no CustomObject named BusinessLicenseApplication found
+child-kinds	68.0	FieldSet	Zork__c.K	Zork__c.object	16	16	In field: name - no CustomObject named Zork__c found
+child-kinds	68.0	Index	BusinessLicenseApplication.K__c	BusinessLicenseApplication.object	26	14	Entity 'BusinessLicenseApplication' not found.
+child-kinds	68.0	Index	Zork__c.K__c	Zork__c.object	32	14	Entity 'Zork__c' not found.
+child-kinds	68.0	ListView	BusinessLicenseApplication.K	BusinessLicenseApplication.object	34	16	Entity 'BusinessLicenseApplication' not found.
+child-kinds	68.0	ListView	Zork__c.K	Zork__c.object	40	16	Entity 'Zork__c' not found.
+child-kinds	68.0	RecordType	Zork__c.K	Zork__c.object	45	18	Unable to find the SObject type for the record type 'Zork__c.K'
+child-kinds	68.0	SharingReason	BusinessLicenseApplication.K__c	BusinessLicenseApplication.object	39	21	Entity 'BusinessLicenseApplication' not found.
+child-kinds	68.0	SharingReason	Zork__c.K__c	Zork__c.object	50	21	Entity 'Zork__c' not found.
+child-kinds	68.0	ValidationRule	BusinessLicenseApplication.K	BusinessLicenseApplication.object	43	22	Entity 'BusinessLicenseApplication' not found.
+child-kinds	68.0	ValidationRule	Zork__c.K	Zork__c.object	54	22	Entity 'Zork__c' not found.
+child-kinds	68.0	WebLink	BusinessLicenseApplication.K	BusinessLicenseApplication.object	49	15	Entity 'BusinessLicenseApplication' not found.
+child-kinds	68.0	WebLink	Zork__c.K	Zork__c.object	60	15	Entity 'Zork__c' not found.
+child-order	50.0	CompactLayout	BusinessLicenseApplication.Kc	BusinessLicenseApplication.object	3	21	referring to invalid entity object.
+child-order	50.0	CompactLayout	Zork__c.Kc	Zork__c.object	3	21	referring to invalid entity object.
+child-order	50.0	CustomField	BusinessLicenseApplication.Kf__c	BusinessLicenseApplication.object	18	13	Entity 'BusinessLicenseApplication' not found.
+child-order	50.0	CustomField	Zork__c.Kf__c	Zork__c.object	18	13	Entity 'Zork__c' not found.
+child-order	50.0	FieldSet	BusinessLicenseApplication.Ks	BusinessLicenseApplication.object	8	16	In field: name - no CustomObject named BusinessLicenseApplication found
+child-order	50.0	FieldSet	Zork__c.Ks	Zork__c.object	8	16	In field: name - no CustomObject named Zork__c found
+child-order	50.0	ListView	BusinessLicenseApplication.Kl	BusinessLicenseApplication.object	24	16	Entity 'BusinessLicenseApplication' not found.
+child-order	50.0	ListView	Zork__c.Kl	Zork__c.object	24	16	Entity 'Zork__c' not found.
+child-order	50.0	RecordType	BusinessLicenseApplication.Kr	BusinessLicenseApplication.object	29	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Kr'
+child-order	50.0	RecordType	Zork__c.Kr	Zork__c.object	29	18	Unable to find the SObject type for the record type 'Zork__c.Kr'
+child-order	50.0	ValidationRule	BusinessLicenseApplication.Kv	BusinessLicenseApplication.object	34	22	Entity 'BusinessLicenseApplication' not found.
+child-order	50.0	ValidationRule	Zork__c.Kv	Zork__c.object	34	22	Entity 'Zork__c' not found.
+child-order	50.0	WebLink	BusinessLicenseApplication.Kw	BusinessLicenseApplication.object	40	15	Entity 'BusinessLicenseApplication' not found.
+child-order	50.0	WebLink	Zork__c.Kw	Zork__c.object	40	15	Entity 'Zork__c' not found.
+child-order	62.0	CompactLayout	BusinessLicenseApplication.Kc	BusinessLicenseApplication.object	3	21	referring to invalid entity object.
+child-order	62.0	CompactLayout	Zork__c.Kc	Zork__c.object	3	21	referring to invalid entity object.
+child-order	62.0	CustomField	BusinessLicenseApplication.Kf__c	BusinessLicenseApplication.object	18	13	Entity 'BusinessLicenseApplication' not found.
+child-order	62.0	CustomField	Zork__c.Kf__c	Zork__c.object	18	13	Entity 'Zork__c' not found.
+child-order	62.0	FieldSet	BusinessLicenseApplication.Ks	BusinessLicenseApplication.object	8	16	In field: name - no CustomObject named BusinessLicenseApplication found
+child-order	62.0	FieldSet	Zork__c.Ks	Zork__c.object	8	16	In field: name - no CustomObject named Zork__c found
+child-order	62.0	ListView	BusinessLicenseApplication.Kl	BusinessLicenseApplication.object	24	16	Entity 'BusinessLicenseApplication' not found.
+child-order	62.0	ListView	Zork__c.Kl	Zork__c.object	24	16	Entity 'Zork__c' not found.
+child-order	62.0	RecordType	BusinessLicenseApplication.Kr	BusinessLicenseApplication.object	29	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Kr'
+child-order	62.0	RecordType	Zork__c.Kr	Zork__c.object	29	18	Unable to find the SObject type for the record type 'Zork__c.Kr'
+child-order	62.0	ValidationRule	BusinessLicenseApplication.Kv	BusinessLicenseApplication.object	34	22	Entity 'BusinessLicenseApplication' not found.
+child-order	62.0	ValidationRule	Zork__c.Kv	Zork__c.object	34	22	Entity 'Zork__c' not found.
+child-order	62.0	WebLink	BusinessLicenseApplication.Kw	BusinessLicenseApplication.object	40	15	Entity 'BusinessLicenseApplication' not found.
+child-order	62.0	WebLink	Zork__c.Kw	Zork__c.object	40	15	Entity 'Zork__c' not found.
+child-order	68.0	CompactLayout	BusinessLicenseApplication.Kc	BusinessLicenseApplication.object	3	21	referring to invalid entity object.
+child-order	68.0	CompactLayout	Zork__c.Kc	Zork__c.object	3	21	referring to invalid entity object.
+child-order	68.0	CustomField	BusinessLicenseApplication.Kf__c	BusinessLicenseApplication.object	18	13	Entity 'BusinessLicenseApplication' not found.
+child-order	68.0	CustomField	Zork__c.Kf__c	Zork__c.object	18	13	Entity 'Zork__c' not found.
+child-order	68.0	FieldSet	BusinessLicenseApplication.Ks	BusinessLicenseApplication.object	8	16	In field: name - no CustomObject named BusinessLicenseApplication found
+child-order	68.0	FieldSet	Zork__c.Ks	Zork__c.object	8	16	In field: name - no CustomObject named Zork__c found
+child-order	68.0	ListView	BusinessLicenseApplication.Kl	BusinessLicenseApplication.object	24	16	Entity 'BusinessLicenseApplication' not found.
+child-order	68.0	ListView	Zork__c.Kl	Zork__c.object	24	16	Entity 'Zork__c' not found.
+child-order	68.0	RecordType	BusinessLicenseApplication.Kr	BusinessLicenseApplication.object	29	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Kr'
+child-order	68.0	RecordType	Zork__c.Kr	Zork__c.object	29	18	Unable to find the SObject type for the record type 'Zork__c.Kr'
+child-order	68.0	ValidationRule	BusinessLicenseApplication.Kv	BusinessLicenseApplication.object	34	22	Entity 'BusinessLicenseApplication' not found.
+child-order	68.0	ValidationRule	Zork__c.Kv	Zork__c.object	34	22	Entity 'Zork__c' not found.
+child-order	68.0	WebLink	BusinessLicenseApplication.Kw	BusinessLicenseApplication.object	40	15	Entity 'BusinessLicenseApplication' not found.
+child-order	68.0	WebLink	Zork__c.Kw	Zork__c.object	40	15	Entity 'Zork__c' not found.
+disabled-grants	50.0	PermissionSet	Dg03	Dg03.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	PermissionSet	Dg04	Dg04.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	PermissionSet	Dg07	Dg07.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	PermissionSet	Dg10	Dg10.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	50.0	PermissionSet	Dg11	Dg11.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	50.0	PermissionSet	Dg12	Dg12.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+disabled-grants	50.0	PermissionSet	Dg13	Dg13.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+disabled-grants	50.0	Profile	Dp00	Dp00.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	Profile	Dp01	Dp01.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	Profile	Dp02	Dp02.profile	0	0	In field: field - no CustomObject named Nope__c found
+disabled-grants	50.0	Profile	Dp03	Dp03.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	Profile	Dp04	Dp04.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	Profile	Dp05	Dp05.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	Profile	Dp07	Dp07.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	50.0	Profile	Dp08	Dp08.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	50.0	Profile	Dp09	Dp09.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	50.0	Profile	Dp10	Dp10.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	50.0	Profile	Dp11	Dp11.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	50.0	Profile	Dp12	Dp12.profile	0	0	In field: object - no CustomObject named Nope__c found
+disabled-grants	50.0	Profile	Dp13	Dp13.profile	4	22	In field: tab - no CustomTab named Nope__c found
+disabled-grants	62.0	PermissionSet	Dg03	Dg03.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	PermissionSet	Dg04	Dg04.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	PermissionSet	Dg07	Dg07.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	PermissionSet	Dg10	Dg10.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	62.0	PermissionSet	Dg11	Dg11.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	62.0	PermissionSet	Dg12	Dg12.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+disabled-grants	62.0	PermissionSet	Dg13	Dg13.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+disabled-grants	62.0	Profile	Dp00	Dp00.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	Profile	Dp01	Dp01.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	Profile	Dp02	Dp02.profile	0	0	In field: field - no CustomObject named Nope__c found
+disabled-grants	62.0	Profile	Dp03	Dp03.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	Profile	Dp04	Dp04.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	Profile	Dp05	Dp05.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	Profile	Dp07	Dp07.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	62.0	Profile	Dp08	Dp08.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	62.0	Profile	Dp09	Dp09.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	62.0	Profile	Dp10	Dp10.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	62.0	Profile	Dp11	Dp11.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	62.0	Profile	Dp12	Dp12.profile	0	0	In field: object - no CustomObject named Nope__c found
+disabled-grants	62.0	Profile	Dp13	Dp13.profile	4	22	In field: tab - no CustomTab named Nope__c found
+disabled-grants	68.0	PermissionSet	Dg03	Dg03.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	PermissionSet	Dg04	Dg04.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	PermissionSet	Dg07	Dg07.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	PermissionSet	Dg10	Dg10.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	68.0	PermissionSet	Dg11	Dg11.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	68.0	PermissionSet	Dg12	Dg12.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+disabled-grants	68.0	PermissionSet	Dg13	Dg13.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+disabled-grants	68.0	Profile	Dp00	Dp00.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	Profile	Dp01	Dp01.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	Profile	Dp02	Dp02.profile	0	0	In field: field - no CustomObject named Nope__c found
+disabled-grants	68.0	Profile	Dp03	Dp03.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	Profile	Dp04	Dp04.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	Profile	Dp05	Dp05.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	Profile	Dp07	Dp07.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants	68.0	Profile	Dp08	Dp08.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	68.0	Profile	Dp09	Dp09.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	68.0	Profile	Dp10	Dp10.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	68.0	Profile	Dp11	Dp11.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants	68.0	Profile	Dp12	Dp12.profile	0	0	In field: object - no CustomObject named Nope__c found
+disabled-grants	68.0	Profile	Dp13	Dp13.profile	4	22	In field: tab - no CustomTab named Nope__c found
+empty-object-file	50.0	CustomField	AccountFeed.X__c	AccountFeed.object	3	13	Entity 'AccountFeed' not found.
+empty-object-file	50.0	CustomField	CaseShare.X__c	CaseShare.object	3	13	Entity 'CaseShare' not found.
+empty-object-file	50.0	CustomObject	ContactShare	ContactShare.object	0	0	'ContactShare' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+empty-object-file	62.0	CustomField	AccountFeed.X__c	AccountFeed.object	3	13	Entity 'AccountFeed' not found.
+empty-object-file	62.0	CustomField	CaseShare.X__c	CaseShare.object	3	13	Entity 'CaseShare' not found.
+empty-object-file	62.0	CustomObject	ContactShare	ContactShare.object	0	0	'ContactShare' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+empty-object-file	68.0	CustomField	AccountFeed.X__c	AccountFeed.object	3	13	Entity 'AccountFeed' not found.
+empty-object-file	68.0	CustomField	CaseShare.X__c	CaseShare.object	3	13	Entity 'CaseShare' not found.
+empty-object-file	68.0	CustomObject	ContactShare	ContactShare.object	0	0	'ContactShare' does not resolve to a valid sObject type, fullName must end with: __b, __c, __e, __kav, __mdt, __x
+field-beside-object	50.0	ApexClass	UseMfTop	UseMfTop.cls	4	7	Variable does not exist: No__c
+field-beside-object	62.0	ApexClass	UseMfTop	UseMfTop.cls	4	7	Variable does not exist: No__c
+field-beside-object	68.0	ApexClass	UseMfTop	UseMfTop.cls	4	7	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	3	14	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	4	14	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	5	15	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	6	21	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	7	14	Variable does not exist: Na__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	8	14	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	8	14	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	9	15	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	10	65	Variable does not exist: No__c
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	13	20	SELECT Id FROM Task WHERE No__c != null\n                          ^\nERROR at Row:1:Column:27\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	14	21	SELECT Id FROM Event ORDER BY No__c\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	15	20	SELECT toLabel(No__c) FROM Task\n               ^\nERROR at Row:1:Column:16\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	16	17	SELECT COUNT() FROM Task WHERE No__c = 'x'\n                               ^\nERROR at Row:1:Column:32\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	17	29	FIND 'acme' RETURNING Task(No__c)\n                           ^\nERROR at Row:1:Column:28\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	20	24	SELECT Id, No__Latitude__s FROM MvPar__c\n           ^\nERROR at Row:1:Column:12\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	21	24	SELECT Id FROM MvPar__c WHERE No__Longitude__s > 1\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Longitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	22	23	SELECT Id FROM Account ORDER BY No__Latitude__s\n                                ^\nERROR at Row:1:Column:33\nNo such column 'No__Latitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	23	23	SELECT Account.No__Latitude__s FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__Latitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	50.0	ApexClass	MvBad	MvBad.cls	24	29	entity type MvPar__c does not support search
+field-paths	50.0	ApexClass	MvGood	MvGood.cls	24	29	entity type MvPar__c does not support search
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	3	14	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	4	14	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	5	15	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	6	21	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	7	14	Variable does not exist: Na__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	8	14	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	8	14	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	9	15	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	10	65	Variable does not exist: No__c
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	13	20	SELECT Id FROM Task WHERE No__c != null\n                          ^\nERROR at Row:1:Column:27\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	14	21	SELECT Id FROM Event ORDER BY No__c\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	15	20	SELECT toLabel(No__c) FROM Task\n               ^\nERROR at Row:1:Column:16\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	16	17	SELECT COUNT() FROM Task WHERE No__c = 'x'\n                               ^\nERROR at Row:1:Column:32\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	17	29	FIND 'acme' RETURNING Task(No__c)\n                           ^\nERROR at Row:1:Column:28\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	20	24	SELECT Id, No__Latitude__s FROM MvPar__c\n           ^\nERROR at Row:1:Column:12\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	21	24	SELECT Id FROM MvPar__c WHERE No__Longitude__s > 1\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Longitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	22	23	SELECT Id FROM Account ORDER BY No__Latitude__s\n                                ^\nERROR at Row:1:Column:33\nNo such column 'No__Latitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	23	23	SELECT Account.No__Latitude__s FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__Latitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	62.0	ApexClass	MvBad	MvBad.cls	24	29	entity type MvPar__c does not support search
+field-paths	62.0	ApexClass	MvGood	MvGood.cls	24	29	entity type MvPar__c does not support search
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	3	14	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	4	14	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	5	15	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	6	21	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	7	14	Variable does not exist: Na__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	8	14	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	8	14	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	9	15	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	10	65	Variable does not exist: No__c
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	13	20	SELECT Id FROM Task WHERE No__c != null\n                          ^\nERROR at Row:1:Column:27\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	14	21	SELECT Id FROM Event ORDER BY No__c\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	15	20	SELECT toLabel(No__c) FROM Task\n               ^\nERROR at Row:1:Column:16\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	16	17	SELECT COUNT() FROM Task WHERE No__c = 'x'\n                               ^\nERROR at Row:1:Column:32\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	17	29	FIND 'acme' RETURNING Task(No__c)\n                           ^\nERROR at Row:1:Column:28\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	20	24	SELECT Id, No__Latitude__s FROM MvPar__c\n           ^\nERROR at Row:1:Column:12\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	21	24	SELECT Id FROM MvPar__c WHERE No__Longitude__s > 1\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Longitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	22	23	SELECT Id FROM Account ORDER BY No__Latitude__s\n                                ^\nERROR at Row:1:Column:33\nNo such column 'No__Latitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	23	23	SELECT Account.No__Latitude__s FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__Latitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-paths	68.0	ApexClass	MvBad	MvBad.cls	24	29	entity type MvPar__c does not support search
+field-paths	68.0	ApexClass	MvGood	MvGood.cls	24	29	entity type MvPar__c does not support search
+field-subfolder	50.0	ApexClass	UseMfSub	UseMfSub.cls	4	7	Variable does not exist: No__c
+field-subfolder	62.0	ApexClass	UseMfSub	UseMfSub.cls	4	7	Variable does not exist: No__c
+field-subfolder	68.0	ApexClass	UseMfSub	UseMfSub.cls	4	7	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	3	25	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	4	25	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	5	26	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	6	19	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	7	19	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	8	18	Variable does not exist: No__Latitude__s
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	9	18	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	10	19	Variable does not exist: No__Longitude__s
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	11	25	Variable does not exist: No__Latitude__s
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	14	8	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	15	8	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	16	7	Variable does not exist: No__Latitude__s
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	17	8	Variable does not exist: No__Longitude__s
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	18	14	Variable does not exist: No__Latitude__s
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	19	14	Field does not exist: No__c on Task
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	20	18	Field does not exist: No__Latitude__s on MvPar__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	23	34	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	24	38	Variable does not exist: No__Latitude__s
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	25	38	Variable does not exist: No__c
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	28	20	SELECT No__c FROM Task\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	29	21	SELECT No__c FROM Event\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	30	24	SELECT No__c FROM MvPar__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	31	24	SELECT Acc__r.No__c FROM MvPar__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	32	24	SELECT Par__r.No__Latitude__s FROM MvKid__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	33	23	SELECT Account.No__c FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	34	23	SELECT Id, (SELECT No__c FROM Tasks) FROM Account\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	37	24	SELECT Id FROM MvPar__c WHERE Acc__r.No__c = 'x'\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	38	24	SELECT Id FROM MvKid__c ORDER BY Par__r.No__c\n                                 ^\nERROR at Row:1:Column:34\nNo such column 'No__c' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	39	24	SELECT Id FROM MvKid__c WHERE Par__r.No__Latitude__s > 1\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	41	31	SELECT No__c FROM MvPar__c GROUP BY No__c\n       ^\nERROR at Row:1:Column:8\nInvalid field: 'No__c'
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	44	29	FIND 'acme' RETURNING Account(Id, No__c)\n                                  ^\nERROR at Row:1:Column:35\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	45	29	FIND 'acme' RETURNING Event(No__c)\n                            ^\nERROR at Row:1:Column:29\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	ApexClass	MwBad	MwBad.cls	46	29	FIND 'acme' RETURNING Account(No__Longitude__s)\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Longitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	50.0	PermissionSet	MwF08	MwF08.permissionset	0	0	In field: field - no CustomField named MvPar__c.No__c found
+field-uses	50.0	PermissionSet	MwF09	MwF09.permissionset	0	0	In field: field - no CustomField named Activity.No__c found
+field-uses	50.0	PermissionSet	MwF10	MwF10.permissionset	0	0	In field: field - no CustomField named Task.No__c found
+field-uses	50.0	PermissionSet	MwF11	MwF11.permissionset	0	0	In field: field - no CustomField named Event.No__c found
+field-uses	50.0	PermissionSet	MwG00	MwG00.permissionset	0	0	In field: apexClass - no ApexClass named SiteLoginController found
+field-uses	50.0	PermissionSet	MwG01	MwG01.permissionset	0	0	In field: apexClass - no ApexClass named MyProfilePageController found
+field-uses	50.0	PermissionSet	MwG02	MwG02.permissionset	0	0	In field: apexPage - no ApexPage named AnswersHome found
+field-uses	50.0	PermissionSet	MwG03	MwG03.permissionset	0	0	In field: apexPage - no ApexPage named SiteLogin found
+field-uses	50.0	PermissionSet	MwG04	MwG04.permissionset	0	0	In field: apexPage - no ApexPage named UnderConstruction found
+field-uses	50.0	PermissionSet	MwG05	MwG05.permissionset	0	0	In field: apexClass - no ApexClass named MwNoClass found
+field-uses	50.0	PermissionSet	MwG06	MwG06.permissionset	0	0	In field: apexPage - no ApexPage named MwNoPage found
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	3	25	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	4	25	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	5	26	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	6	19	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	7	19	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	8	18	Variable does not exist: No__Latitude__s
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	9	18	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	10	19	Variable does not exist: No__Longitude__s
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	11	25	Variable does not exist: No__Latitude__s
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	14	8	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	15	8	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	16	7	Variable does not exist: No__Latitude__s
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	17	8	Variable does not exist: No__Longitude__s
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	18	14	Variable does not exist: No__Latitude__s
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	19	14	Field does not exist: No__c on Task
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	20	18	Field does not exist: No__Latitude__s on MvPar__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	23	34	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	24	38	Variable does not exist: No__Latitude__s
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	25	38	Variable does not exist: No__c
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	28	20	SELECT No__c FROM Task\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	29	21	SELECT No__c FROM Event\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	30	24	SELECT No__c FROM MvPar__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	31	24	SELECT Acc__r.No__c FROM MvPar__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	32	24	SELECT Par__r.No__Latitude__s FROM MvKid__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	33	23	SELECT Account.No__c FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	34	23	SELECT Id, (SELECT No__c FROM Tasks) FROM Account\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	37	24	SELECT Id FROM MvPar__c WHERE Acc__r.No__c = 'x'\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	38	24	SELECT Id FROM MvKid__c ORDER BY Par__r.No__c\n                                 ^\nERROR at Row:1:Column:34\nNo such column 'No__c' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	39	24	SELECT Id FROM MvKid__c WHERE Par__r.No__Latitude__s > 1\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	41	31	SELECT No__c FROM MvPar__c GROUP BY No__c\n       ^\nERROR at Row:1:Column:8\nInvalid field: 'No__c'
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	44	29	FIND 'acme' RETURNING Account(Id, No__c)\n                                  ^\nERROR at Row:1:Column:35\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	45	29	FIND 'acme' RETURNING Event(No__c)\n                            ^\nERROR at Row:1:Column:29\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	ApexClass	MwBad	MwBad.cls	46	29	FIND 'acme' RETURNING Account(No__Longitude__s)\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Longitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	62.0	PermissionSet	MwF08	MwF08.permissionset	0	0	In field: field - no CustomField named MvPar__c.No__c found
+field-uses	62.0	PermissionSet	MwF09	MwF09.permissionset	0	0	In field: field - no CustomField named Activity.No__c found
+field-uses	62.0	PermissionSet	MwF10	MwF10.permissionset	0	0	In field: field - no CustomField named Task.No__c found
+field-uses	62.0	PermissionSet	MwF11	MwF11.permissionset	0	0	In field: field - no CustomField named Event.No__c found
+field-uses	62.0	PermissionSet	MwG00	MwG00.permissionset	0	0	In field: apexClass - no ApexClass named SiteLoginController found
+field-uses	62.0	PermissionSet	MwG01	MwG01.permissionset	0	0	In field: apexClass - no ApexClass named MyProfilePageController found
+field-uses	62.0	PermissionSet	MwG02	MwG02.permissionset	0	0	In field: apexPage - no ApexPage named AnswersHome found
+field-uses	62.0	PermissionSet	MwG03	MwG03.permissionset	0	0	In field: apexPage - no ApexPage named SiteLogin found
+field-uses	62.0	PermissionSet	MwG04	MwG04.permissionset	0	0	In field: apexPage - no ApexPage named UnderConstruction found
+field-uses	62.0	PermissionSet	MwG05	MwG05.permissionset	0	0	In field: apexClass - no ApexClass named MwNoClass found
+field-uses	62.0	PermissionSet	MwG06	MwG06.permissionset	0	0	In field: apexPage - no ApexPage named MwNoPage found
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	3	25	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	4	25	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	5	26	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	6	19	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	7	19	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	8	18	Variable does not exist: No__Latitude__s
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	9	18	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	10	19	Variable does not exist: No__Longitude__s
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	11	25	Variable does not exist: No__Latitude__s
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	14	8	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	15	8	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	16	7	Variable does not exist: No__Latitude__s
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	17	8	Variable does not exist: No__Longitude__s
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	18	14	Variable does not exist: No__Latitude__s
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	19	14	Field does not exist: No__c on Task
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	20	18	Field does not exist: No__Latitude__s on MvPar__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	23	34	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	24	38	Variable does not exist: No__Latitude__s
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	25	38	Variable does not exist: No__c
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	28	20	SELECT No__c FROM Task\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	29	21	SELECT No__c FROM Event\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	30	24	SELECT No__c FROM MvPar__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	31	24	SELECT Acc__r.No__c FROM MvPar__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	32	24	SELECT Par__r.No__Latitude__s FROM MvKid__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	33	23	SELECT Account.No__c FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	34	23	SELECT Id, (SELECT No__c FROM Tasks) FROM Account\n                   ^\nERROR at Row:1:Column:20\nNo such column 'No__c' on entity 'Task'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	37	24	SELECT Id FROM MvPar__c WHERE Acc__r.No__c = 'x'\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	38	24	SELECT Id FROM MvKid__c ORDER BY Par__r.No__c\n                                 ^\nERROR at Row:1:Column:34\nNo such column 'No__c' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	39	24	SELECT Id FROM MvKid__c WHERE Par__r.No__Latitude__s > 1\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Latitude__s' on entity 'MvPar__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	41	31	SELECT No__c FROM MvPar__c GROUP BY No__c\n       ^\nERROR at Row:1:Column:8\nInvalid field: 'No__c'
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	44	29	FIND 'acme' RETURNING Account(Id, No__c)\n                                  ^\nERROR at Row:1:Column:35\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	45	29	FIND 'acme' RETURNING Event(No__c)\n                            ^\nERROR at Row:1:Column:29\nNo such column 'No__c' on entity 'Event'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	ApexClass	MwBad	MwBad.cls	46	29	FIND 'acme' RETURNING Account(No__Longitude__s)\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__Longitude__s' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+field-uses	68.0	PermissionSet	MwF08	MwF08.permissionset	0	0	In field: field - no CustomField named MvPar__c.No__c found
+field-uses	68.0	PermissionSet	MwF09	MwF09.permissionset	0	0	In field: field - no CustomField named Activity.No__c found
+field-uses	68.0	PermissionSet	MwF10	MwF10.permissionset	0	0	In field: field - no CustomField named Task.No__c found
+field-uses	68.0	PermissionSet	MwF11	MwF11.permissionset	0	0	In field: field - no CustomField named Event.No__c found
+field-uses	68.0	PermissionSet	MwG00	MwG00.permissionset	0	0	In field: apexClass - no ApexClass named SiteLoginController found
+field-uses	68.0	PermissionSet	MwG01	MwG01.permissionset	0	0	In field: apexClass - no ApexClass named MyProfilePageController found
+field-uses	68.0	PermissionSet	MwG02	MwG02.permissionset	0	0	In field: apexPage - no ApexPage named AnswersHome found
+field-uses	68.0	PermissionSet	MwG03	MwG03.permissionset	0	0	In field: apexPage - no ApexPage named SiteLogin found
+field-uses	68.0	PermissionSet	MwG04	MwG04.permissionset	0	0	In field: apexPage - no ApexPage named UnderConstruction found
+field-uses	68.0	PermissionSet	MwG05	MwG05.permissionset	0	0	In field: apexClass - no ApexClass named MwNoClass found
+field-uses	68.0	PermissionSet	MwG06	MwG06.permissionset	0	0	In field: apexPage - no ApexPage named MwNoPage found
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	3	5	Invalid type: BusinessLicenseApplication
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	3	96	DML requires SObject or SObject list type: BusinessLicenseApplication
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	4	16	Variable does not exist: b
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	5	12	Variable does not exist: Schema.SObjectType.BusinessLicenseApplication
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	6	5	Invalid type: Zork__c
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	6	40	DML requires SObject or SObject list type: Zork__c
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	7	9	Variable does not exist: z
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	9	23	Invalid type: Schema.Zork__c
+missing-objects	50.0	ApexClass	EcUse	EcUse.cls	10	9	Invalid type: Schema.BusinessLicenseApplication
+missing-objects	50.0	PermissionSet	EcMix	EcMix.permissionset	0	0	In field: object - no CustomObject named Zork__c found
+missing-objects	50.0	PermissionSet	EcMix2	EcMix2.permissionset	0	0	In field: object - no CustomObject named BusinessLicenseApplication found
+missing-objects	50.0	PermissionSet	EcObj	EcObj.permissionset	0	0	In field: object - no CustomObject named Zork__c found
+missing-objects	50.0	PermissionSet	EcRt	EcRt.permissionset	8	29	In field: recordType - no RecordType named BusinessLicenseApplication.Rta found
+missing-objects	50.0	PermissionSet	EcRtOther	EcRtOther.permissionset	4	29	In field: recordType - no RecordType named EcOk__c.Nope found
+missing-objects	50.0	RecordType	BusinessLicenseApplication.Rta	BusinessLicenseApplication.object	3	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Rta'
+missing-objects	50.0	RecordType	BusinessLicenseApplication.Rtb	BusinessLicenseApplication.object	8	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Rtb'
+missing-objects	50.0	RecordType	Zork__c.Rtc	Zork__c.object	3	18	Unable to find the SObject type for the record type 'Zork__c.Rtc'
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	3	5	Invalid type: BusinessLicenseApplication
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	3	96	DML requires SObject or SObject list type: BusinessLicenseApplication
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	4	16	Variable does not exist: b
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	5	12	Variable does not exist: Schema.SObjectType.BusinessLicenseApplication
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	6	5	Invalid type: Zork__c
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	6	40	DML requires SObject or SObject list type: Zork__c
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	7	9	Variable does not exist: z
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	9	23	Invalid type: Schema.Zork__c
+missing-objects	62.0	ApexClass	EcUse	EcUse.cls	10	9	Invalid type: Schema.BusinessLicenseApplication
+missing-objects	62.0	PermissionSet	EcMix	EcMix.permissionset	0	0	In field: object - no CustomObject named Zork__c found
+missing-objects	62.0	PermissionSet	EcMix2	EcMix2.permissionset	0	0	In field: object - no CustomObject named BusinessLicenseApplication found
+missing-objects	62.0	PermissionSet	EcObj	EcObj.permissionset	0	0	In field: object - no CustomObject named Zork__c found
+missing-objects	62.0	PermissionSet	EcRt	EcRt.permissionset	8	29	In field: recordType - no RecordType named BusinessLicenseApplication.Rta found
+missing-objects	62.0	PermissionSet	EcRtOther	EcRtOther.permissionset	4	29	In field: recordType - no RecordType named EcOk__c.Nope found
+missing-objects	62.0	RecordType	BusinessLicenseApplication.Rta	BusinessLicenseApplication.object	3	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Rta'
+missing-objects	62.0	RecordType	BusinessLicenseApplication.Rtb	BusinessLicenseApplication.object	8	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Rtb'
+missing-objects	62.0	RecordType	Zork__c.Rtc	Zork__c.object	3	18	Unable to find the SObject type for the record type 'Zork__c.Rtc'
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	3	5	Invalid type: BusinessLicenseApplication
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	3	96	DML requires SObject or SObject list type: BusinessLicenseApplication
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	4	16	Variable does not exist: b
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	5	12	Variable does not exist: Schema.SObjectType.BusinessLicenseApplication
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	6	5	Invalid type: Zork__c
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	6	40	DML requires SObject or SObject list type: Zork__c
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	7	9	Variable does not exist: z
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	9	23	Invalid type: Schema.Zork__c
+missing-objects	68.0	ApexClass	EcUse	EcUse.cls	10	9	Invalid type: Schema.BusinessLicenseApplication
+missing-objects	68.0	PermissionSet	EcMix	EcMix.permissionset	0	0	In field: object - no CustomObject named Zork__c found
+missing-objects	68.0	PermissionSet	EcMix2	EcMix2.permissionset	0	0	In field: object - no CustomObject named BusinessLicenseApplication found
+missing-objects	68.0	PermissionSet	EcObj	EcObj.permissionset	0	0	In field: object - no CustomObject named Zork__c found
+missing-objects	68.0	PermissionSet	EcRt	EcRt.permissionset	8	29	In field: recordType - no RecordType named BusinessLicenseApplication.Rta found
+missing-objects	68.0	PermissionSet	EcRtOther	EcRtOther.permissionset	4	29	In field: recordType - no RecordType named EcOk__c.Nope found
+missing-objects	68.0	RecordType	BusinessLicenseApplication.Rta	BusinessLicenseApplication.object	3	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Rta'
+missing-objects	68.0	RecordType	BusinessLicenseApplication.Rtb	BusinessLicenseApplication.object	8	18	Unable to find the SObject type for the record type 'BusinessLicenseApplication.Rtb'
+missing-objects	68.0	RecordType	Zork__c.Rtc	Zork__c.object	3	18	Unable to find the SObject type for the record type 'Zork__c.Rtc'
+namespaced	50.0	ApexClass	EdUse	EdUse.cls	3	17	Field does not exist: zorkna__Val__c on Contact
+namespaced	50.0	ApexClass	EdUse	EdUse.cls	4	18	Variable does not exist: zorkna__Val__c
+namespaced	50.0	ApexClass	EdUse	EdUse.cls	5	5	Invalid type: zorknb__Twin__c
+namespaced	50.0	ApexClass	EdUse	EdUse.cls	5	67	DML requires SObject or SObject list type: zorknb__Twin__c
+namespaced	50.0	ApexClass	EdUse	EdUse.cls	6	9	Variable does not exist: t.zorknb__Con__r
+namespaced	50.0	ApexClass	EdUse	EdUse.cls	7	23	SELECT zorkna__Val__c FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'Contact'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced	50.0	ApexClass	EdUse	EdUse.cls	8	16	Invalid type: Schema.zorknb__Twin__c
+namespaced	50.0	CustomField	Contact.zorkna__Val__c	Contact.object	9	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced	50.0	CustomObject	zorknb__Twin__c	zorknb__Twin__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced	50.0	PermissionSet	EdPs	EdPs.permissionset	0	0	In field: object - no CustomObject named zorknb__Twin__c found
+namespaced	62.0	ApexClass	EdUse	EdUse.cls	3	17	Field does not exist: zorkna__Val__c on Contact
+namespaced	62.0	ApexClass	EdUse	EdUse.cls	4	18	Variable does not exist: zorkna__Val__c
+namespaced	62.0	ApexClass	EdUse	EdUse.cls	5	5	Invalid type: zorknb__Twin__c
+namespaced	62.0	ApexClass	EdUse	EdUse.cls	5	67	DML requires SObject or SObject list type: zorknb__Twin__c
+namespaced	62.0	ApexClass	EdUse	EdUse.cls	6	9	Variable does not exist: t.zorknb__Con__r
+namespaced	62.0	ApexClass	EdUse	EdUse.cls	7	23	SELECT zorkna__Val__c FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'Contact'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced	62.0	ApexClass	EdUse	EdUse.cls	8	16	Invalid type: Schema.zorknb__Twin__c
+namespaced	62.0	CustomField	Contact.zorkna__Val__c	Contact.object	9	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced	62.0	CustomObject	zorknb__Twin__c	zorknb__Twin__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced	62.0	PermissionSet	EdPs	EdPs.permissionset	0	0	In field: object - no CustomObject named zorknb__Twin__c found
+namespaced	68.0	ApexClass	EdUse	EdUse.cls	3	17	Field does not exist: zorkna__Val__c on Contact
+namespaced	68.0	ApexClass	EdUse	EdUse.cls	4	18	Variable does not exist: zorkna__Val__c
+namespaced	68.0	ApexClass	EdUse	EdUse.cls	5	5	Invalid type: zorknb__Twin__c
+namespaced	68.0	ApexClass	EdUse	EdUse.cls	5	67	DML requires SObject or SObject list type: zorknb__Twin__c
+namespaced	68.0	ApexClass	EdUse	EdUse.cls	6	9	Variable does not exist: t.zorknb__Con__r
+namespaced	68.0	ApexClass	EdUse	EdUse.cls	7	23	SELECT zorkna__Val__c FROM Contact\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'Contact'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced	68.0	ApexClass	EdUse	EdUse.cls	8	16	Invalid type: Schema.zorknb__Twin__c
+namespaced	68.0	CustomField	Contact.zorkna__Val__c	Contact.object	9	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced	68.0	CustomObject	zorknb__Twin__c	zorknb__Twin__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced	68.0	PermissionSet	EdPs	EdPs.permissionset	0	0	In field: object - no CustomObject named zorknb__Twin__c found
+namespaced-child-kinds	50.0	BusinessProcess	zorknc__No__c.K	zorknc__No__c.object	3	24	Unable to find the SObject type for the business process 'zorknc__No__c.K'
+namespaced-child-kinds	50.0	CompactLayout	zorknc__No__c.K	zorknc__No__c.object	11	21	referring to invalid entity object.
+namespaced-child-kinds	50.0	CustomField	zorknc__No__c.Q__c	zorknc__No__c.object	26	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	50.0	CustomField	zorknc__No__c.zorknc__R__c	zorknc__No__c.object	32	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	50.0	CustomField	zorknc__No__c.zorknd__R__c	zorknc__No__c.object	38	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	50.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-child-kinds	50.0	FieldSet	zorknc__No__c.K	zorknc__No__c.object	16	16	In field: name - no CustomObject named zorknc__No__c found
+namespaced-child-kinds	50.0	Index	zorknc__No__c.K__c	zorknc__No__c.object	44	14	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	50.0	ListView	zorknc__No__c.K	zorknc__No__c.object	52	16	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	50.0	RecordType	zorknc__No__c.K	zorknc__No__c.object	57	18	Unable to find the SObject type for the record type 'zorknc__No__c.K'
+namespaced-child-kinds	50.0	SharingReason	zorknc__No__c.K__c	zorknc__No__c.object	62	21	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	50.0	ValidationRule	zorknc__No__c.K	zorknc__No__c.object	66	22	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	50.0	WebLink	zorknc__No__c.K	zorknc__No__c.object	72	15	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	BusinessProcess	zorknc__No__c.K	zorknc__No__c.object	3	24	Unable to find the SObject type for the business process 'zorknc__No__c.K'
+namespaced-child-kinds	62.0	CompactLayout	zorknc__No__c.K	zorknc__No__c.object	11	21	referring to invalid entity object.
+namespaced-child-kinds	62.0	CustomField	zorknc__No__c.Q__c	zorknc__No__c.object	26	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	CustomField	zorknc__No__c.zorknc__R__c	zorknc__No__c.object	32	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	CustomField	zorknc__No__c.zorknd__R__c	zorknc__No__c.object	38	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-child-kinds	62.0	FieldSet	zorknc__No__c.K	zorknc__No__c.object	16	16	In field: name - no CustomObject named zorknc__No__c found
+namespaced-child-kinds	62.0	Index	zorknc__No__c.K__c	zorknc__No__c.object	44	14	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	ListView	zorknc__No__c.K	zorknc__No__c.object	52	16	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	RecordType	zorknc__No__c.K	zorknc__No__c.object	57	18	Unable to find the SObject type for the record type 'zorknc__No__c.K'
+namespaced-child-kinds	62.0	SharingReason	zorknc__No__c.K__c	zorknc__No__c.object	62	21	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	ValidationRule	zorknc__No__c.K	zorknc__No__c.object	66	22	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	62.0	WebLink	zorknc__No__c.K	zorknc__No__c.object	72	15	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	BusinessProcess	zorknc__No__c.K	zorknc__No__c.object	3	24	Unable to find the SObject type for the business process 'zorknc__No__c.K'
+namespaced-child-kinds	68.0	CompactLayout	zorknc__No__c.K	zorknc__No__c.object	11	21	referring to invalid entity object.
+namespaced-child-kinds	68.0	CustomField	zorknc__No__c.Q__c	zorknc__No__c.object	26	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	CustomField	zorknc__No__c.zorknc__R__c	zorknc__No__c.object	32	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	CustomField	zorknc__No__c.zorknd__R__c	zorknc__No__c.object	38	13	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-child-kinds	68.0	FieldSet	zorknc__No__c.K	zorknc__No__c.object	16	16	In field: name - no CustomObject named zorknc__No__c found
+namespaced-child-kinds	68.0	Index	zorknc__No__c.K__c	zorknc__No__c.object	44	14	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	ListView	zorknc__No__c.K	zorknc__No__c.object	52	16	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	RecordType	zorknc__No__c.K	zorknc__No__c.object	57	18	Unable to find the SObject type for the record type 'zorknc__No__c.K'
+namespaced-child-kinds	68.0	SharingReason	zorknc__No__c.K__c	zorknc__No__c.object	62	21	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	ValidationRule	zorknc__No__c.K	zorknc__No__c.object	66	22	Entity 'zorknc__No__c' not found.
+namespaced-child-kinds	68.0	WebLink	zorknc__No__c.K	zorknc__No__c.object	72	15	Entity 'zorknc__No__c' not found.
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	3	5	Invalid type: zorknb__Two__c
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	3	62	DML requires SObject or SObject list type: zorknb__Two__c
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	4	5	Invalid type: zorknb__One__c
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	5	16	Variable does not exist: t
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	6	9	SELECT zorkna__Val__c FROM Account\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	7	9	SELECT zorkna__Val__c FROM EkO__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'EkO__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	8	5	Invalid type: zorknb__Md__mdt
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	9	5	Invalid type: zorknb__Ev__e
+namespaced-kinds	50.0	ApexClass	EkUse	EkUse.cls	9	53	Method does not exist or incorrect signature: void publish(zorknb__Ev__e) from the type EventBus
+namespaced-kinds	50.0	CustomField	Account.zorkna__Val__c	Account.object	3	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	50.0	CustomField	Account.zorkna__Zal__c	Account.object	9	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	50.0	CustomField	EkO__c.zorkna__Val__c	EkO__c.object	11	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	50.0	CustomField	zorknc__NoObj__c.X__c	zorknc__NoObj__c.object	3	13	Entity 'zorknc__NoObj__c' not found.
+namespaced-kinds	50.0	CustomObject	zorknb__Ev__e	zorknb__Ev__e.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	50.0	CustomObject	zorknb__Md__mdt	zorknb__Md__mdt.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	50.0	CustomObject	zorknb__One__c	zorknb__One__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	50.0	CustomObject	zorknb__Two__c	zorknb__Two__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	3	5	Invalid type: zorknb__Two__c
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	3	62	DML requires SObject or SObject list type: zorknb__Two__c
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	4	5	Invalid type: zorknb__One__c
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	5	16	Variable does not exist: t
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	6	9	SELECT zorkna__Val__c FROM Account\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	7	9	SELECT zorkna__Val__c FROM EkO__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'EkO__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	8	5	Invalid type: zorknb__Md__mdt
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	9	5	Invalid type: zorknb__Ev__e
+namespaced-kinds	62.0	ApexClass	EkUse	EkUse.cls	9	53	Method does not exist or incorrect signature: void publish(zorknb__Ev__e) from the type EventBus
+namespaced-kinds	62.0	CustomField	Account.zorkna__Val__c	Account.object	3	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	62.0	CustomField	Account.zorkna__Zal__c	Account.object	9	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	62.0	CustomField	EkO__c.zorkna__Val__c	EkO__c.object	11	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	62.0	CustomField	zorknc__NoObj__c.X__c	zorknc__NoObj__c.object	3	13	Entity 'zorknc__NoObj__c' not found.
+namespaced-kinds	62.0	CustomObject	zorknb__Ev__e	zorknb__Ev__e.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	62.0	CustomObject	zorknb__Md__mdt	zorknb__Md__mdt.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	62.0	CustomObject	zorknb__One__c	zorknb__One__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	62.0	CustomObject	zorknb__Two__c	zorknb__Two__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	3	5	Invalid type: zorknb__Two__c
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	3	62	DML requires SObject or SObject list type: zorknb__Two__c
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	4	5	Invalid type: zorknb__One__c
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	5	16	Variable does not exist: t
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	6	9	SELECT zorkna__Val__c FROM Account\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	7	9	SELECT zorkna__Val__c FROM EkO__c\n       ^\nERROR at Row:1:Column:8\nNo such column 'zorkna__Val__c' on entity 'EkO__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	8	5	Invalid type: zorknb__Md__mdt
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	9	5	Invalid type: zorknb__Ev__e
+namespaced-kinds	68.0	ApexClass	EkUse	EkUse.cls	9	53	Method does not exist or incorrect signature: void publish(zorknb__Ev__e) from the type EventBus
+namespaced-kinds	68.0	CustomField	Account.zorkna__Val__c	Account.object	3	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	68.0	CustomField	Account.zorkna__Zal__c	Account.object	9	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	68.0	CustomField	EkO__c.zorkna__Val__c	EkO__c.object	11	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	68.0	CustomField	zorknc__NoObj__c.X__c	zorknc__NoObj__c.object	3	13	Entity 'zorknc__NoObj__c' not found.
+namespaced-kinds	68.0	CustomObject	zorknb__Ev__e	zorknb__Ev__e.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	68.0	CustomObject	zorknb__Md__mdt	zorknb__Md__mdt.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	68.0	CustomObject	zorknb__One__c	zorknb__One__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-kinds	68.0	CustomObject	zorknb__Two__c	zorknb__Two__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	CompactLayout	Account.zorkna__K	Account.object	3	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	CompactLayout	EmO__c.zorkna__K	EmO__c.object	11	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	CustomField	EmO__c.zorkna__F__c	EmO__c.object	32	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	CustomPermission	zorkna__Cp	zorkna__Cp.customPermission	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	CustomTab	zorkna__T__c	zorkna__T__c.tab	0	0	In field: fullName - no CustomObject named zorkna__T__c found
+namespaced-names	50.0	FieldSet	Account.zorkna__K	Account.object	8	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	FieldSet	EmO__c.zorkna__K	EmO__c.object	16	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	Index	EmO__c.zorkna__K__c	EmO__c.object	38	14	Indexes are only supported for Big Objects.
+namespaced-names	50.0	ListView	Account.zorkna__K	Account.object	18	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	ListView	EmO__c.zorkna__K	EmO__c.object	46	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	PermissionSet	zorkna__Ps	zorkna__Ps.permissionset	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	PermissionSet	zorkna__Ps2	zorkna__Ps2.permissionset	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	RecordType	Account.zorkna__K	Account.object	23	18	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	RecordType	EmO__c.zorkna__K	EmO__c.object	51	18	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	SharingReason	EmO__c.zorkna__K__c	EmO__c.object	56	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	ValidationRule	Account.zorkna__K	Account.object	28	22	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	ValidationRule	EmO__c.zorkna__K	EmO__c.object	60	22	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	WebLink	Account.zorkna__K	Account.object	34	15	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	50.0	WebLink	EmO__c.zorkna__K	EmO__c.object	66	15	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	CompactLayout	Account.zorkna__K	Account.object	3	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	CompactLayout	EmO__c.zorkna__K	EmO__c.object	11	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	CustomField	EmO__c.zorkna__F__c	EmO__c.object	32	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	CustomPermission	zorkna__Cp	zorkna__Cp.customPermission	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	CustomTab	zorkna__T__c	zorkna__T__c.tab	0	0	In field: fullName - no CustomObject named zorkna__T__c found
+namespaced-names	62.0	FieldSet	Account.zorkna__K	Account.object	8	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	FieldSet	EmO__c.zorkna__K	EmO__c.object	16	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	Index	EmO__c.zorkna__K__c	EmO__c.object	38	14	Indexes are only supported for Big Objects.
+namespaced-names	62.0	ListView	Account.zorkna__K	Account.object	18	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	ListView	EmO__c.zorkna__K	EmO__c.object	46	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	PermissionSet	zorkna__Ps	zorkna__Ps.permissionset	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	PermissionSet	zorkna__Ps2	zorkna__Ps2.permissionset	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	RecordType	Account.zorkna__K	Account.object	23	18	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	RecordType	EmO__c.zorkna__K	EmO__c.object	51	18	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	SharingReason	EmO__c.zorkna__K__c	EmO__c.object	56	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	ValidationRule	Account.zorkna__K	Account.object	28	22	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	ValidationRule	EmO__c.zorkna__K	EmO__c.object	60	22	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	WebLink	Account.zorkna__K	Account.object	34	15	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	62.0	WebLink	EmO__c.zorkna__K	EmO__c.object	66	15	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	CompactLayout	Account.zorkna__K	Account.object	3	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	CompactLayout	EmO__c.zorkna__K	EmO__c.object	11	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	CustomField	EmO__c.zorkna__F__c	EmO__c.object	32	13	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	CustomPermission	zorkna__Cp	zorkna__Cp.customPermission	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	CustomTab	zorkna__T__c	zorkna__T__c.tab	0	0	In field: fullName - no CustomObject named zorkna__T__c found
+namespaced-names	68.0	FieldSet	Account.zorkna__K	Account.object	8	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	FieldSet	EmO__c.zorkna__K	EmO__c.object	16	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	Index	EmO__c.zorkna__K__c	EmO__c.object	38	14	Indexes are only supported for Big Objects.
+namespaced-names	68.0	ListView	Account.zorkna__K	Account.object	18	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	ListView	EmO__c.zorkna__K	EmO__c.object	46	16	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	PermissionSet	zorkna__Ps	zorkna__Ps.permissionset	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	PermissionSet	zorkna__Ps2	zorkna__Ps2.permissionset	0	0	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	RecordType	Account.zorkna__K	Account.object	23	18	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	RecordType	EmO__c.zorkna__K	EmO__c.object	51	18	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	SharingReason	EmO__c.zorkna__K__c	EmO__c.object	56	21	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	ValidationRule	Account.zorkna__K	Account.object	28	22	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	ValidationRule	EmO__c.zorkna__K	EmO__c.object	60	22	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	WebLink	Account.zorkna__K	Account.object	34	15	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+namespaced-names	68.0	WebLink	EmO__c.zorkna__K	EmO__c.object	66	15	Cannot create a new component with the namespace: zorkna.  Only components in the same namespace as the organization can be created through the API
+nested-object-folder	50.0	ApexClass	MnUse	MnUse.cls	4	7	Variable does not exist: No__c
+nested-object-folder	62.0	ApexClass	MnUse	MnUse.cls	4	7	Variable does not exist: No__c
+nested-object-folder	68.0	ApexClass	MnUse	MnUse.cls	4	7	Variable does not exist: No__c
+permission-names	50.0	PermissionSet	EfAll	EfAll.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	50.0	PermissionSet	EfC	EfC.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-names	50.0	PermissionSet	EfF1	EfF1.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-names	50.0	PermissionSet	EfF2	EfF2.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-names	50.0	PermissionSet	EfFO	EfFO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	50.0	PermissionSet	EfNs	EfNs.permissionset	0	0	In field: field - no CustomField named Account.zorkna__Nope__c found
+permission-names	50.0	PermissionSet	EfO1	EfO1.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	50.0	PermissionSet	EfRO	EfRO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	50.0	PermissionSet	EfRt1	EfRt1.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-names	50.0	PermissionSet	EfRt2	EfRt2.permissionset	4	29	In field: recordType - no RecordType named Nope__c.Nope found
+permission-names	62.0	PermissionSet	EfAll	EfAll.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	62.0	PermissionSet	EfC	EfC.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-names	62.0	PermissionSet	EfF1	EfF1.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-names	62.0	PermissionSet	EfF2	EfF2.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-names	62.0	PermissionSet	EfFO	EfFO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	62.0	PermissionSet	EfNs	EfNs.permissionset	0	0	In field: field - no CustomField named Account.zorkna__Nope__c found
+permission-names	62.0	PermissionSet	EfO1	EfO1.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	62.0	PermissionSet	EfRO	EfRO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	62.0	PermissionSet	EfRt1	EfRt1.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-names	62.0	PermissionSet	EfRt2	EfRt2.permissionset	4	29	In field: recordType - no RecordType named Nope__c.Nope found
+permission-names	68.0	PermissionSet	EfAll	EfAll.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	68.0	PermissionSet	EfC	EfC.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-names	68.0	PermissionSet	EfF1	EfF1.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-names	68.0	PermissionSet	EfF2	EfF2.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-names	68.0	PermissionSet	EfFO	EfFO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	68.0	PermissionSet	EfNs	EfNs.permissionset	0	0	In field: field - no CustomField named Account.zorkna__Nope__c found
+permission-names	68.0	PermissionSet	EfO1	EfO1.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	68.0	PermissionSet	EfRO	EfRO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-names	68.0	PermissionSet	EfRt1	EfRt1.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-names	68.0	PermissionSet	EfRt2	EfRt2.permissionset	4	29	In field: recordType - no RecordType named Nope__c.Nope found
+permission-order	50.0	PermissionSet	EiCO	EiCO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	50.0	PermissionSet	EiCP	EiCP.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	50.0	PermissionSet	EiCT	EiCT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	50.0	PermissionSet	EiCU	EiCU.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-order	50.0	PermissionSet	EiCX	EiCX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	50.0	PermissionSet	EiFC	EiFC.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	50.0	PermissionSet	EiFP	EiFP.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	50.0	PermissionSet	EiFR	EiFR.permissionset	9	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	50.0	PermissionSet	EiFT	EiFT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	50.0	PermissionSet	EiFU	EiFU.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	50.0	PermissionSet	EiFX	EiFX.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	50.0	PermissionSet	EiOC	EiOC.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	50.0	PermissionSet	EiOP	EiOP.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	50.0	PermissionSet	EiOR	EiOR.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	50.0	PermissionSet	EiOT	EiOT.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	50.0	PermissionSet	EiOU	EiOU.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	50.0	PermissionSet	EiOX	EiOX.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	50.0	PermissionSet	EiP	EiP.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	50.0	PermissionSet	EiPU	EiPU.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	50.0	PermissionSet	EiPX	EiPX.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	50.0	PermissionSet	EiRC	EiRC.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	50.0	PermissionSet	EiRF	EiRF.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	50.0	PermissionSet	EiRP	EiRP.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	50.0	PermissionSet	EiRT	EiRT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	50.0	PermissionSet	EiRU	EiRU.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	50.0	PermissionSet	EiRX	EiRX.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	50.0	PermissionSet	EiT	EiT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	50.0	PermissionSet	EiTP	EiTP.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	50.0	PermissionSet	EiTU	EiTU.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	50.0	PermissionSet	EiTX	EiTX.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	50.0	PermissionSet	EiUX	EiUX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	50.0	PermissionSet	EiX	EiX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	62.0	PermissionSet	EiCO	EiCO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	62.0	PermissionSet	EiCP	EiCP.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-order	62.0	PermissionSet	EiCT	EiCT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	62.0	PermissionSet	EiCU	EiCU.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-order	62.0	PermissionSet	EiCX	EiCX.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-order	62.0	PermissionSet	EiFC	EiFC.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	62.0	PermissionSet	EiFP	EiFP.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	62.0	PermissionSet	EiFR	EiFR.permissionset	9	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	62.0	PermissionSet	EiFT	EiFT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	62.0	PermissionSet	EiFU	EiFU.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	62.0	PermissionSet	EiFX	EiFX.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	62.0	PermissionSet	EiOC	EiOC.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	62.0	PermissionSet	EiOP	EiOP.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	62.0	PermissionSet	EiOR	EiOR.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	62.0	PermissionSet	EiOT	EiOT.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	62.0	PermissionSet	EiOU	EiOU.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	62.0	PermissionSet	EiOX	EiOX.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	62.0	PermissionSet	EiP	EiP.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	62.0	PermissionSet	EiPU	EiPU.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	62.0	PermissionSet	EiPX	EiPX.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	62.0	PermissionSet	EiRC	EiRC.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	62.0	PermissionSet	EiRF	EiRF.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	62.0	PermissionSet	EiRP	EiRP.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	62.0	PermissionSet	EiRT	EiRT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	62.0	PermissionSet	EiRU	EiRU.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	62.0	PermissionSet	EiRX	EiRX.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	62.0	PermissionSet	EiT	EiT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	62.0	PermissionSet	EiTP	EiTP.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	62.0	PermissionSet	EiTU	EiTU.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	62.0	PermissionSet	EiTX	EiTX.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	62.0	PermissionSet	EiUX	EiUX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	62.0	PermissionSet	EiX	EiX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	68.0	PermissionSet	EiCO	EiCO.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	68.0	PermissionSet	EiCP	EiCP.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	68.0	PermissionSet	EiCT	EiCT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	68.0	PermissionSet	EiCU	EiCU.permissionset	0	0	In field: apexClass - no ApexClass named Nope found
+permission-order	68.0	PermissionSet	EiCX	EiCX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	68.0	PermissionSet	EiFC	EiFC.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	68.0	PermissionSet	EiFP	EiFP.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	68.0	PermissionSet	EiFR	EiFR.permissionset	9	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	68.0	PermissionSet	EiFT	EiFT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	68.0	PermissionSet	EiFU	EiFU.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	68.0	PermissionSet	EiFX	EiFX.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+permission-order	68.0	PermissionSet	EiOC	EiOC.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	68.0	PermissionSet	EiOP	EiOP.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	68.0	PermissionSet	EiOR	EiOR.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	68.0	PermissionSet	EiOT	EiOT.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	68.0	PermissionSet	EiOU	EiOU.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	68.0	PermissionSet	EiOX	EiOX.permissionset	0	0	In field: object - no CustomObject named Nope__c found
+permission-order	68.0	PermissionSet	EiP	EiP.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	68.0	PermissionSet	EiPU	EiPU.permissionset	0	0	In field: apexPage - no ApexPage named Nope found
+permission-order	68.0	PermissionSet	EiPX	EiPX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	68.0	PermissionSet	EiRC	EiRC.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	68.0	PermissionSet	EiRF	EiRF.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	68.0	PermissionSet	EiRP	EiRP.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	68.0	PermissionSet	EiRT	EiRT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	68.0	PermissionSet	EiRU	EiRU.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	68.0	PermissionSet	EiRX	EiRX.permissionset	4	29	In field: recordType - no RecordType named Account.Nope found
+permission-order	68.0	PermissionSet	EiT	EiT.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	68.0	PermissionSet	EiTP	EiTP.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	68.0	PermissionSet	EiTU	EiTU.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	68.0	PermissionSet	EiTX	EiTX.permissionset	0	0	In field: tab - no CustomTab named Nope__c found
+permission-order	68.0	PermissionSet	EiUX	EiUX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+permission-order	68.0	PermissionSet	EiX	EiX.permissionset	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	50.0	Profile	ErC	ErC.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	50.0	Profile	ErCF	ErCF.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	50.0	Profile	ErCO	ErCO.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	50.0	Profile	ErCP	ErCP.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	50.0	Profile	ErCR	ErCR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	50.0	Profile	ErCT	ErCT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	50.0	Profile	ErCX	ErCX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	50.0	Profile	ErF	ErF.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	50.0	Profile	ErFO	ErFO.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	50.0	Profile	ErFP	ErFP.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	50.0	Profile	ErFR	ErFR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	50.0	Profile	ErFT	ErFT.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	50.0	Profile	ErFX	ErFX.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	50.0	Profile	ErO	ErO.profile	0	0	In field: object - no CustomObject named Nope__c found
+profile-order	50.0	Profile	ErOP	ErOP.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	50.0	Profile	ErOR	ErOR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	50.0	Profile	ErOT	ErOT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	50.0	Profile	ErOX	ErOX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	50.0	Profile	ErP	ErP.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	50.0	Profile	ErPR	ErPR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	50.0	Profile	ErPT	ErPT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	50.0	Profile	ErPX	ErPX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	50.0	Profile	ErR	ErR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	50.0	Profile	ErRT	ErRT.profile	8	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	50.0	Profile	ErRX	ErRX.profile	8	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	50.0	Profile	ErT	ErT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	50.0	Profile	ErTX	ErTX.profile	8	22	In field: tab - no CustomTab named Nope__c found
+profile-order	50.0	Profile	ErX	ErX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	50.0	Profile	zorkna__Pr	zorkna__Pr.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	62.0	Profile	ErC	ErC.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	62.0	Profile	ErCF	ErCF.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	62.0	Profile	ErCO	ErCO.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	62.0	Profile	ErCP	ErCP.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	62.0	Profile	ErCR	ErCR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	62.0	Profile	ErCT	ErCT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	62.0	Profile	ErCX	ErCX.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	62.0	Profile	ErF	ErF.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	62.0	Profile	ErFO	ErFO.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	62.0	Profile	ErFP	ErFP.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	62.0	Profile	ErFR	ErFR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	62.0	Profile	ErFT	ErFT.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	62.0	Profile	ErFX	ErFX.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	62.0	Profile	ErO	ErO.profile	0	0	In field: object - no CustomObject named Nope__c found
+profile-order	62.0	Profile	ErOP	ErOP.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	62.0	Profile	ErOR	ErOR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	62.0	Profile	ErOT	ErOT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	62.0	Profile	ErOX	ErOX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	62.0	Profile	ErP	ErP.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	62.0	Profile	ErPR	ErPR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	62.0	Profile	ErPT	ErPT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	62.0	Profile	ErPX	ErPX.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	62.0	Profile	ErR	ErR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	62.0	Profile	ErRT	ErRT.profile	8	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	62.0	Profile	ErRX	ErRX.profile	8	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	62.0	Profile	ErT	ErT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	62.0	Profile	ErTX	ErTX.profile	8	22	In field: tab - no CustomTab named Nope__c found
+profile-order	62.0	Profile	ErX	ErX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	62.0	Profile	zorkna__Pr	zorkna__Pr.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	68.0	Profile	ErC	ErC.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	68.0	Profile	ErCF	ErCF.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	68.0	Profile	ErCO	ErCO.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	68.0	Profile	ErCP	ErCP.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	68.0	Profile	ErCR	ErCR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	68.0	Profile	ErCT	ErCT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	68.0	Profile	ErCX	ErCX.profile	0	0	In field: apexClass - no ApexClass named Nope found
+profile-order	68.0	Profile	ErF	ErF.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	68.0	Profile	ErFO	ErFO.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	68.0	Profile	ErFP	ErFP.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	68.0	Profile	ErFR	ErFR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	68.0	Profile	ErFT	ErFT.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	68.0	Profile	ErFX	ErFX.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+profile-order	68.0	Profile	ErO	ErO.profile	0	0	In field: object - no CustomObject named Nope__c found
+profile-order	68.0	Profile	ErOP	ErOP.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	68.0	Profile	ErOR	ErOR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	68.0	Profile	ErOT	ErOT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	68.0	Profile	ErOX	ErOX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	68.0	Profile	ErP	ErP.profile	0	0	In field: apexPage - no ApexPage named Nope found
+profile-order	68.0	Profile	ErPR	ErPR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	68.0	Profile	ErPT	ErPT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	68.0	Profile	ErPX	ErPX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	68.0	Profile	ErR	ErR.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	68.0	Profile	ErRT	ErRT.profile	8	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	68.0	Profile	ErRX	ErRX.profile	8	29	In field: recordType - no RecordType named Account.Nope found
+profile-order	68.0	Profile	ErT	ErT.profile	4	22	In field: tab - no CustomTab named Nope__c found
+profile-order	68.0	Profile	ErTX	ErTX.profile	8	22	In field: tab - no CustomTab named Nope__c found
+profile-order	68.0	Profile	ErX	ErX.profile	0	0	In field: customPermission - no CustomPermission named Nope found
+profile-order	68.0	Profile	zorkna__Pr	zorkna__Pr.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+search-support	50.0	ApexClass	MsUse	MsUse.cls	4	29	FIND 'acme' RETURNING MsOn__c(Id, No__c)\n                                  ^\nERROR at Row:1:Column:35\nNo such column 'No__c' on entity 'MsOn__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	50.0	ApexClass	MsUse	MsUse.cls	6	29	entity type MsOff__c does not support search
+search-support	50.0	ApexClass	MsUse	MsUse.cls	7	29	entity type MsOff__c does not support search
+search-support	50.0	ApexClass	MsUse	MsUse.cls	8	29	entity type MsOff__c does not support search
+search-support	50.0	ApexClass	MsUse	MsUse.cls	9	29	FIND 'acme' RETURNING Account(No__c), MsOff__c(Id)\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	50.0	ApexClass	MsUse	MsUse.cls	10	29	entity type MsOff__c does not support search
+search-support	50.0	ApexClass	MsUse	MsUse.cls	11	29	entity type MsOff__c does not support search
+search-support	50.0	ApexClass	MsUse	MsUse.cls	12	29	sObject type 'msnone__c' is not supported. If you are attempting to use a custom object, be sure to append the '__c' after the entity name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	62.0	ApexClass	MsUse	MsUse.cls	4	29	FIND 'acme' RETURNING MsOn__c(Id, No__c)\n                                  ^\nERROR at Row:1:Column:35\nNo such column 'No__c' on entity 'MsOn__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	62.0	ApexClass	MsUse	MsUse.cls	6	29	entity type MsOff__c does not support search
+search-support	62.0	ApexClass	MsUse	MsUse.cls	7	29	entity type MsOff__c does not support search
+search-support	62.0	ApexClass	MsUse	MsUse.cls	8	29	entity type MsOff__c does not support search
+search-support	62.0	ApexClass	MsUse	MsUse.cls	9	29	FIND 'acme' RETURNING Account(No__c), MsOff__c(Id)\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	62.0	ApexClass	MsUse	MsUse.cls	10	29	entity type MsOff__c does not support search
+search-support	62.0	ApexClass	MsUse	MsUse.cls	11	29	entity type MsOff__c does not support search
+search-support	62.0	ApexClass	MsUse	MsUse.cls	12	29	sObject type 'msnone__c' is not supported. If you are attempting to use a custom object, be sure to append the '__c' after the entity name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	68.0	ApexClass	MsUse	MsUse.cls	4	29	FIND 'acme' RETURNING MsOn__c(Id, No__c)\n                                  ^\nERROR at Row:1:Column:35\nNo such column 'No__c' on entity 'MsOn__c'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	68.0	ApexClass	MsUse	MsUse.cls	6	29	entity type MsOff__c does not support search
+search-support	68.0	ApexClass	MsUse	MsUse.cls	7	29	entity type MsOff__c does not support search
+search-support	68.0	ApexClass	MsUse	MsUse.cls	8	29	entity type MsOff__c does not support search
+search-support	68.0	ApexClass	MsUse	MsUse.cls	9	29	FIND 'acme' RETURNING Account(No__c), MsOff__c(Id)\n                              ^\nERROR at Row:1:Column:31\nNo such column 'No__c' on entity 'Account'. If you are attempting to use a custom field, be sure to append the '__c' after the custom field name. Please reference your WSDL or the describe call for the appropriate names.
+search-support	68.0	ApexClass	MsUse	MsUse.cls	10	29	entity type MsOff__c does not support search
+search-support	68.0	ApexClass	MsUse	MsUse.cls	11	29	entity type MsOff__c does not support search
+search-support	68.0	ApexClass	MsUse	MsUse.cls	12	29	sObject type 'msnone__c' is not supported. If you are attempting to use a custom object, be sure to append the '__c' after the entity name. Please reference your WSDL or the describe call for the appropriate names.
+sharing-rule-owners	50.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+sharing-rule-owners	50.0	SharingOwnerRule	Account.A	Account.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rule-owners	50.0	SharingOwnerRule	EoP__c.A	EoP__c.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rule-owners	50.0	SharingOwnerRule	EoP__c.B	EoP__c.sharingRules	18	19	In field: group - no Group named Nope3 found
+sharing-rule-owners	50.0	SharingRules	AccountBrand	AccountBrand.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	50.0	SharingRules	Nada	Nada.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	50.0	SharingRules	zorknb__Yes__c	zorknb__Yes__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	50.0	SharingRules	zorknc__No__c	zorknc__No__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	62.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+sharing-rule-owners	62.0	SharingOwnerRule	Account.A	Account.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rule-owners	62.0	SharingOwnerRule	EoP__c.A	EoP__c.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rule-owners	62.0	SharingOwnerRule	EoP__c.B	EoP__c.sharingRules	18	19	In field: group - no Group named Nope3 found
+sharing-rule-owners	62.0	SharingRules	AccountBrand	AccountBrand.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	62.0	SharingRules	Nada	Nada.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	62.0	SharingRules	zorknb__Yes__c	zorknb__Yes__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	62.0	SharingRules	zorknc__No__c	zorknc__No__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	68.0	CustomObject	zorknb__Yes__c	zorknb__Yes__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+sharing-rule-owners	68.0	SharingOwnerRule	Account.A	Account.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rule-owners	68.0	SharingOwnerRule	EoP__c.A	EoP__c.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rule-owners	68.0	SharingOwnerRule	EoP__c.B	EoP__c.sharingRules	18	19	In field: group - no Group named Nope3 found
+sharing-rule-owners	68.0	SharingRules	AccountBrand	AccountBrand.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	68.0	SharingRules	Nada	Nada.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	68.0	SharingRules	zorknb__Yes__c	zorknb__Yes__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rule-owners	68.0	SharingRules	zorknc__No__c	zorknc__No__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	50.0	SharingRules	BusinessLicenseApplication	BusinessLicenseApplication.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	50.0	SharingRules	Zoa__c	Zoa__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	50.0	SharingRules	Zob__c	Zob__c.sharingRules	0	0	Need to specify full name, Current Name: R2, Required Delimiter: .
+sharing-rules	50.0	SharingRules	Zoc__c	Zoc__c.sharingRules	0	0	Need to specify full name, Current Name: R3, Required Delimiter: .
+sharing-rules	50.0	SharingRules	Zod__c	Zod__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	50.0	SharingRules	Zork	Zork.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	62.0	SharingRules	BusinessLicenseApplication	BusinessLicenseApplication.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	62.0	SharingRules	Zoa__c	Zoa__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	62.0	SharingRules	Zob__c	Zob__c.sharingRules	0	0	Need to specify full name, Current Name: R2, Required Delimiter: .
+sharing-rules	62.0	SharingRules	Zoc__c	Zoc__c.sharingRules	0	0	Need to specify full name, Current Name: R3, Required Delimiter: .
+sharing-rules	62.0	SharingRules	Zod__c	Zod__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	62.0	SharingRules	Zork	Zork.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	68.0	SharingRules	BusinessLicenseApplication	BusinessLicenseApplication.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	68.0	SharingRules	Zoa__c	Zoa__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	68.0	SharingRules	Zob__c	Zob__c.sharingRules	0	0	Need to specify full name, Current Name: R2, Required Delimiter: .
+sharing-rules	68.0	SharingRules	Zoc__c	Zoc__c.sharingRules	0	0	Need to specify full name, Current Name: R3, Required Delimiter: .
+sharing-rules	68.0	SharingRules	Zod__c	Zod__c.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules	68.0	SharingRules	Zork	Zork.sharingRules	0	0	Required field is missing: sharingCriteriaRules
+sharing-rules-empty	50.0	SharingOwnerRule	EePr__c.R7	EePr__c.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rules-empty	62.0	SharingOwnerRule	EePr__c.R7	EePr__c.sharingRules	7	19	In field: group - no Group named Nope found
+sharing-rules-empty	68.0	SharingOwnerRule	EePr__c.R7	EePr__c.sharingRules	7	19	In field: group - no Group named Nope found
+standard-fields-in-object-file	50.0	CustomField	Task.In__c	Task.object	6	13	Entity Enumeration Or ID: bad value for restricted picklist field: Task
+standard-fields-in-object-file	62.0	CustomField	Task.In__c	Task.object	6	13	Entity Enumeration Or ID: bad value for restricted picklist field: Task
+standard-fields-in-object-file	68.0	CustomField	Task.In__c	Task.object	6	13	Entity Enumeration Or ID: bad value for restricted picklist field: Task
+suffixes-and-profiles	50.0	CustomField	Account.Lf__c	Account.object	9	13	referenceTo value of 'zorknb__Twin__c' does not resolve to a valid sObject type
+suffixes-and-profiles	50.0	CustomField	Account.Lk__c	Account.object	16	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+suffixes-and-profiles	50.0	CustomField	Zork__b.Q__c	Zork__b.object	3	13	Entity 'Zork__b' not found.
+suffixes-and-profiles	50.0	CustomField	Zork__e.Q__c	Zork__e.object	3	13	Entity 'Zork__e' not found.
+suffixes-and-profiles	50.0	CustomField	Zork__kav.Q__c	Zork__kav.object	3	13	Entity 'Zork__kav' not found.
+suffixes-and-profiles	50.0	CustomField	Zork__mdt.Q__c	Zork__mdt.object	3	13	Entity 'Zork__mdt' not found.
+suffixes-and-profiles	50.0	CustomField	Zork__x.Q__c	Zork__x.object	3	13	Entity 'Zork__x' not found.
+suffixes-and-profiles	50.0	CustomField	zorknb__Zork__e.Q__c	zorknb__Zork__e.object	3	13	Entity 'zorknb__Zork__e' not found.
+suffixes-and-profiles	50.0	CustomField	zorknb__Zork__mdt.Q__c	zorknb__Zork__mdt.object	3	13	Entity 'zorknb__Zork__mdt' not found.
+suffixes-and-profiles	50.0	CustomObject	zorknb__Twin__c	zorknb__Twin__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+suffixes-and-profiles	50.0	PermissionSet	EnLk	EnLk.permissionset	0	0	In field: field - no CustomField named Account.Lk__c found
+suffixes-and-profiles	50.0	PermissionSet	EnOF	EnOF.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+suffixes-and-profiles	50.0	PermissionSet	EnOdt	EnOdt.permissionset	0	0	In field: object - no CustomObject named Zork__mdt found
+suffixes-and-profiles	50.0	PermissionSet	EnOrder	EnOrder.permissionset	0	0	In field: field - no CustomField named Account.Nz__c found
+suffixes-and-profiles	50.0	PermissionSet	EnOrder2	EnOrder2.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+suffixes-and-profiles	50.0	PermissionSet	EnTwoF	EnTwoF.permissionset	0	0	In field: field - no CustomField named Account.Nb__c found
+suffixes-and-profiles	50.0	PermissionSet	EnTwoO	EnTwoO.permissionset	0	0	In field: object - no CustomObject named Nb__c found
+suffixes-and-profiles	50.0	PermissionSet	EnTwoR	EnTwoR.permissionset	4	29	In field: recordType - no RecordType named Account.Nb found
+suffixes-and-profiles	50.0	Profile	EnPa	EnPa.profile	18	29	In field: recordType - no RecordType named Account.Nope found
+suffixes-and-profiles	50.0	Profile	EnPf	EnPf.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+suffixes-and-profiles	50.0	Profile	EnPo	EnPo.profile	0	0	In field: object - no CustomObject named Nope__c found
+suffixes-and-profiles	50.0	Profile	EnPr	EnPr.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+suffixes-and-profiles	62.0	CustomField	Account.Lf__c	Account.object	9	13	referenceTo value of 'zorknb__Twin__c' does not resolve to a valid sObject type
+suffixes-and-profiles	62.0	CustomField	Account.Lk__c	Account.object	16	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+suffixes-and-profiles	62.0	CustomField	Zork__b.Q__c	Zork__b.object	3	13	Entity 'Zork__b' not found.
+suffixes-and-profiles	62.0	CustomField	Zork__e.Q__c	Zork__e.object	3	13	Entity 'Zork__e' not found.
+suffixes-and-profiles	62.0	CustomField	Zork__kav.Q__c	Zork__kav.object	3	13	Entity 'Zork__kav' not found.
+suffixes-and-profiles	62.0	CustomField	Zork__mdt.Q__c	Zork__mdt.object	3	13	Entity 'Zork__mdt' not found.
+suffixes-and-profiles	62.0	CustomField	Zork__x.Q__c	Zork__x.object	3	13	Entity 'Zork__x' not found.
+suffixes-and-profiles	62.0	CustomField	zorknb__Zork__e.Q__c	zorknb__Zork__e.object	3	13	Entity 'zorknb__Zork__e' not found.
+suffixes-and-profiles	62.0	CustomField	zorknb__Zork__mdt.Q__c	zorknb__Zork__mdt.object	3	13	Entity 'zorknb__Zork__mdt' not found.
+suffixes-and-profiles	62.0	CustomObject	zorknb__Twin__c	zorknb__Twin__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+suffixes-and-profiles	62.0	PermissionSet	EnLk	EnLk.permissionset	0	0	In field: field - no CustomField named Account.Lk__c found
+suffixes-and-profiles	62.0	PermissionSet	EnOF	EnOF.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+suffixes-and-profiles	62.0	PermissionSet	EnOdt	EnOdt.permissionset	0	0	In field: object - no CustomObject named Zork__mdt found
+suffixes-and-profiles	62.0	PermissionSet	EnOrder	EnOrder.permissionset	0	0	In field: field - no CustomField named Account.Nz__c found
+suffixes-and-profiles	62.0	PermissionSet	EnOrder2	EnOrder2.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+suffixes-and-profiles	62.0	PermissionSet	EnTwoF	EnTwoF.permissionset	0	0	In field: field - no CustomField named Account.Nb__c found
+suffixes-and-profiles	62.0	PermissionSet	EnTwoO	EnTwoO.permissionset	0	0	In field: object - no CustomObject named Nb__c found
+suffixes-and-profiles	62.0	PermissionSet	EnTwoR	EnTwoR.permissionset	4	29	In field: recordType - no RecordType named Account.Nb found
+suffixes-and-profiles	62.0	Profile	EnPa	EnPa.profile	18	29	In field: recordType - no RecordType named Account.Nope found
+suffixes-and-profiles	62.0	Profile	EnPf	EnPf.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+suffixes-and-profiles	62.0	Profile	EnPo	EnPo.profile	0	0	In field: object - no CustomObject named Nope__c found
+suffixes-and-profiles	62.0	Profile	EnPr	EnPr.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+suffixes-and-profiles	68.0	CustomField	Account.Lf__c	Account.object	9	13	referenceTo value of 'zorknb__Twin__c' does not resolve to a valid sObject type
+suffixes-and-profiles	68.0	CustomField	Account.Lk__c	Account.object	16	13	referenceTo value of 'Zork__c' does not resolve to a valid sObject type
+suffixes-and-profiles	68.0	CustomField	Zork__b.Q__c	Zork__b.object	3	13	Entity 'Zork__b' not found.
+suffixes-and-profiles	68.0	CustomField	Zork__e.Q__c	Zork__e.object	3	13	Entity 'Zork__e' not found.
+suffixes-and-profiles	68.0	CustomField	Zork__kav.Q__c	Zork__kav.object	3	13	Entity 'Zork__kav' not found.
+suffixes-and-profiles	68.0	CustomField	Zork__mdt.Q__c	Zork__mdt.object	3	13	Entity 'Zork__mdt' not found.
+suffixes-and-profiles	68.0	CustomField	Zork__x.Q__c	Zork__x.object	3	13	Entity 'Zork__x' not found.
+suffixes-and-profiles	68.0	CustomField	zorknb__Zork__e.Q__c	zorknb__Zork__e.object	3	13	Entity 'zorknb__Zork__e' not found.
+suffixes-and-profiles	68.0	CustomField	zorknb__Zork__mdt.Q__c	zorknb__Zork__mdt.object	3	13	Entity 'zorknb__Zork__mdt' not found.
+suffixes-and-profiles	68.0	CustomObject	zorknb__Twin__c	zorknb__Twin__c.object	0	0	Cannot create a new component with the namespace: zorknb.  Only components in the same namespace as the organization can be created through the API
+suffixes-and-profiles	68.0	PermissionSet	EnLk	EnLk.permissionset	0	0	In field: field - no CustomField named Account.Lk__c found
+suffixes-and-profiles	68.0	PermissionSet	EnOF	EnOF.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+suffixes-and-profiles	68.0	PermissionSet	EnOdt	EnOdt.permissionset	0	0	In field: object - no CustomObject named Zork__mdt found
+suffixes-and-profiles	68.0	PermissionSet	EnOrder	EnOrder.permissionset	0	0	In field: field - no CustomField named Account.Nz__c found
+suffixes-and-profiles	68.0	PermissionSet	EnOrder2	EnOrder2.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+suffixes-and-profiles	68.0	PermissionSet	EnTwoF	EnTwoF.permissionset	0	0	In field: field - no CustomField named Account.Nb__c found
+suffixes-and-profiles	68.0	PermissionSet	EnTwoO	EnTwoO.permissionset	0	0	In field: object - no CustomObject named Nb__c found
+suffixes-and-profiles	68.0	PermissionSet	EnTwoR	EnTwoR.permissionset	4	29	In field: recordType - no RecordType named Account.Nb found
+suffixes-and-profiles	68.0	Profile	EnPa	EnPa.profile	18	29	In field: recordType - no RecordType named Account.Nope found
+suffixes-and-profiles	68.0	Profile	EnPf	EnPf.profile	0	0	In field: field - no CustomField named Account.Nope__c found
+suffixes-and-profiles	68.0	Profile	EnPo	EnPo.profile	0	0	In field: object - no CustomObject named Nope__c found
+suffixes-and-profiles	68.0	Profile	EnPr	EnPr.profile	4	29	In field: recordType - no RecordType named Account.Nope found
+undeclared-parents	50.0	ApexClass	EgUse	EgUse.cls	3	5	Invalid type: BusinessLicenseApplication
+undeclared-parents	50.0	ApexClass	EgUse	EgUse.cls	3	79	DML requires SObject or SObject list type: BusinessLicenseApplication
+undeclared-parents	50.0	ApexClass	EgUse	EgUse.cls	4	16	Variable does not exist: b
+undeclared-parents	50.0	ApexClass	EgUse	EgUse.cls	5	5	Invalid type: Zork__c
+undeclared-parents	50.0	ApexClass	EgUse	EgUse.cls	5	41	DML requires SObject or SObject list type: Zork__c
+undeclared-parents	50.0	ApexClass	EgUse	EgUse.cls	5	55	Variable does not exist: z
+undeclared-parents	50.0	ApexClass	EgUse	EgUse.cls	6	23	Invalid type: Schema.Zork__c
+undeclared-parents	50.0	CustomField	BusinessLicenseApplication.Kf__c	BusinessLicenseApplication.object	3	13	Entity 'BusinessLicenseApplication' not found.
+undeclared-parents	50.0	CustomField	Zork__c.Kf__c	Zork__c.object	3	13	Entity 'Zork__c' not found.
+undeclared-parents	50.0	CustomField	Zork__c.Kg__c	Zork__c.object	9	13	Entity 'Zork__c' not found.
+undeclared-parents	50.0	PermissionSet	EgPs	EgPs.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+undeclared-parents	50.0	PermissionSet	EgPs2	EgPs2.permissionset	0	0	In field: field - no CustomObject named BusinessLicenseApplication found
+undeclared-parents	50.0	RecordType	Zork__c.Kr	Zork__c.object	15	18	Unable to find the SObject type for the record type 'Zork__c.Kr'
+undeclared-parents	62.0	ApexClass	EgUse	EgUse.cls	3	5	Invalid type: BusinessLicenseApplication
+undeclared-parents	62.0	ApexClass	EgUse	EgUse.cls	3	79	DML requires SObject or SObject list type: BusinessLicenseApplication
+undeclared-parents	62.0	ApexClass	EgUse	EgUse.cls	4	16	Variable does not exist: b
+undeclared-parents	62.0	ApexClass	EgUse	EgUse.cls	5	5	Invalid type: Zork__c
+undeclared-parents	62.0	ApexClass	EgUse	EgUse.cls	5	41	DML requires SObject or SObject list type: Zork__c
+undeclared-parents	62.0	ApexClass	EgUse	EgUse.cls	5	55	Variable does not exist: z
+undeclared-parents	62.0	ApexClass	EgUse	EgUse.cls	6	23	Invalid type: Schema.Zork__c
+undeclared-parents	62.0	CustomField	BusinessLicenseApplication.Kf__c	BusinessLicenseApplication.object	3	13	Entity 'BusinessLicenseApplication' not found.
+undeclared-parents	62.0	CustomField	Zork__c.Kf__c	Zork__c.object	3	13	Entity 'Zork__c' not found.
+undeclared-parents	62.0	CustomField	Zork__c.Kg__c	Zork__c.object	9	13	Entity 'Zork__c' not found.
+undeclared-parents	62.0	PermissionSet	EgPs	EgPs.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+undeclared-parents	62.0	PermissionSet	EgPs2	EgPs2.permissionset	0	0	In field: field - no CustomObject named BusinessLicenseApplication found
+undeclared-parents	62.0	RecordType	Zork__c.Kr	Zork__c.object	15	18	Unable to find the SObject type for the record type 'Zork__c.Kr'
+undeclared-parents	68.0	ApexClass	EgUse	EgUse.cls	3	5	Invalid type: BusinessLicenseApplication
+undeclared-parents	68.0	ApexClass	EgUse	EgUse.cls	3	79	DML requires SObject or SObject list type: BusinessLicenseApplication
+undeclared-parents	68.0	ApexClass	EgUse	EgUse.cls	4	16	Variable does not exist: b
+undeclared-parents	68.0	ApexClass	EgUse	EgUse.cls	5	5	Invalid type: Zork__c
+undeclared-parents	68.0	ApexClass	EgUse	EgUse.cls	5	41	DML requires SObject or SObject list type: Zork__c
+undeclared-parents	68.0	ApexClass	EgUse	EgUse.cls	5	55	Variable does not exist: z
+undeclared-parents	68.0	ApexClass	EgUse	EgUse.cls	6	23	Invalid type: Schema.Zork__c
+undeclared-parents	68.0	CustomField	BusinessLicenseApplication.Kf__c	BusinessLicenseApplication.object	3	13	Entity 'BusinessLicenseApplication' not found.
+undeclared-parents	68.0	CustomField	Zork__c.Kf__c	Zork__c.object	3	13	Entity 'Zork__c' not found.
+undeclared-parents	68.0	CustomField	Zork__c.Kg__c	Zork__c.object	9	13	Entity 'Zork__c' not found.
+undeclared-parents	68.0	PermissionSet	EgPs	EgPs.permissionset	0	0	In field: field - no CustomObject named Zork__c found
+undeclared-parents	68.0	PermissionSet	EgPs2	EgPs2.permissionset	0	0	In field: field - no CustomObject named BusinessLicenseApplication found
+undeclared-parents	68.0	RecordType	Zork__c.Kr	Zork__c.object	15	18	Unable to find the SObject type for the record type 'Zork__c.Kr'
+disabled-grants-2	50.0	PermissionSet	Dh00	Dh00.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	50.0	PermissionSet	Dh01	Dh01.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	50.0	PermissionSet	Dh11	Dh11.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-2	50.0	PermissionSet	Dh28	Dh28.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	50.0	PermissionSet	Dh31	Dh31.permissionset	0	0	In field: field - no CustomObject named Nope__c found
+disabled-grants-2	62.0	PermissionSet	Dh00	Dh00.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	62.0	PermissionSet	Dh01	Dh01.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	62.0	PermissionSet	Dh11	Dh11.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-2	62.0	PermissionSet	Dh28	Dh28.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	62.0	PermissionSet	Dh31	Dh31.permissionset	0	0	In field: field - no CustomObject named Nope__c found
+disabled-grants-2	63.0	PermissionSet	Dh00	Dh00.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	63.0	PermissionSet	Dh01	Dh01.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	63.0	PermissionSet	Dh02	Dh02.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	63.0	PermissionSet	Dh03	Dh03.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	63.0	PermissionSet	Dh11	Dh11.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-2	63.0	PermissionSet	Dh12	Dh12.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-2	63.0	PermissionSet	Dh28	Dh28.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	63.0	PermissionSet	Dh31	Dh31.permissionset	0	0	In field: field - no CustomObject named Nope__c found
+disabled-grants-2	68.0	PermissionSet	Dh00	Dh00.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	68.0	PermissionSet	Dh01	Dh01.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	68.0	PermissionSet	Dh02	Dh02.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	68.0	PermissionSet	Dh03	Dh03.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	68.0	PermissionSet	Dh11	Dh11.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-2	68.0	PermissionSet	Dh12	Dh12.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-2	68.0	PermissionSet	Dh28	Dh28.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-2	68.0	PermissionSet	Dh31	Dh31.permissionset	0	0	In field: field - no CustomObject named Nope__c found
+disabled-grants-3	50.0	PermissionSet	Di00	Di00.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	50.0	PermissionSet	Di01	Di01.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	50.0	PermissionSet	Di04	Di04.permissionset	7	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-3	50.0	PermissionSet	Di05	Di05.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	62.0	PermissionSet	Di00	Di00.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	62.0	PermissionSet	Di01	Di01.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	62.0	PermissionSet	Di04	Di04.permissionset	7	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-3	62.0	PermissionSet	Di05	Di05.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	68.0	PermissionSet	Di00	Di00.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	68.0	PermissionSet	Di01	Di01.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	68.0	PermissionSet	Di04	Di04.permissionset	7	29	In field: recordType - no RecordType named Account.Nope found
+disabled-grants-3	68.0	PermissionSet	Di05	Di05.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	68.0	PermissionSet	Di06	Di06.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	68.0	PermissionSet	Di07	Di07.permissionset	0	0	In field: field - no CustomField named Account.Nope__c found
+disabled-grants-3	68.0	PermissionSet	Di08	Di08.permissionset	3	29	In field: recordType - no RecordType named Account.Nope found
+standard-field-types	50.0	CustomField	Mz__c.Ad__c	Mz__c.object	11	13	Invalid data type.
+standard-field-types	62.0	CustomField	Mz__c.Ad__c	Mz__c.object	11	13	Invalid data type.
+standard-field-types	68.0	CustomField	Mz__c.Ad__c	Mz__c.object	11	13	Invalid data type.
+looked-up-activity	50.0	ApexClass	LuB	LuB.cls	2	49	Variable does not exist: Nope__c
+looked-up-activity	62.0	ApexClass	LuB	LuB.cls	2	49	Variable does not exist: Nope__c
+looked-up-activity	68.0	ApexClass	LuB	LuB.cls	2	49	Variable does not exist: Nope__c

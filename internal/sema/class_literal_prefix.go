@@ -48,11 +48,26 @@ func (a *Analyzer) missingNamespacedInnerLiteral(typ typesys.TypeSymbol, literal
 	if len(name) > len("Flow.Interview.") && strings.EqualFold(name[:len("Flow.Interview.")], "Flow.Interview.") {
 		return diagnostic.Diagnostic{}, false
 	}
-	if strings.Count(name, ".") < 2 || strings.Contains(name, "<") || !a.qualifiedTypeMissRejected(typ.Name, name, model, false) {
+	if strings.Contains(name, "<") {
 		return diagnostic.Diagnostic{}, false
 	}
-	if prefix, _ := semaClassLiteralPrefix(model, typ.Name, name); prefix != "" {
+	switch strings.Count(name, ".") {
+	case 0:
 		return diagnostic.Diagnostic{}, false
+	case 1:
+		// ns.Outer.class over an unnamespaced source class, where ns names no
+		// namespace, project source or type, is rejected on the @IsTest and
+		// anonymous routes at 50.0-68.0 (absent_namespace_type_positions/org.tsv).
+		if !unboundQualifiedSourceLiteral(a, model, name) {
+			return diagnostic.Diagnostic{}, false
+		}
+	default:
+		if !a.qualifiedTypeMissRejected(typ.Name, name, model, false) {
+			return diagnostic.Diagnostic{}, false
+		}
+		if prefix, _ := semaClassLiteralPrefix(model, typ.Name, name); prefix != "" {
+			return diagnostic.Diagnostic{}, false
+		}
 	}
 	at, end, found := semaIRNameSpan(source, start, literal)
 	if !found {

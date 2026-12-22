@@ -167,6 +167,16 @@ func TestForeignNamespaceInnerTypeRejectedOnEveryRoute(t *testing.T) {
 			t.Run(api+"/"+tc.layout+"/"+tc.qualifier, func(t *testing.T) {
 				index := ownNamespaceProject(t, api, tc.layout, tc.qualifier, tc.declare)
 				rejected := map[string]bool{}
+				// With no namespace declared anywhere, OwnNsOuter is an
+				// unnamespaced source class behind an absent qualifier. The
+				// rejected local's member call then reports at the local:
+				// NATIVE packaged-reference-errors testdata/conformance/packaged_reference_errors/org.tsv:236 deploy 62.0
+				// NATIVE packaged-reference-errors testdata/conformance/packaged_reference_errors/org.tsv:331 deploy 67.0
+				followOn := ""
+				if tc.layout == "nested" && !tc.declare {
+					followOn = "Variable does not exist: value"
+				}
+				followOns := 0
 				for _, d := range sema.Analyze(index).Diagnostics {
 					if d.Severity != diagnostic.Error {
 						continue
@@ -175,10 +185,17 @@ func TestForeignNamespaceInnerTypeRejectedOnEveryRoute(t *testing.T) {
 					if file != "OwnNsConsumer" && file != "OwnNsConsumerTest" {
 						t.Errorf("error outside the consumers: %+v", d)
 					}
+					if followOn != "" && file == "OwnNsConsumerTest" && d.NativeMessage == followOn {
+						followOns++
+						continue
+					}
 					if d.NativeMessage != "" && d.NativeMessage != want {
 						t.Errorf("unexpected native error: %+v", d)
 					}
 					rejected[file] = rejected[file] || d.NativeMessage == want
+				}
+				if wantFollowOns := map[bool]int{true: 1, false: 0}[followOn != ""]; followOns != wantFollowOns {
+					t.Errorf("follow-on %q x%d, want x%d", followOn, followOns, wantFollowOns)
 				}
 				if !rejected["OwnNsConsumer"] || !rejected["OwnNsConsumerTest"] {
 					t.Fatalf("foreign namespace type accepted in named/@IsTest class: %v", rejected)

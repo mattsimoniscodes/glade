@@ -181,12 +181,27 @@ func compileGateMetadataError(diag diagnostic.Diagnostic) bool {
 	return strings.HasSuffix(strings.ToLower(diag.File), "-meta.xml") || diag.Code == "GLADESEMA_VERSION"
 }
 
+// compileGateComponentError reports a metadata component the org rejects on
+// its own (gladecli.deployedComponents). The classes compile without it, and
+// a class that fails for its absence has its own error and its own dependents
+// (deployed_components/deploy.tsv, EaAddrDep).
+func compileGateComponentError(diag diagnostic.Diagnostic) bool {
+	switch diag.Code {
+	case "GLADEPROJECT008", "GLADEPROJECT009", "GLADEPROJECT010", "GLADEPROJECT011", "GLADEPROJECT012":
+		return true
+	}
+	return false
+}
+
 // attribute groups error diagnostics by compile unit. It reports false when
 // any error belongs to no project class file or is a metadata error.
 func (units compileGateUnits) attribute(diagnostics []diagnostic.Diagnostic) (map[string][]diagnostic.Diagnostic, bool) {
 	byFile := make(map[string][]diagnostic.Diagnostic)
 	for _, diag := range diagnostics {
 		if diag.Severity != diagnostic.Error {
+			continue
+		}
+		if compileGateComponentError(diag) {
 			continue
 		}
 		if diag.File == "" || compileGateMetadataError(diag) {
