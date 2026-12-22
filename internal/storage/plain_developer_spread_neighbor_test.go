@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +67,24 @@ func marshalHistoricalSpreadBaseline(t *testing.T, org OrgState, completeSHA str
 	// recorded exactly on the installed objects with captured REST field facets,
 	// then compare every other byte against the original pins.
 	stripRESTFacetProvenance(t, org)
+
+	// The pins also predate UserRole.PortalRole, User.IsPortalEnabled and
+	// User.PortalRole leaving the plain Developer shape. Check they are absent,
+	// then restore the catalog fields so every other byte still compares
+	// against the original pins.
+	// NATIVE userrole_portal_fields_plain_developer internal/apextest/testdata/conformance/userrole_portal_fields_plain_developer/org.tsv:2-20 anonymous 50.0-68.0
+	restoreHistoricalPortalFields(t, org)
+
+	// The pins also predate the captured ExtlRecShrStagedRecord columns.
+	stripStagedRecordColumns(t, org)
+
+	// The pins also predate two captured TimeSheetEntry fields.
+	stripTimeSheetEntryAdditions(t, org)
+
+	// The pins also predate the captured cascades and targets of the partner,
+	// process exception and work plan lookups, and two bundle policy defaults.
+	restoreHistoricalReferences(t, org)
+	restoreHistoricalBundleDefaults(t, org)
 
 	complete, err := marshalSpreadBaseline(t, org)
 	if err != nil {
@@ -155,6 +175,174 @@ func stripRESTFacetProvenance(t *testing.T, org OrgState) {
 		object.Definition.Metadata = maps.Clone(object.Definition.Metadata)
 		delete(object.Definition.Metadata, standardRESTConfiguredFields)
 		org.Objects[name] = object
+	}
+}
+
+// stripStagedRecordColumns checks and removes the ExtlRecShrStagedRecord
+// columns and the required parent reference that
+// staged_record_columns/org.tsv captures (istest 67.0 and 68.0), so every other
+// byte still compares against the original pins. org.Objects must already be a
+// clone owned by the caller.
+func stripStagedRecordColumns(t *testing.T, org OrgState) {
+	t.Helper()
+	const object = "ExtlRecShrStagedRecord"
+	staged, ok := org.Objects[object]
+	if !ok {
+		return
+	}
+	staged.Definition.Fields = maps.Clone(staged.Definition.Fields)
+	for _, column := range platformChildColumns[object] {
+		want, ok := column.field(object)
+		if !ok {
+			t.Fatalf("%s.%s has no saved describe detail", object, column.name)
+		}
+		if got := staged.Definition.Fields[column.name]; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s.%s = %+v, want %+v", object, column.name, got, want)
+		}
+		delete(staged.Definition.Fields, column.name)
+	}
+	for _, edge := range platformChildEdgeFields[object] {
+		field := staged.Definition.Fields[edge.name]
+		if want := edge.name == "ParentRecordId"; field.Required != want {
+			t.Fatalf("%s.%s required=%t, want %t", object, edge.name, field.Required, want)
+		}
+		field.Required = false
+		staged.Definition.Fields[edge.name] = field
+	}
+	org.Objects[object] = staged
+}
+
+// stripTimeSheetEntryAdditions checks and removes TimeSheetEntry.Category and
+// ReferenceRecordId, so every other byte still compares against the original
+// pins. org.Objects must already be a clone owned by the caller.
+//
+// NATIVE TimeSheetEntry internal/apextest/testdata/conformance/standard_catalog_additions/org.tsv
+func stripTimeSheetEntryAdditions(t *testing.T, org OrgState) {
+	t.Helper()
+	const object = "TimeSheetEntry"
+	entry, ok := org.Objects[object]
+	if !ok {
+		return
+	}
+	entry.Definition.Fields = maps.Clone(entry.Definition.Fields)
+	if got := entry.Definition.Fields["Category"]; got.Type != FieldPicklist {
+		t.Fatalf("%s.Category = %+v, want the captured picklist", object, got)
+	}
+	reference := entry.Definition.Fields["ReferenceRecordId"]
+	targets := slices.Sorted(slices.Values(reference.ReferenceTo))
+	if reference.Type != FieldReference || !slices.Equal(targets, []string{"ResourceAbsence", "Shift"}) {
+		t.Fatalf("%s.ReferenceRecordId = %+v, want the captured lookup", object, reference)
+	}
+	delete(entry.Definition.Fields, "Category")
+	delete(entry.Definition.Fields, "ReferenceRecordId")
+	entry.Definition.Relations = slices.DeleteFunc(slices.Clone(entry.Definition.Relations), func(relation Relationship) bool {
+		return relation.Field == "ReferenceRecordId"
+	})
+	org.Objects[object] = entry
+}
+
+// restoreHistoricalReferences checks the captured references
+// (captured_references.go) and puts the earlier catalog values back in place.
+func restoreHistoricalReferences(t *testing.T, org OrgState) {
+	t.Helper()
+	catalogTargets := map[string][]string{
+		"ProcessException.AttachedToId": {
+			"CreditMemo", "FulfillmentOrder", "Invoice", "Order", "OrderItem", "OrderItemSummary", "OrderPaymentSummary",
+			"OrderSummary", "Payment", "PaymentAuthorization", "Refund", "ReturnOrder", "WebCart", "WebStore",
+		},
+		"WorkPlan.ParentRecordId": {"ChangeRequest", "WorkOrder", "WorkOrderLineItem"},
+	}
+	for _, object := range []string{"AccountPartner", "OpportunityPartner", "Partner", "ProcessException", "WorkPlan"} {
+		state, ok := org.Objects[object]
+		if !ok {
+			continue
+		}
+		if capturedReferencesNeedRepair(state.Definition, state.Definition.Metadata[standardFieldsOverlayMarker]) {
+			t.Fatalf("%s is missing its captured references", object)
+		}
+		state.Definition.Fields = maps.Clone(state.Definition.Fields)
+		state.Definition.Relations = slices.Clone(state.Definition.Relations)
+		for _, reference := range capturedReferencesOf(object) {
+			targets := catalogTargets[object+"."+reference.field]
+			if field, exists := state.Definition.Fields[reference.field]; exists && targets != nil {
+				field.ReferenceTo = targets
+				state.Definition.Fields[reference.field] = field
+			}
+			for i := range state.Definition.Relations {
+				relation := &state.Definition.Relations[i]
+				if relation.Field != reference.field {
+					continue
+				}
+				relation.CascadeDelete = false
+				if targets != nil {
+					relation.ParentObjects = targets
+				}
+			}
+		}
+		org.Objects[object] = state
+	}
+}
+
+// restoreHistoricalBundleDefaults checks the two captured ApptBundlePolicy
+// defaults (recordset_filter_criteria/org.tsv) and puts the earlier ones back.
+func restoreHistoricalBundleDefaults(t *testing.T, org OrgState) {
+	t.Helper()
+	const object = "ApptBundlePolicy"
+	state, ok := org.Objects[object]
+	if !ok {
+		return
+	}
+	state.Definition.Fields = maps.Clone(state.Definition.Fields)
+	for _, name := range []string{"IsManualBundling", "LimitAmountOfBundleMembers"} {
+		field := state.Definition.Fields[name]
+		want, earlier := "true", "false"
+		if name == "LimitAmountOfBundleMembers" {
+			want, earlier = "50", ""
+		}
+		if field.DefaultValue != want {
+			t.Fatalf("%s.%s default = %q, want %q", object, name, field.DefaultValue, want)
+		}
+		field.DefaultValue = earlier
+		state.Definition.Fields[name] = field
+	}
+	org.Objects[object] = state
+}
+
+// restoreHistoricalPortalFields puts the unshaped catalog portal fields
+// (UserRole.PortalRole, User.IsPortalEnabled and User.PortalRole) back into a
+// plain Developer org in place. Any other org shape keeps the fields, so they
+// must still be present and are left unchanged. org.Objects must already be a
+// clone owned by the caller.
+func restoreHistoricalPortalFields(t *testing.T, org OrgState) {
+	t.Helper()
+	plain := org.HasFeatureReadOnly(project.PlainDeveloperObjectShape)
+	for _, portal := range []struct{ object, field string }{
+		{"UserRole", "PortalRole"}, {"User", "IsPortalEnabled"}, {"User", "PortalRole"},
+	} {
+		name := portal.object + "." + portal.field
+		state, ok := org.Objects[portal.object]
+		if !ok {
+			continue
+		}
+		_, present := state.Definition.Fields[portal.field]
+		if !plain {
+			if !present {
+				t.Fatalf("%s is missing outside the plain Developer shape", name)
+			}
+			continue
+		}
+		if present {
+			t.Fatalf("plain Developer org still holds %s", name)
+		}
+		catalog := NewOrgState()
+		EnsureStandardObject(&catalog, portal.object)
+		field, ok := catalog.Objects[portal.object].Definition.Fields[portal.field]
+		if !ok {
+			t.Fatalf("unshaped catalog lacks %s", name)
+		}
+		state.Definition.Fields = maps.Clone(state.Definition.Fields)
+		state.Definition.Fields[portal.field] = field
+		org.Objects[portal.object] = state
 	}
 }
 

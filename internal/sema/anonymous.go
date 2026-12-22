@@ -1,12 +1,14 @@
 package sema
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
 	"github.com/glade-sh/glade/internal/apexast"
 	"github.com/glade-sh/glade/internal/apexversion"
 	"github.com/glade-sh/glade/internal/diagnostic"
+	"github.com/glade-sh/glade/internal/soql"
 	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/typesys"
 	"github.com/glade-sh/glade/internal/vm"
@@ -36,6 +38,25 @@ func AnalyzeAnonymousWithAccess(index typesys.Index, source, apiVersion string, 
 	return analyzeAnonymous(index, source, apiVersion, true, hiddenConstructorField, nil, nil)
 }
 
+// anonymousFormulaObjectDiagnostic returns the unknown object of a query the
+// compiler rejected for FORMULA. The compiler has no schema, and native reports
+// the object first (soql_version_error_position/org.tsv Obj 50.0-67.0).
+func anonymousFormulaObjectDiagnostic(index typesys.Index, source, apiVersion, requestedAPI string, err error) (diagnostic.Diagnostic, bool) {
+	var syntaxErr *vm.ApexSyntaxError
+	if !errors.As(err, &syntaxErr) || syntaxErr.Message != soql.FormulaWhereVersionMessage {
+		return diagnostic.Diagnostic{}, false
+	}
+	checker := anonymousSetupFor(index, apiVersion).newQueryChecker()
+	checker.apiVersion, _ = apexversion.Major(apiVersion)
+	checker.requestedAPI = requestedAPI
+	checker.anonymousRoute = true
+	items := checker.checkFile("", source)
+	if len(items) == 0 || items[0].Code != "GLADESEMA_QUERY_OBJECT" {
+		return diagnostic.Diagnostic{}, false
+	}
+	return items[0], true
+}
+
 func analyzeAnonymous(index typesys.Index, source, apiVersion string, denied bool, hiddenConstructorField func(string, string) bool, hiddenFields map[string][]string, org *storage.OrgState) Result {
 	requestedAPIVersion, _ := apexversion.NormalizeSource(apiVersion)
 	rng := diagnostic.Range{Start: diagnostic.Position{Line: 1, Column: 1, Offset: 0}, End: diagnostic.Position{Line: 1, Column: 1 + len(source), Offset: len(source)}}
@@ -54,6 +75,9 @@ func analyzeAnonymous(index typesys.Index, source, apiVersion string, denied boo
 	}
 	program, err := vm.CompileAnonymousWithOptions(source, vm.CompileOptions{APIVersion: apiVersion, PrefixStatementCandidates: true})
 	if err != nil {
+		if item, ok := anonymousFormulaObjectDiagnostic(index, source, apiVersion, requestedAPIVersion, err); ok {
+			return Result{Project: index.Project, Summary: Summary{Diagnostics: 1}, Diagnostics: []diagnostic.Diagnostic{item}}
+		}
 		return anonymousCompileFailure(index, source, rng, err)
 	}
 	if len(receiverTrivia) != 0 {
@@ -116,6 +140,7 @@ func analyzeAnonymous(index typesys.Index, source, apiVersion string, denied boo
 	}
 	queryChecker := setup.newQueryChecker()
 	queryChecker.apiVersion, _ = apexversion.Major(apiVersion)
+	queryChecker.requestedAPI = requestedAPIVersion
 	queryChecker.anonymousRoute = true
 	if major >= apexversion.MinSourceMajor && major <= 68 {
 		queryChecker.unavailablePolicyField = func(object, field string) bool {
