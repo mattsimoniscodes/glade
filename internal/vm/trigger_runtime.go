@@ -1002,6 +1002,7 @@ func (vm *VM) runTrigger(trigger Trigger, records, oldRecords []storage.Record, 
 	vm.triggerGlobals = frame
 	vm.currentClass = trigger.Name
 	vm.currentNamespace = strings.TrimSpace(trigger.Namespace)
+	defer vm.enterScratchUngrantedCaller(callerMethod.APIVersion)()
 	vm.currentMethod = Method{
 		Name:                trigger.Name,
 		ClassName:           trigger.Name,

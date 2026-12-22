@@ -107,6 +107,13 @@ type Expr struct {
 	// NamePos locates the first identifier of a parsed name for source diagnostics.
 	NamePos int32 `json:"-"`
 
+	// TokenPos locates the expression's first token inside its own grouping
+	// parentheses, for source diagnostics. It never affects evaluation.
+	TokenPos int32 `json:"-"`
+
+	// OperatorPos locates a postfix ++ or -- for source diagnostics.
+	OperatorPos int32 `json:"-"`
+
 	// FieldPos locates a postfix field's name for diagnostics. Zero means unknown.
 	FieldPos int `json:"fieldPos,omitempty"`
 

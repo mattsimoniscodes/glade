@@ -120,7 +120,7 @@ func nativeLifecycleDiagnostics(index typesys.Index, diagnostics []diagnostic.Di
 					depth++
 				}
 				if typ.File == d.File && depth > 1 {
-					d.NativeMessage = "Inner types are not allowed to have inner types"
+					d.NativeMessage = InnerTypeNestingNativeMessage
 					line := typ.Range.Start.Line
 					d.NativeLine = &line
 					break
@@ -224,8 +224,8 @@ func nativeLifecycleDiagnostics(index typesys.Index, diagnostics []diagnostic.Di
 			if strings.Contains(d.Message, "cannot declare a static initializer") {
 				d.NativeMessage = "Inner types are not allowed to have static blocks"
 			}
-			if strings.Contains(d.Message, "nests deeper than one inner level") {
-				d.NativeMessage = "Inner types are not allowed to have inner types"
+			if isInnerTypeNestingDiagnostic(*d) {
+				d.NativeMessage = InnerTypeNestingNativeMessage
 			}
 			if hasModifier(owner.Modifiers, vm.AnonymousClassModifier) {
 				if d.Message == "classes are by default virtual" || d.Message == "Enclosing type for global fields in apex classes must be declared as global" {
