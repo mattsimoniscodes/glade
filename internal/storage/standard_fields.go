@@ -219,6 +219,7 @@ func ensureStandardObjectFieldsForFeatures(definition *ObjectDefinition, feature
 		ensureStandardRelationship(definition, definition.Fields[name])
 	}
 	RemoveCustomSettingUnsupportedFields(definition)
+	applyCapturedReferences(definition, featureSignature)
 	applyStandardRelationshipOrder(definition)
 	markStandardFieldsOverlay(definition, featureSignature)
 }
@@ -235,7 +236,7 @@ func standardObjectFieldsNeedWrite(definition ObjectDefinition, featureSignature
 	if capturedDescribeFacetsNeedRepair(definition) || workTypeDefaultsNeedRepair(definition) {
 		return true
 	}
-	if accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeLanguageCreationNeedsRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) {
+	if capturedReferencesNeedRepair(definition, featureSignature) || accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeLanguageCreationNeedsRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) {
 		return true
 	}
 	if masterDetailOwnerFieldsNeedRepair(definition) || standardRelationshipOrderNeedsRepair(definition) {
@@ -297,7 +298,7 @@ func standardFieldsOverlayNeedsRefresh(definition ObjectDefinition, featureSigna
 	if capturedDescribeFacetsNeedRepair(definition) || workTypeDefaultsNeedRepair(definition) {
 		return true
 	}
-	return accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeLanguageCreationNeedsRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) || standardRelationshipOrderNeedsRepair(definition) || standardOverlayCheckPlanFor(definition.APIName).needsRefresh(definition, featureSignature)
+	return capturedReferencesNeedRepair(definition, featureSignature) || accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeLanguageCreationNeedsRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) || standardRelationshipOrderNeedsRepair(definition) || standardOverlayCheckPlanFor(definition.APIName).needsRefresh(definition, featureSignature)
 }
 
 // A cached definition missing a captured describe facet was written before
@@ -2199,6 +2200,10 @@ func applyStandardObjectCompatibilityOverlays(definition *ObjectDefinition) {
 			definition.Fields[name] = field
 		}
 		ensureFieldDefault(definition, "Username", "local-user@example.invalid")
+	case stringsEqualFold(definition.APIName, "ApptBundlePolicy"):
+		// recordset_filter_criteria/org.tsv, method ranges.
+		setFieldDefault(definition, "IsManualBundling", "true")
+		setFieldDefault(definition, "LimitAmountOfBundleMembers", "50")
 	case stringsEqualFold(definition.APIName, "UserRole"):
 		// Salesforce defaults this required createable picklist to Edit when it
 		// is omitted from a UserRole insert.
@@ -3164,6 +3169,8 @@ func canonicalFeatureName(feature string) string {
 		return "MultiCurrency"
 	case stringsEqualFold(feature, "Quotes"):
 		return "Quotes"
+	case stringsEqualFold(feature, "OrdersEnabled"):
+		return "OrdersEnabled"
 	case stringsEqualFold(feature, "OrderManagement"):
 		return "OrderManagement"
 	case stringsEqualFold(feature, "FieldService"):

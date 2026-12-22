@@ -52,6 +52,11 @@ type controllerGate struct {
 
 func computeControllerGate(p project.Project, index typesys.Index, diagnostics []diagnostic.Diagnostic) controllerGate {
 	rejected, err := rejectedControllersFromCompilation(p, index, diagnostics)
+	// These two marks are used up by now, and the saved gate leaves them out.
+	diagnostics = slices.Clone(diagnostics)
+	for i := range diagnostics {
+		diagnostics[i].NativeRow, diagnostics[i].UndeclaredPackage = false, false
+	}
 	return controllerGate{diagnostics: diagnostics, rejected: rejected, rejectedErr: err}
 }
 
@@ -81,6 +86,10 @@ func rejectedControllersFromCompilation(p project.Project, index typesys.Index, 
 	files := map[string]bool{}
 	syntaxFiles := map[string]bool{}
 	for _, diag := range diagnostics {
+		// The org that serves the page has the package, so the page still runs.
+		if diag.UndeclaredPackage {
+			continue
+		}
 		if sema.IsVisualforceControllerDiagnostic(diag) || isRemotingControllerDiagnostic(index, diag) {
 			files[filepath.Clean(diag.File)] = true
 			if diag.Code == "APEXPARSE001" {

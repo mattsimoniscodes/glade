@@ -84,6 +84,15 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 	if objectName == "EmailMessage" {
 		relations = append(relations, emailActivity)
 	}
+	// A child of two parents that come back together waits until both are active.
+	for e.restoreCascadeDeletedRelations(objectName, id, relations, emailActivity, seen) {
+	}
+}
+
+// restoreCascadeDeletedRelations restores the children whose parents are all
+// active. It reports whether another pass can restore one that had to wait.
+func (e *Engine) restoreCascadeDeletedRelations(objectName string, id storage.ID, relations []deleteRelation, emailActivity deleteRelation, seen map[string]bool) bool {
+	waiting, restored := false, false
 	for _, relation := range relations {
 		childObject := e.Org.Objects[relation.childObject]
 		candidates := childObject.Records
@@ -109,6 +118,7 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 				}
 			}
 			if e.childHasDeletedCascadeMaster(childObject, child) {
+				waiting = true
 				continue
 			}
 			if _, cloned := storage.EnsureMutableObjectRecords(e.Org, relation.childObject); cloned {
@@ -131,7 +141,7 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 			e.Org.Objects[relation.childObject] = childObject
 			e.addUniqueIndexRecord(relation.childObject, childObject.Definition, child)
 			e.recalculateSummaryFieldsForChildren(relation.childObject, before, child)
-			changed = true
+			changed, restored = true, true
 			e.restoreCascadeDeletedChildren(relation.childObject, childID, seen)
 		}
 		if changed {
@@ -139,6 +149,7 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 			e.Org.Objects[relation.childObject] = childObject
 		}
 	}
+	return waiting && restored
 }
 
 // childHasDeletedCascadeMaster prevents a cascade-deleted junction child from

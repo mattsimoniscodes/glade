@@ -338,9 +338,12 @@ func (plan *standardOverlayCheckPlan) stubReferenceFieldsNeedRepair(definition O
 		if field.Type != FieldReference {
 			continue
 		}
-		for _, target := range described.ReferenceTo {
-			if !standardReferenceTargetContains(field.ReferenceTo, target) {
-				return true
+		// capturedReferencesNeedRepair checks the lists that depend on the org.
+		if !capturedReferenceHasTargets(definition.APIName, described.APIName) {
+			for _, target := range described.ReferenceTo {
+				if !standardReferenceTargetContains(field.ReferenceTo, target) {
+					return true
+				}
 			}
 		}
 		if described.RelationshipName != "" && field.RelationshipName == "" {

@@ -54,6 +54,7 @@ var spreadCoreComparisonOnly = map[string]bool{
 	"ProcessExceptionEvent":                true,
 	"Promotion":                            true, // Availability and permission checks for an already resolved object.
 	"ScorecardAssociation":                 true,
+	"TimeSheetEntry":                       true, // Its unnamed child relationship compares an already resolved name.
 	"ScorecardMetric":                      true,
 	"ScorecardShare":                       true,
 	"WorkType":                             true,
@@ -89,6 +90,26 @@ var spreadCoreDeferred = map[string]bool{
 	"SignatureTask":          true, // TaskType picklist value.
 	"SiteDetail":             true, // The read view derives rows for deployed Sites.
 	"TabDefinition":          true, // The runAs query builds a private view.
+
+	// Lookup targets named by captured describes.
+	"ChangeRequest":        true,
+	"FulfillmentOrder":     true,
+	"OpportunityPartner":   true,
+	"OrderItemSummary":     true,
+	"OrderPaymentSummary":  true,
+	"OrderSummary":         true,
+	"PaymentAuthorization": true,
+	"ReturnOrder":          true,
+
+	// DML rules read rows of a reference that is already stored.
+	"ApptBundleAggrPolicy":        true,
+	"ApptBundleConfig":            true,
+	"ApptBundlePolicy":            true,
+	"PartnerRole":                 true,
+	"RecordsetFilterCriteriaRule": true,
+	"RecordsetFltrCritMonitor":    true,
+	"ServiceTerritory":            true,
+	"TimeSlot":                    true,
 }
 
 // The AssessmentTaskDefinition describe in standard_describe_catalog.json.gz
