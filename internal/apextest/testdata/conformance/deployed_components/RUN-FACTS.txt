@@ -1,0 +1,40 @@
+capture: sf project deploy start --dry-run, 2026-12-21, one scratch org per run, deleted after the run
+apis: 50.0 62.0 68.0 (__API__ in the sources stands for the source API); the rows of the three APIs are identical but for the volatile ones below and those of disabled-grants-2 and -3
+org: plain Developer scratch org ({"orgName", "edition": "Developer"}: no features, no settings, no namespace, no package)
+deploy.tsv: every problem of every component of each bundle. Metadata lines count in the file the deployment tool composes for the object.
+internal/gladecli/plain_developer_objects.tsv, missing_standard_objects.txt: one deployment of a Text field and one of a record type on every standard object Glade knows,
+  without change events and share, feed and history tables. The first file holds the objects the org has, with its answer; the second those it does not have
+  ("Entity 'X' not found." and "Unable to find the SObject type for the record type 'X.Mc'").
+  A second run (50.0, 68.0) deployed a lookup to, an objectPermissions entry for and an object file of each object of the first file. The three objections to a
+  "missing" object are the same set in all four captures.
+empty-object-file: a missing object whose object file has no element (LeadShare, AccountHistory) gets no problem; one with a label (ContactShare) does. The object files
+  of the second run above hold one enableHistory element.
+standard-field-files, standard-fields-in-object-file: the file of a standard field is accepted on every object, also on those that take no custom field. In the same run
+  CreatedById was deployed on each of the 641 objects whose custom field is refused: every answer was success or "Could not resolve standard field's name." (the object has no such field).
+activity-fields: OpenActivity and ActivityHistory have the custom fields of Activity, like Task and Event.
+disabled-grants, disabled-grants-2, disabled-grants-3: a permission set leaves out its fieldPermissions with neither readable nor editable and its recordTypeVisibilities that are not
+  visible, before it resolves names. One enabled element of these two kinds keeps them all; from API 63 an enabled objectPermissions does too (disabled-grants-2 was deployed at 50.0 and
+  at every version from 62.0 to 68.0: 62.0 answers like 50.0, 63.0 to 68.0 alike). classAccesses, userPermissions, tabSettings, license and description change nothing. objectPermissions
+  and tabSettings are always resolved, and a profile keeps every element.
+standard-field-types: the type and the target in the file of a standard field are not checked.
+looked-up-activity: LookedUpFromActivity has the custom fields of Activity too.
+folder-case: the folders of an object's parts are found in any case. This bundle and standard-field-files have no row: every component deploys.
+volatile: a permission set or profile that names a missing class, page and custom permission is refused for one of them, and a repeated deployment to the same org
+  names another (EiCP EiCX EiPX ErCP ErCX ErPX: 4 runs in 2 orgs). Any captured answer is accepted for those files.
+left out: permission sets Dh15, Dh16, Dh27, Dh32 and Di02 of the disabled-grants runs, which grant a required or a compound standard field ("You cannot deploy to a required field: Account.OwnerId",
+  "Invalid field permission field name Account field Account.BillingCity"): `glade check` reports nothing (open, listed as a follow-up); Dh34 and Dg06, which do not parse
+  rows "Dependent class is invalid and needs recompilation", which the deployment replay derives from the rows here
+  the last statement of MaRel, `[SELECT Id, (SELECT Id FROM AccountContactRelations) FROM Account]`: native reports "Didn't understand relationship" at 15:23, `glade check`
+  reports nothing (open, listed as a follow-up); class zorkna__Cl of namespaced-names ("Invalid character in identifier" at 1:14, `glade check` says "Invalid identifier"); permission set
+  EfStd of permission-names ("no CustomField named Account.Nope found": `glade check` leaves an unknown standard field open)
+  permission set of field-uses that grants one part of a geolocation field, MvPar__c.Loc__Latitude__s ("Invalid field permission field name MvPar__c field MvPar__c.Loc__Latitude__s",
+  0:0): `glade check` reports nothing (open, listed as a follow-up)
+  line 40 of MwBad (field-uses), `[SELECT Id FROM MvPar__c WHERE DISTANCE(No__c, GEOLOCATION(1, 2), 'mi') < 20]`: native reports the missing column at 40:24,
+  `glade check` does not check the columns inside a filter function (open, listed as a follow-up)
+  field X__c of AccountChangeEvent in the run of empty-object-file ("Cannot add custom fields to entity: AccountChangeEvent" at 3:13): `glade check` says "Entity 'AccountChangeEvent' not found."
+  (open, listed as a follow-up)
+  from the run of standard-field-files: a standard field name the object does not have ("Could not resolve standard field's name." or, with a label, "Cannot specify label on standard field",
+  and "Variable does not exist: Nope" in Apex), and two object files with inline fields for one object in one deployment (the org reads the first only: "Variable does not exist: Two__c"):
+  `glade check` reports nothing in Apex or for the file (open, listed as a follow-up)
+  class Ak15 of activity-fields, `[SELECT Act__c FROM OpenActivity]` ("entity type OpenActivity does not support query" at 3:28): `glade check` reports nothing (open, listed as a follow-up)
+org inventory (SOQL, before any deployment): no ApexClass, ApexPage, RecordType, CustomPermission, CustomObject, CustomField or CustomTab row

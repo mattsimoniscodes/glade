@@ -5,6 +5,9 @@ type Program struct {
 	Source       string        `json:"source,omitempty"`
 	APIVersion   string        `json:"apiVersion,omitempty"`
 	Trigger      bool          `json:"trigger,omitempty"`
+	// TrimmedLines counts the file lines before the first text of a saved class
+	// or trigger. Salesforce does not count them in the positions it reports.
+	TrimmedLines int `json:"trimmedLines,omitempty"`
 	// LocalMethods are the method declarations of an execute-anonymous body.
 	LocalMethods []LocalMethod `json:"localMethods,omitempty"`
 }
@@ -106,6 +109,13 @@ type Expr struct {
 
 	// NamePos locates the first identifier of a parsed name for source diagnostics.
 	NamePos int32 `json:"-"`
+
+	// TokenPos locates the expression's first token inside its own grouping
+	// parentheses, for source diagnostics. It never affects evaluation.
+	TokenPos int32 `json:"-"`
+
+	// OperatorPos locates a postfix ++ or -- for source diagnostics.
+	OperatorPos int32 `json:"-"`
 
 	// FieldPos locates a postfix field's name for diagnostics. Zero means unknown.
 	FieldPos int `json:"fieldPos,omitempty"`

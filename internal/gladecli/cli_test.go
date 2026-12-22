@@ -4003,7 +4003,15 @@ func TestRunCheckSharedFieldTypeSummary(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Diagnostics) != 1 || report.Diagnostics[0].Message != "Invalid type: EmAbsent__c" || report.Summary.Diagnostics != 1 {
+	// A deployment reports the shared field type once, and the constructor.
+	var positions []string
+	for _, d := range report.Diagnostics {
+		if d.Message == "Invalid type: EmAbsent__c" && d.Range != nil {
+			positions = append(positions, fmt.Sprintf("%d:%d", d.Range.Start.Line, d.Range.Start.Column))
+		}
+	}
+	slices.Sort(positions)
+	if !slices.Equal(positions, []string{"2:13", "4:24"}) || len(report.Diagnostics) != 2 || report.Summary.Diagnostics != 2 {
 		t.Fatalf("check emitted %+v, summary count %d", report.Diagnostics, report.Summary.Diagnostics)
 	}
 }

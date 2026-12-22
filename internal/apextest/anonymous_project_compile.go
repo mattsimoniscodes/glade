@@ -69,7 +69,7 @@ func anonymousReferenceDiagnostics(index typesys.Index, units compileGateUnits, 
 			relevant[i].SavedCallRange = nil
 		}
 	}
-	return indexCompileError(relevant)
+	return indexCompileError(savedBodyDiagnostics(relevant, sources))
 }
 
 // Limit the dependency gate to files that the request actually reaches.

@@ -1711,8 +1711,10 @@ public class QueryProbe {
 `
 	result := analyzeQueryProbe(t, source, queryDiagnosticSchema())
 
+	// Deployment stops at the first problem of a search.
+	// NATIVE internal/apextest/testdata/conformance/soql_query_problem/deploy.tsv HySosl
 	assertDiagnosticAt(t, result, "GLADESEMA_SOSL_FIELD", "Missing__c", 4, 67)
-	assertDiagnosticAt(t, result, "GLADESEMA_QUERY_OBJECT", "Missing__c", 4, 80)
+	assertNoDiagnosticContaining(t, result, "GLADESEMA_QUERY_OBJECT", "Missing__c")
 }
 
 func analyzeQueryProbe(t *testing.T, source string, sch schema.Schema) Result {
