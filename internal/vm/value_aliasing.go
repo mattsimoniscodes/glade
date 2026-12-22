@@ -990,6 +990,7 @@ func valueSameHeaderAndBacking(before, after Value) bool {
 		before.genericSObjectList == after.genericSObjectList &&
 		before.schemaIDConstructor == after.schemaIDConstructor &&
 		before.schemaBlankConstructor == after.schemaBlankConstructor &&
+		before.schemaLoadedConstructor == after.schemaLoadedConstructor &&
 		before.sobjectClonedFromIdentifiedRecord == after.sobjectClonedFromIdentifiedRecord &&
 		before.pluginBatchableDetached == after.pluginBatchableDetached &&
 		before.sobjectListNullMapKey == after.sobjectListNullMapKey &&

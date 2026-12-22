@@ -35,6 +35,10 @@ func validateAuthTokenID(value Value) error {
 }
 
 func (vm *VM) call(callee string, args []Value, namedArgs map[string]Value, result *Result) (Value, error) {
+	return vm.callWithIterationType(callee, args, namedArgs, "", result)
+}
+
+func (vm *VM) callWithIterationType(callee string, args []Value, namedArgs map[string]Value, iterationType string, result *Result) (Value, error) {
 	var heapCall *heapStaticCall
 	if vm.heapCheck.statics != nil && vm.heapCheck.staticCall == nil && vm.heapStaticCallCandidate(callee) {
 		defer vm.enterHeapStaticCall(callee, args)()
@@ -412,6 +416,7 @@ func (vm *VM) call(callee string, args []Value, namedArgs map[string]Value, resu
 	}
 platformStaticCall:
 	callee = normalizeStaticCallCasing(callee)
+	vm.loadHeapLibraryCall(callee)
 	if className, methodName, ok := vm.splitClassMember(callee); ok {
 		if value, handled, err := vm.callConnectAPICommunitiesStatic(className, methodName, args); handled || err != nil {
 			return value, err
@@ -519,6 +524,9 @@ platformStaticCall:
 		vm.dynamicSOQLBindRoute = callee
 		defer func() { vm.dynamicSOQLBindRoute = previousBindRoute }()
 	}
+	if handled, err := numericSlotStaticCall(callee, args); handled {
+		return Null, err
+	}
 	switch callee {
 	case "Datacloud.FindDuplicates.findDuplicates":
 		return vm.findDuplicates(args)
@@ -624,6 +632,14 @@ platformStaticCall:
 		if err := vm.validateDynamicSOQLBinds(args[0].Text, Null); err != nil {
 			return Null, err
 		}
+		if len(args) == 1 {
+			if err := vm.dynamicRecordBindIDColumnError(args[0].Text); err != nil {
+				return Null, err
+			}
+		}
+		if err := vm.databaseQueryChildClauseError(args[0].Text, args[1:]); err != nil {
+			return Null, err
+		}
 		// Dynamic scalar COUNT() has its own Database route.
 		if vm.inlineSOQLMayReturnScalarCount(args[0].Text) {
 			return Null, vm.scalarCountRouteError(args[0].Text, vm.expandSOQLBinds)
@@ -637,7 +653,7 @@ platformStaticCall:
 		if err := vm.userModeInaccessibleAnonymousSystemQuery(args[0].Text); err != nil {
 			return Null, err
 		}
-		return vm.namedApexReferenceDynamicQueryFault(vm.executeSOQLQuery(args[0].Text, result))
+		return vm.namedApexReferenceDynamicQueryFault(vm.executeDynamicQuery(args[0].Text, iterationType, result))
 	case "Database.queryWithBinds":
 		if len(args) != 3 {
 			return Null, fmt.Errorf("Database.queryWithBinds expects query String, bind Map, and AccessLevel")
@@ -1210,11 +1226,6 @@ platformStaticCall:
 		}
 		if args[0].Kind == ValueNull {
 			return Value{Kind: ValueNull, Type: "String"}, nil
-		}
-		// The Long overload rejects an object even when the local holding it
-		// has a Long static type (final_collection_increment result form).
-		if args[0].Kind == ValueObject && strings.EqualFold(canonicalRuntimePlatformType(args[0].Static), "Long") {
-			return Null, newExceptionError("System.UnexpectedException", "Illegal arguments")
 		}
 		if args[0].Kind == ValueMap {
 			if text, captured := vm.stubNamespaceValueOfText(args[0]); captured {
