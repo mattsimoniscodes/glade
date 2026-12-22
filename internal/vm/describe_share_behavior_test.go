@@ -195,8 +195,12 @@ Map<String, Schema.SObjectField> m2 = d3.fields.getMap();
 Schema.SObjectField t = m2.get('lastname');
 Integer e = Limits.getHeapSize();
 System.debug('H1:' + a + ':' + b + ':' + c + ':' + e);`,
-			// Each reading includes the preceding live Integer samples.
-			debug: "H1:13386:19282:37786:44238",
+			// Each reading includes the preceding live Integer samples. Every describe
+			// holds its master record type's Id as field text and as a map key; an Id
+			// value is a four-byte handle, a String over the same text its 18 bytes.
+			// NATIVE Id value internal/apextest/testdata/conformance/async_callback_heap/org.tsv:753-754,765-766,769-770 isTest 50.0-68.0
+			// NATIVE Id map key internal/apextest/testdata/conformance/heap_sample_values/org.tsv:709-710 isTest 50.0-68.0
+			debug: "H1:13359:19255:37678:44130",
 		},
 		{
 			name:       "namespaced field maps",
@@ -206,7 +210,7 @@ Map<String, Schema.SObjectField> fm = d.fields.getMap();
 System.debug('N1:' + fm.keySet() + ':' + fm.get('plain__c') + ':' + fm.get('size__c') + ':' + fm.get('zzns__plain__c') + ':' + fm.get('parent__r'));
 System.debug('S2:' + describeShareDigest(String.valueOf(d)));
 System.debug('N3:' + Schema.SObjectType.zzns__Gadget__c.fields.Plain__c + ':' + Schema.SObjectType.zzns__Gadget__c.fields.zzns__Size__c.getDescribe().getName() + ':' + Limits.getHeapSize());`,
-			debug: "N1:{createdbyid, createddate, id, isdeleted, lastmodifiedbyid, lastmodifieddate, name, ownerid, systemmodstamp, zzns__parent__c, ...}:zzns__Plain__c:zzns__Size__c:zzns__Plain__c:zzns__Parent__c | S2:15389/62cbf55a9093 | N3:zzns__Plain__c:zzns__Size__c:7589",
+			debug: "N1:{createdbyid, createddate, id, isdeleted, lastmodifiedbyid, lastmodifieddate, name, ownerid, systemmodstamp, zzns__parent__c, ...}:zzns__Plain__c:zzns__Size__c:zzns__Plain__c:zzns__Parent__c | S2:15389/62cbf55a9093 | N3:zzns__Plain__c:zzns__Size__c:7562",
 		},
 		{
 			name:       "namespaced field token write",

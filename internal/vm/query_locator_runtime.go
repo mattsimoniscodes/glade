@@ -584,6 +584,7 @@ func (vm *VM) emptyReferenceSumLocatorConstruction(query soql.Query) bool {
 // R131/R188-R193: positions retain the creation-time IDs, while each retrieval
 // reads current stored fields and omits deleted rows. Returned rows are private.
 func (vm *VM) databaseQueryHandlePage(handle Value, snapshots []Value) (Value, error) {
+	vm.heapQuerySequence++
 	page := List(append([]Value(nil), snapshots...)...)
 	page.Type = "List<SObject>"
 	querySource := vm.Org

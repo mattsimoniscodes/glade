@@ -13,6 +13,7 @@ import (
 	"github.com/glade-sh/glade/internal/apexversion"
 	"github.com/glade-sh/glade/internal/dml"
 	"github.com/glade-sh/glade/internal/ir"
+	"github.com/glade-sh/glade/internal/soql"
 	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/trace"
 )
@@ -121,31 +122,30 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 		heapPlan := vm.planHeapStatement(inst)
 		switch inst.Op {
 		case ir.OpDeclare:
-			value, rawReceiver := vm.mapFieldIncrementReceiver(inst, result)
-			if !rawReceiver {
-				if inst.Expr.Kind != "" {
-					evaluated, err := vm.evalForType(inst.Expr, inst.Type, inst.Op, result)
-					if err != nil {
-						return execOutcome{}, err
-					}
-					value = plainNull(evaluated)
-				}
-				coerced, err := vm.coerceLiteralDeclaration(inst.Type, value, inst.Expr.Kind == ir.ExprLiteral)
-				if err != nil && inst.Expr.Kind == ir.ExprVariable &&
-					(strings.EqualFold(inst.Type, "commercepayments.GatewayResponse") ||
-						strings.EqualFold(inst.Type, "commercepayments.PaymentGatewayRequest") && !strings.Contains(inst.Expr.Name, ".")) &&
-					strings.EqualFold(vm.paymentFlowCapturedInterface(value.Type), inst.Type) {
-					if class, found := vm.lookupClassRaw(inst.Type); !found || class.PlatformType {
-						coerced, err = value, nil
-					}
-				}
+			value := Null
+			if inst.Expr.Kind != "" {
+				evaluated, err := vm.evalForType(inst.Expr, inst.Type, inst.Op, result)
 				if err != nil {
-					return execOutcome{}, fmt.Errorf("%s %s: %w", inst.Type, inst.Name, err)
+					return execOutcome{}, err
 				}
-				value = coerced
+				value = plainNull(evaluated)
 			}
+			coerced, err := vm.coerceLiteralDeclaration(inst.Type, value, inst.Expr.Kind == ir.ExprLiteral)
+			if err != nil && inst.Expr.Kind == ir.ExprVariable &&
+				(strings.EqualFold(inst.Type, "commercepayments.GatewayResponse") ||
+					strings.EqualFold(inst.Type, "commercepayments.PaymentGatewayRequest") && !strings.Contains(inst.Expr.Name, ".")) &&
+				strings.EqualFold(vm.paymentFlowCapturedInterface(value.Type), inst.Type) {
+				if class, found := vm.lookupClassRaw(inst.Type); !found || class.PlatformType {
+					coerced, err = value, nil
+				}
+			}
+			if err != nil {
+				return execOutcome{}, fmt.Errorf("%s %s: %w", inst.Type, inst.Name, err)
+			}
+			value = coerced
 			value.Static = inst.Type
 			vm.storeHeapLocal(inst.Name, value)
+			vm.noteHeapDeclaration(inst.Pos, inst.Name)
 			vm.VarTypes[inst.Name] = inst.Type
 			if vm.bindFrame.declWatch != nil {
 				vm.bindFrame.noteDeclared(inst.Name)
@@ -159,6 +159,9 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 				delete(vm.finalLocals, inst.Name)
 			}
 		case ir.OpAssign:
+			if err := vm.localConstantIncrementFault(inst); err != nil {
+				return execOutcome{}, err
+			}
 			previousReads := vm.limits.heapSampleCount
 			value, err := vm.evalForAssignment(inst.Name, inst.Expr, result)
 			if err != nil {
@@ -515,17 +518,20 @@ func heapLocalSize(locals map[string]Value, seen *heapVisitSet) int {
 }
 
 func (vm *VM) heapRootSize(roots []map[string]Field, caller map[string]Value, seenValues *heapVisitSet) int {
-	total := heapLocalSize(vm.Globals, seenValues)
+	total := vm.heapFrameSize(vm.Globals, vm.heapLoops.order, seenValues)
+	first := len(seenValues.queue)
 	for _, statics := range roots {
-		for _, field := range statics {
+		for name, field := range statics {
 			if field.Static {
 				total += approxValueSizeSeen(field.Value, seenValues)
+				seenValues.nameQueued(name)
 			}
 		}
 	}
+	seenValues.sortQueued(first)
 	// A suspended frame may hold an older snapshot of a collection whose
 	// mutation already reached the active frame and the statics.
-	return total + heapLocalSize(caller, seenValues)
+	return total + vm.suspendedHeapSize(caller, seenValues)
 }
 
 func (vm *VM) heapStaticRootMaps() []map[string]Field {
@@ -1017,6 +1023,7 @@ func (vm *VM) executeBlockScopeKeeping(program ir.Program, inst ir.Instruction, 
 		})
 	}
 	completed := false
+	keepsDeparted := vm.keepsDepartedLocals(vm.currentSource)
 	defer func() {
 		restore := func(name string, binding outerBinding) {
 			// A String local of a block that ended stays visible to dynamic
@@ -1033,6 +1040,11 @@ func (vm *VM) executeBlockScopeKeeping(program ir.Program, inst ir.Instruction, 
 				closedStringLoop := inst.Op == ir.OpFor && isString
 				if completed && (inst.Op == ir.OpIf || closedStringLoop) && !binding.existed {
 					vm.rememberClosedSOQLLocal(name, vm.VarTypes[name], value)
+				}
+			}
+			if keepsDeparted && (!binding.existed || vm.bindFrame.declaredSince(name, binding.declStart)) {
+				if value, ok := vm.Globals[name]; ok {
+					vm.keepDeparted(binding.site, name, value, 0)
 				}
 			}
 			if completed && !binding.existed {
@@ -1173,7 +1185,7 @@ func (vm *VM) setCurrentStatement(inst ir.Instruction, source string) {
 		symbol = vm.cachedApexMethodFrameSymbol(vm.currentMethod)
 		file = vm.currentMethod.File
 	}
-	vm.currentStatement = callFrame{Symbol: symbol, File: file, Line: line, Column: column, statement: true}
+	vm.currentStatement = callFrame{Symbol: symbol, File: file, Line: line, Column: column, trimmedLines: vm.currentMethod.Program.TrimmedLines, statement: true}
 	vm.currentSource = source
 	vm.hasStatement = true
 	if vm.coverage != nil {
@@ -1378,6 +1390,8 @@ func (vm *VM) executeFor(source string, inst ir.Instruction, result *Result) (ex
 					vm.heapLoops.integers = make(map[*ir.Instruction]struct{})
 				}
 				vm.heapLoops.integers[initializer] = struct{}{}
+			} else if declared && vm.keepsDepartedLocals(vm.currentSource) {
+				vm.keepDeparted(site, name, value, 0)
 			}
 			// The loop variable of a finished for statement still binds in
 			// dynamic SOQL (see soql_bind_scope.go).
@@ -1406,7 +1420,7 @@ func (vm *VM) executeFor(source string, inst ir.Instruction, result *Result) (ex
 	// could shadow in the loop condition or update, so body locals can stay
 	// bound between iterations and be removed once when the loop exits.
 	var kept *[]string
-	if vm.currentClass == "" && !vm.currentTrigger && vm.forBodyBindingsReusable(inst) {
+	if vm.currentClass == "" && !vm.currentTrigger && vm.forBodyBindingsReusable(inst) && !vm.keepsDepartedLocals(vm.currentSource) {
 		kept = new([]string)
 		defer func() {
 			for _, name := range *kept {
@@ -1626,10 +1640,16 @@ func (vm *VM) executeForEach(source string, inst ir.Instruction, result *Result)
 	// The SOQL for-loop iterable has its own grouping exception route.
 	ordered := vm.OrderedGroupFields
 	vm.OrderedGroupFields = false
-	iterable, err := vm.evalHeapNeutralCollection(inst.Expr, result)
+	unbound := vm.api68ChildLookupUnbound
+	vm.api68ChildLookupUnbound = inlineSOQLWithoutBinds(inst.Expr)
+	iterable, err := vm.evalHeapNeutralCollection(inst.Expr, inst.Type, result)
+	vm.api68ChildLookupUnbound = unbound
 	vm.OrderedGroupFields = ordered
 	if err != nil {
-		return execOutcome{}, dynamicSOQLForLoopError(inst.Expr, err)
+		if inlineErr := vm.inlineSOQLForLoopChildLookupError(inst.Expr, err); inlineErr != nil {
+			return execOutcome{}, inlineErr
+		}
+		return execOutcome{}, vm.staticSOQLForLoopBindDenial(inst.Expr, dynamicSOQLForLoopError(inst.Expr, err))
 	}
 	if iterable.Kind == ValueObject {
 		return vm.executeObjectForEach(source, inst, result, iterable)
@@ -1695,6 +1715,9 @@ func (vm *VM) executeForEach(source string, inst ir.Instruction, result *Result)
 			delete(vm.VarTypes, inst.Name)
 		}
 	}()
+	if inst.Expr.Kind == ir.ExprSOQL && vm.keepsDepartedLocals(vm.currentSource) {
+		defer vm.keepHeapQueryLoop(inst.Pos)
+	}
 	recordLoop := vm.startHeapRecordLoop(inst, iterable)
 	vm.heapCheck.recordLoop = recordLoop
 	defer func() { vm.heapCheck.recordLoop = nil }()
@@ -1880,6 +1903,9 @@ func (vm *VM) executeTryScoped(source string, inst ir.Instruction, result *Resul
 		}
 	}
 	if len(inst.Finally) > 0 {
+		if vm.keepsDepartedLocals(vm.currentSource) {
+			vm.keepDeparted(inst.Pos, "finally", Null, heapFinallySlotSize)
+		}
 		finallyOut, err := vm.executeProgram(ir.Program{Instructions: inst.Finally, Source: source}, result)
 		if err != nil {
 			return execOutcome{}, err
@@ -1902,6 +1928,9 @@ func (vm *VM) executeSwitch(source string, inst ir.Instruction, result *Result) 
 	value, err := vm.eval(inst.Expr, result)
 	if err != nil {
 		return execOutcome{}, err
+	}
+	if vm.keepsDepartedLocals(vm.currentSource) {
+		vm.keepDeparted(inst.Pos, "switch", value, 0)
 	}
 	var elseCase *ir.SwitchCase
 	for i := range inst.Cases {
@@ -2131,6 +2160,9 @@ func (vm *VM) executeRunAs(source string, inst ir.Instruction, result *Result) (
 	}
 	if err := vm.incrementLimit("runAs", 1); err != nil {
 		return execOutcome{}, err
+	}
+	if changesUser && vm.keepsDepartedLocals(vm.currentSource) {
+		vm.keepDeparted(inst.Pos, "runAs", Null, heapRunAsSlotSize)
 	}
 	previous := vm.testContext.CurrentUser
 	runnerBefore := vm.currentUserID()
@@ -2366,6 +2398,37 @@ func (vm *VM) ensureRunAsUserRecord(user *Value) error {
 	vm.ensureUserProfilePermissionSetAssignment(record)
 	vm.ensureUserRoleGroup(record)
 	return nil
+}
+
+// inlineSOQLForLoopChildLookupError: an inline SOQL for loop whose query
+// raises the API 68 denied child lookup diagnostic
+// (api68ChildRelationshipLookupDenied) and binds an Apex value fails with
+// "Variable does not exist: tmpVar1" and no field entry.
+//
+//	NATIVE for-loop-bind child_lookup_api68_routes/org.tsv:3 istest 68.0 (forLoop)
+//
+// The same query assigned to a list or a scalar, and Database.query used as
+// the iterable, raise the diagnostic (org.tsv:2-3,
+// child_lookup_denied_variants/org.tsv:13). An inline for loop with no bind
+// has no row; it keeps the merge-base result (rows) through
+// api68ChildLookupUnbound. Every other error is unchanged.
+func (vm *VM) inlineSOQLForLoopChildLookupError(expr ir.Expr, err error) error {
+	denial := vm.api68ChildLookupDenial
+	if denial == nil || expr.Kind != ir.ExprSOQL || !errors.Is(err, denial) {
+		return nil
+	}
+	vm.api68ChildLookupDenial = nil
+	return newExceptionError("QueryException", "Variable does not exist: tmpVar1")
+}
+
+// inlineSOQLWithoutBinds reports an inline SOQL expression that binds no Apex
+// value. Running it evaluates no Apex code, so no other query runs meanwhile.
+func inlineSOQLWithoutBinds(expr ir.Expr) bool {
+	if expr.Kind != ir.ExprSOQL {
+		return false
+	}
+	binds, err := soql.BindExpressions(expr.Value)
+	return err == nil && len(binds) == 0
 }
 
 // dynamicSOQLForLoopError: a dynamic query used as a for-loop iterable runs as a

@@ -1056,6 +1056,9 @@ func (vm *VM) sObjectNameForID(idText string) (string, bool) {
 		if name, ok := vm.orgObjectNameHoldingID(storage.ID(idText)); ok {
 			return name, true
 		}
+		if vm.outboundTemplateStockRowID(idText) {
+			return "OutboundEngagementTmplView", true
+		}
 	}
 	return vm.sObjectNameForIDPrefix(idText[:3])
 }
@@ -5737,6 +5740,8 @@ func stackFrames(frames []callFrame) []StackFrame {
 			File:   frame.File,
 			Line:   frame.Line,
 			Column: frame.Column,
+
+			trimmedLines: frame.trimmedLines,
 		})
 	}
 	return out
@@ -6007,11 +6012,6 @@ func (vm *VM) callCustomNotificationMember(receiver Value, method string, args [
 	case "send":
 		// Named tests suppress notification delivery and payload validation.
 		if vm.testContext != nil && len(args) == 1 {
-			if vm.hasNativeHostedHeapSizes() {
-				// The hosted test send retains a heap charge even without delivery.
-				const testSendHeapSize = 15
-				vm.limits.heapPlatformBytes += testSendHeapSize
-			}
 			return Null, receiver, false, true, nil
 		}
 		if err := vm.validateCustomNotificationSend(receiver, args); err != nil {
