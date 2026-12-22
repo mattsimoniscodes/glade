@@ -1,0 +1,10 @@
+class	line	column	count	problem
+DfField	2	5	1	Invalid type: Database.DeleteFilter
+DfList	3	9	1	Invalid type: Database.DeleteFilter
+DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+DfParam	2	43	1	Invalid type: Database.DeleteFilter
+DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+DfTest	5	9	1	Invalid type: Database.DeleteFilter
+DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
