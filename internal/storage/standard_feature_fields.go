@@ -35,6 +35,23 @@ func standardOptionalFieldEnabled(object, field, signature string) bool {
 	return !absent
 }
 
+// StandardFieldAbsentFromPlainDeveloperShape reports a standard field that the
+// policy lists as plain_developer_absent when the declared org shape is the
+// plain Developer definition. The shaped storage definition drops the same
+// field, so static checks and the runtime agree. Any other shape, including
+// an unspecified one, cannot establish absence.
+func StandardFieldAbsentFromPlainDeveloperShape(object, field string, features []string) bool {
+	if !slices.Contains(features, project.PlainDeveloperObjectShape) {
+		return false
+	}
+	policy := standardFieldPolicyFor(object)
+	if policy == nil {
+		return false
+	}
+	absent, _ := standardPolicyLookup(policy.plainDeveloperAbsent, field)
+	return absent
+}
+
 func standardOptionalFieldsNeedRepair(definition ObjectDefinition, signature string) bool {
 	policy := standardFieldPolicyFor(definition.APIName)
 	if policy == nil {

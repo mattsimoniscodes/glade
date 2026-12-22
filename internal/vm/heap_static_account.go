@@ -11,8 +11,8 @@ import (
 // just for one frame, and is dropped by the first event that can change that
 // graph:
 //
-//   - a static store, which clears heapStaticFlatOK and rebuilds the flat
-//     field list (buildStaticHeapFlat);
+//   - a static store that changes the static roots or adds or removes a
+//     container or a shared string (see repriceStaticScalar);
 //   - a mutation site (heapChange, heapClear, heapFieldChange and the other
 //     slot writers) whose owner is a static container or shares backing
 //     storage with one;
@@ -29,6 +29,36 @@ import (
 
 // heapStaticSpan is the element range of a static List or Set backing.
 type heapStaticSpan struct{ lo, hi uintptr }
+
+// A scalar replacement can change the charge without changing which containers
+// and shared strings the statement walk visits. Explicit samples deduplicate
+// short strings too, so they still rebuild their scalar index.
+func (vm *VM) repriceStaticScalar(fields map[string]Field, previous, next Value) {
+	if !vm.heapStaticRootsOK || vm.heapStaticRootsLen != len(vm.Classes) ||
+		!heapScalarKind(previous.Kind) || !heapScalarKind(next.Kind) ||
+		heapLongString(previous) || heapLongString(next) {
+		return
+	}
+	delta := approxValueSizeSeen(next, nil) - approxValueSizeSeen(previous, nil)
+	if delta != 0 {
+		totalDelta := 0
+		for _, root := range vm.heapStaticRoots {
+			if sameMap(root, fields) {
+				totalDelta += delta
+			}
+		}
+		vm.heapStaticScalarTotal += totalDelta
+		if snapshot := vm.heapCheck.statics; snapshot != nil {
+			snapshot.total += totalDelta
+		}
+	}
+	vm.heapStaticFlatOK = true
+	vm.heapStaticSampleOK = false
+	if account := vm.heapAccount; account != nil {
+		account.staticsDirty = true
+	}
+	vm.invalidateHeapCheckLocals()
+}
 
 // record notes the backing storage of a static container during capture.
 // Two values with different identities can still share a backing.
@@ -195,12 +225,14 @@ func (s *heapStaticWalk) reaches(values ...Value) bool {
 
 // noteHeapStaticWrite runs at a mutation site before or after owner changes.
 func (vm *VM) noteHeapStaticWrite(owner Value) {
+	vm.heapMutations++
 	if s := vm.heapCheck.statics; s != nil && s.holds(owner) {
 		vm.heapCheck.statics = nil
 	}
 }
 
 func (vm *VM) dropHeapStaticSnapshot() {
+	vm.heapMutations++
 	vm.heapCheck.statics = nil
 }
 
@@ -219,7 +251,7 @@ type heapOpaqueSection struct {
 // mayWriteStatics reports whether the section could have written the static
 // graph the snapshot describes.
 func (o *heapOpaqueSection) mayWriteStatics(s *heapStaticWalk) bool {
-	if o.getter.Fields != nil && heapShallowSig(o.getter) != o.getterSig {
+	if o.getter.Fields != nil && s.holds(o.getter) && heapShallowSig(o.getter) != o.getterSig {
 		return true
 	}
 	return !o.reach || s.reaches(o.values...)
@@ -463,7 +495,7 @@ func (vm *VM) heapOpaqueCall(callee string, receiver Value, hasReceiver bool, ar
 		return nil
 	}
 	if hasReceiver {
-		if heapPureNativeCall(callee, receiver) {
+		if heapPureNativeCall(callee, receiver) || heapObservedXmlReaderCall(receiver, callee) {
 			return vm.enterHeapOpaque(true)
 		}
 		if heapDescribeGetter(callee, receiver) {
@@ -487,7 +519,7 @@ func (vm *VM) heapOpaqueCall(callee string, receiver Value, hasReceiver bool, ar
 		v, ok = vm.heapStoredRead(root)
 	}
 	if ok {
-		if heapPureNativeCall(callee[dot+1:], v) {
+		if heapPureNativeCall(callee[dot+1:], v) || heapObservedXmlReaderCall(v, callee[dot+1:]) {
 			return vm.enterHeapOpaque(true)
 		}
 		if heapDescribeGetter(callee[dot+1:], v) {

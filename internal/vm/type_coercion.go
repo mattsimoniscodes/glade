@@ -1377,6 +1377,9 @@ func (vm *VM) coerceLiteralDeclaration(typeName string, value Value, literal boo
 			return Null, newExceptionError("StringException", strings.TrimPrefix(err.Error(), "System.StringException: "))
 		}
 	}
+	if coerced, handled, err := vm.coerceNumericSlot(typeName, value); handled {
+		return coerced, err
+	}
 	value = value.currentMapKeySet()
 	typeName = vm.resolveAssignableTargetType(typeName)
 	if value.Kind == ValueObject {
@@ -1710,7 +1713,7 @@ func (vm *VM) coerceLiteralDeclaration(typeName string, value Value, literal boo
 						value.Runtime = ""
 						continue
 					}
-					if !collectionElementCarriesSObjectType(sourceElementType) {
+					if !collectionElementCarriesSObjectType(sourceElementType) && !vm.outboundTemplateStockRowType(sourceElementType) {
 						return Null, newExceptionError("System.TypeException", fmt.Sprintf("Invalid conversion from runtime type %s to %s", typeExceptionAnyName(sourceType), typeExceptionAnyName(typeName)))
 					}
 				}
