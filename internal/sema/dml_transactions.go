@@ -12,6 +12,19 @@ import (
 
 const databaseDMLAsyncCallbackType = "Database.DmlAsyncCallback"
 
+// databaseDeleteFilterType is a type that the reference documents and no API
+// version has. delete_filter/org.tsv rejects each use of it at 50.0 to 68.0.
+const databaseDeleteFilterType = "Database.DeleteFilter"
+
+// absentDatabaseType reports a type that the platform Database lacks. A
+// project-owned Database may declare its own nested type.
+func absentDatabaseType(model *semaTypeMemberView, currentType, name string) bool {
+	if !strings.EqualFold(name, databaseDMLAsyncCallbackType) && !strings.EqualFold(name, databaseDeleteFilterType) {
+		return false
+	}
+	return semaDMLPlatformType(model, resolveNestedTypeName(model, currentType, "Database"))
+}
+
 // Qualified names can resolve to project-owned nested types. Apply
 // DML platform restrictions only to the symbol selected by normal resolution.
 func semaDMLPlatformType(model *semaTypeMemberView, typeName string) bool {

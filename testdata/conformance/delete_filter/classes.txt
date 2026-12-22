@@ -1,0 +1,47 @@
+=== f1-dlf DfField
+public class DfField {
+    Database.DeleteFilter value;
+}
+=== f1-dlf DfList
+public class DfList {
+    public void run() {
+        List<Database.DeleteFilter> choices = new List<Database.DeleteFilter>();
+    }
+}
+=== f1-dlf DfLocal
+public class DfLocal {
+    public void run() {
+        Database.DeleteFilter f = Database.DeleteFilter.NO_FILTER;
+    }
+}
+=== f1-dlf DfOk
+public class DfOk {
+    Database.QueryLocator control;
+}
+=== f1-dlf DfParam
+public class DfParam {
+    public void run(Database.DeleteFilter f) {
+    }
+}
+=== f1-dlf DfReturn
+public class DfReturn {
+    public Database.DeleteFilter run() {
+        return null;
+    }
+}
+=== f1-dlf DfTest
+@IsTest
+private class DfTest {
+    @IsTest
+    static void t() {
+        Database.DeleteFilter f = Database.DeleteFilter.NO_FILTER;
+    }
+}
+=== f1-dlf DfUse
+public class DfUse {
+    public void run() {
+        Object a = Database.DeleteFilter.NO_FILTER;
+        Object b = Database.DeleteFilter.values();
+        Object c = Database.DeleteFilter.valueOf('NO_FILTER');
+    }
+}

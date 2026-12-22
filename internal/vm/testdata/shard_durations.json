@@ -1572,14 +1572,6 @@
    "durationMillis": 0
   },
   {
-   "name": "TestCollectionDisplayGuardConcatenation",
-   "durationMillis": 0
-  },
-  {
-   "name": "TestCollectionDisplayGuardLeavesNestedCollectionsUnchanged",
-   "durationMillis": 0
-  },
-  {
    "name": "TestCollectionDisplayGuardToString",
    "durationMillis": 0
   },

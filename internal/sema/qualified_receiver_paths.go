@@ -143,14 +143,13 @@ func semaTypeReferenceKnownAtVersion(a *Analyzer, model *semaTypeMemberView, own
 			return a.hasKnownAtVersion(systemType, version)
 		}
 	}
-	// Schema.<object> names the SObject type itself unless a project type
-	// named Schema shadows the namespace. Native:
-	// testdata/schema_relationship_gate/org.tsv:301,307,319,325.
+	// Schema.<object> names the SObject type itself, also beside a project
+	// class named Schema that has no nested type of that name. Native:
+	// testdata/schema_relationship_gate/org.tsv:301,307,319,325 and
+	// deployed_components classes-named-like-namespaces Oa23.
 	if len(reference) > len("Schema.") && strings.EqualFold(reference[:len("Schema.")], "Schema.") {
 		object := strings.TrimSpace(reference[len("Schema."):])
-		members, shadowed := model.lookupName(resolveNestedTypeReference(model, owner, "Schema"))
-		shadowed = shadowed && !members.platform && !members.dependency
-		if !shadowed && !strings.Contains(object, ".") && (semaSObjectExistsInModel(object, model) || storage.IsKnownStandardObject(object)) {
+		if !strings.Contains(object, ".") && (semaSObjectExistsInModel(object, model) || storage.IsKnownStandardObject(object)) {
 			return a.hasKnownAtVersion(object, version)
 		}
 	}
@@ -473,10 +472,26 @@ func semaKnownClassLiteralReceiver(a *Analyzer, currentType, receiver string, mo
 	typeName := strings.TrimSpace(receiver[:len(receiver)-len(".class")])
 	for _, ref := range extractTypeNames(resolveNestedTypeReference(model, currentType, typeName)) {
 		if !semaTypeReferenceKnownAtVersion(a, model, currentType, ref, "") {
-			return false
+			return semaClassLiteralOfUnknownNested(model, currentType, typeName)
 		}
 	}
 	return true
+}
+
+// semaClassLiteralOfUnknownNested reports a class literal of a nested type that
+// a class of the project does not have. The org accepts it, but not one of a
+// variable.
+//
+// NATIVE missing_static_members internal/apextest/testdata/conformance/deployed_components/deploy.tsv deploy 50.0, 62.0, 68.0
+func semaClassLiteralOfUnknownNested(model *semaTypeMemberView, currentType, typeName string) bool {
+	root, member, nested := strings.Cut(typeName, ".")
+	owner, known := model.lookupName(resolveNestedTypeName(model, currentType, root))
+	if !nested || !known || owner.platform || owner.dependency || owner.sobject || model.anonymous || !closedProjectType(model, owner) {
+		return false
+	}
+	member, _, _ = strings.Cut(member, ".")
+	_, variable := owner.fields[normalizeName(strings.TrimSpace(member))]
+	return !variable
 }
 
 // A type prefix does not close its nested inventory. Only shared type absence
