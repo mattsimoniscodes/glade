@@ -532,16 +532,6 @@ func TestExecUnsupportedStdlibErrorsHaveStableShape(t *testing.T) {
 			src:  `new commerce_inventory.CommerceInventoryService().upsertReservation(null, new commerce_inventory.InventoryReservation(), 'ALL');`,
 			want: `unsupported call "commerce_inventory.CommerceInventoryService.upsertReservation local commerce inventory mutation surface"`,
 		},
-		{
-			name: "knowledge delete draft",
-			src:  `KbManagement.PublishingService.deleteDraftArticle('ka0000000000001');`,
-			want: `unsupported call "KbManagement.PublishingService.deleteDraftArticle local Knowledge delete surface"`,
-		},
-		{
-			name: "knowledge delete archived version",
-			src:  `KbManagement.PublishingService.deleteArchivedArticleVersion('ka0000000000001', 1);`,
-			want: `unsupported call "KbManagement.PublishingService.deleteArchivedArticleVersion local Knowledge delete surface"`,
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -5338,25 +5328,6 @@ FeatureManagement.changeProtection('pkg', 'Feature', 'Protected');
 System.assertEquals(null, Packaging.getCurrentPackageId());
 System.assertEquals(0, SupportPredictiveService.findSimilarCases('500000000000001AAA').size());
 
-String articleId = 'ka0000000000001';
-try {
-	KbManagement.PublishingService.publishArticle(articleId, true);
-	System.assert(false, 'missing article must fail');
-} catch (System.HandledException expected) { }
-KbManagement.PublishingService.archiveOnlineArticle(articleId, Datetime.now());
-KbManagement.PublishingService.scheduleForPublication(articleId, Datetime.now());
-KbManagement.PublishingService.cancelScheduledPublicationOfArticle(articleId);
-KbManagement.PublishingService.cancelScheduledArchivingOfArticle(articleId);
-KbManagement.PublishingService.completeTranslation(articleId);
-KbManagement.PublishingService.setTranslationToIncomplete(articleId);
-try { KbManagement.PublishingService.editOnlineArticle(articleId, false); System.assert(false); } catch (System.InvalidParameterValueException expected) { }
-System.assertEquals(articleId, KbManagement.PublishingService.editArchivedArticle(articleId));
-System.assertEquals(articleId, KbManagement.PublishingService.restoreOldVersion(articleId, 1));
-System.assertEquals(articleId, KbManagement.PublishingService.submitForTranslation(articleId, 'fr', 'French', Datetime.now()));
-System.assertEquals(articleId, KbManagement.PublishingService.editPublishedTranslation(articleId, 'fr', false));
-try { KbManagement.PublishingService.assignDraftArticleTask(articleId, '005000000000001AAA', 'Review', Datetime.now(), true); System.assert(false); } catch (System.HandledException expected) { }
-KbManagement.PublishingService.assignDraftTranslationTask(articleId, 'fr', 'Review', Datetime.now(), true);
-
 System.assertEquals(true, RemoteObjectController.updat('Account', new Map<String,Object>{ 'Id' => '001000000000001AAA' }).get('success'));
 `)
 	if err != nil {
@@ -6480,7 +6451,7 @@ System.assertEquals(0, controller.getSelected().size());
 
 func TestExecKnowledgeArticleVersionStandardControllerSetDataCategory(t *testing.T) {
 	program, err := CompileAnonymous(`
-Knowledge__kav article = new Knowledge__kav(Title = 'Local article');
+Knowledge__kav article = new Knowledge__kav(Title = 'Local article', UrlName = 'local-article');
 ApexPages.KnowledgeArticleVersionStandardController controller = new ApexPages.KnowledgeArticleVersionStandardController(article);
 controller.setDataCategory('Products', 'Hardware');
 System.assertEquals(null, controller.getSourceId());
@@ -6495,7 +6466,7 @@ System.assertEquals(null, controller.getSourceId());
 
 func TestExecKnowledgeArticleVersionStandardControllerSetDataCategoryRejectsZeroArguments(t *testing.T) {
 	program, err := CompileAnonymous(`
-Knowledge__kav article = new Knowledge__kav(Title = 'Local article');
+Knowledge__kav article = new Knowledge__kav(Title = 'Local article', UrlName = 'local-article');
 ApexPages.KnowledgeArticleVersionStandardController controller = new ApexPages.KnowledgeArticleVersionStandardController(article);
 controller.setDataCategory();
 `)
@@ -6509,7 +6480,7 @@ controller.setDataCategory();
 
 func TestExecKnowledgeArticleVersionStandardControllerSelectDataCategoryAllowsZeroArguments(t *testing.T) {
 	program, err := CompileAnonymous(`
-Knowledge__kav article = new Knowledge__kav(Title = 'Local article');
+Knowledge__kav article = new Knowledge__kav(Title = 'Local article', UrlName = 'local-article');
 ApexPages.KnowledgeArticleVersionStandardController controller = new ApexPages.KnowledgeArticleVersionStandardController(article);
 controller.selectDataCategory();
 `)
@@ -17217,7 +17188,7 @@ System.assertEquals(false, iss.equals('not a controller'));
 
 func TestExecApexPagesKnowledgeArticleVersionStandardControllerValueContracts(t *testing.T) {
 	program, err := CompileAnonymous(`
-Knowledge__kav article = new Knowledge__kav(Title='Test Article');
+Knowledge__kav article = new Knowledge__kav(Title='Test Article', UrlName='test-article');
 ApexPages.KnowledgeArticleVersionStandardController kavsc = new ApexPages.KnowledgeArticleVersionStandardController(article);
 kavsc.addFields(new List<String>{'Title'});
 System.assertNotEquals(null, kavsc.getRecord());

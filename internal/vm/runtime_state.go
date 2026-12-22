@@ -82,14 +82,24 @@ type VM struct {
 	// explicitUserModeDML marks a statement written as user mode (`as user` or
 	// an explicit USER_MODE access level), not the 67.0 default.
 	explicitUserModeDML bool
+	// dmlEntryKind names the Apex DML form that is running: a statement and
+	// its access mode, or a Database call. Each entry sets it and restores
+	// the caller's value.
+	dmlEntryKind dmlEntryKind
 	// staticSOQLQuery is set while a static [SELECT ...] expression runs.
 	staticSOQLQuery bool
 	// OrderedGroupFields enables describe-order grouping diagnostics for value
 	// queries in the API 68.0 Tooling GET anonymous body.
 	OrderedGroupFields bool
 	// userModeSingleRecord marks the field check of single-record user-mode DML.
-	userModeSingleRecord   bool
-	knowledgeIssuedParents map[storage.ID]bool
+	userModeSingleRecord bool
+	// userModeGenericList marks the field check of a List<SObject> input.
+	userModeGenericList bool
+	// userModeDMLRecords are the input rows under that check.
+	userModeDMLRecords []Value
+	// dmlStatementCheck marks the access check of a DML statement (insert
+	// rows), not a Database method call.
+	dmlStatementCheck      bool
 	case174WarmOrderAccess map[string]bool
 	case174PermissionStamp map[string]string
 	// case174WarmDirectAccess holds actor:record keys whose direct
@@ -196,13 +206,20 @@ type VM struct {
 	heapStaticLongSig heapLongSig
 	// heapFrameTotal is the heap the live call frames hold (heapFrameCost).
 	heapFrameTotal int
-	heapLoops      heapLoopFrame
-	heapMapLiteral *heapMapLiteral
-	heapSeen       *heapVisitSet
-	heapVerified   int
-	heapAccount    *heapAccount
-	heapWindow     bool // in an interpreted frame with observable writes
-	heapChanged    bool // a mutation in the current statement
+	// heapInstanceFrames and heapConstructorFrames count the live call frames
+	// that instanceSampleBytes prices.
+	heapInstanceFrames, heapConstructorFrames int
+	heapLoops                                 heapLoopFrame
+	heapMapLiteral                            *heapMapLiteral
+	heapSeen                                  *heapVisitSet
+	heapVerified                              int
+	heapAccount                               *heapAccount
+	heapWindow                                bool // in an interpreted frame with observable writes
+	heapChanged                               bool // a mutation in the current statement
+	// heapMutations counts observed writes, static snapshot drops and opaque
+	// suspensions. An Apex call that leaves it unchanged wrote nothing the
+	// caller's account holds (suspendHeapAccountForApexCall).
+	heapMutations uint64
 	// Scalar operands still live in a saved expression when it samples the heap.
 	heapSampleOperandBytes int
 	// Reads priced by the current graph, consecutive graphs discarded before
@@ -234,8 +251,17 @@ type VM struct {
 	bindFrame             bindFrameState
 	bindBodySiteCache     map[*ir.Instruction]map[int]struct{}
 	dynamicSOQLBindRoute  string
-	currentClass          string
-	forBodyReusable       map[*ir.Instruction]bool
+	// api68ChildLookupDenial is the last error raised by the API 68 denied
+	// child lookup rule, so an inline SOQL for loop can recognize it.
+	api68ChildLookupDenial error
+	// lastQueryChildDepth is the child query depth of the last query that ran.
+	lastQueryChildDepth int
+	// api68ChildLookupUnbound is set while an inline SOQL for loop with no
+	// bind evaluates its query; the API 68 rule has no row for that shape.
+	api68ChildLookupUnbound bool
+	soqlRecordBindType      string // concrete record type before SOQL literal expansion
+	currentClass            string
+	forBodyReusable         map[*ir.Instruction]bool
 	// anonymousLocal is the running anonymous block's method table and its
 	// top-level frame (anonymous_local_methods_c4), nil outside such a block.
 	anonymousLocal   *anonymousLocalScope
@@ -252,12 +278,24 @@ type VM struct {
 	eventBusReplaySequence int64
 	entrySharingMode       string
 	testExecutionEntry     *testExecutionEntry
+	finishedTestEntry      *testExecutionEntry
 	// anonymousEntry marks a transaction entered through an anonymous block.
 	anonymousEntry     bool
 	anonymousHeap      anonymousHeapEntry
 	testContext        *TestContext
 	uiExceptionContext bool
 	mixedDML           mixedDMLState
+	// scratchUngrantedCallers counts callers on the active chain (anonymous
+	// block, class or trigger code) whose own API is in the captured
+	// scratch-ungranted record type range (scratchUngrantedRecordTypesApply).
+	scratchUngrantedCallers int
+	// scratchGrantedCallers counts callers on the active chain whose own API
+	// is known and outside that range (scratchUngrantedRecordTypeChecksApply).
+	scratchGrantedCallers int
+	// scratchUngrantedDescribed: a describe in this transaction already
+	// reported scratch-ungranted record types unavailable
+	// (scratchUngrantedDescribeApply).
+	scratchUngrantedDescribed bool
 	// permAssignVisible holds the test-made permission set assignments that
 	// the innermost System.runAs block saw when it started; permAssignAll
 	// lifts the rule inside an asynchronous job (its own transaction), and
@@ -333,6 +371,7 @@ type VM struct {
 
 	// --- Async/queueable scheduling ---
 	currentAsyncKind             string
+	orchestrationTransaction     *orchestrationTransactionRows // anonymous starts' transaction-scoped rows
 	futureModernOrgLimitsContext bool
 	drainingDeferredFutures      bool
 	futureBodyDepth              int
@@ -340,6 +379,7 @@ type VM struct {
 	inBatchFinish                bool
 	batchFinishAPIVersion        string
 	heapQueueableRoots           queueableHeapRoots
+	savedBatch                   savedBatchHeap
 	currentQueueableDepth        int
 	currentQueueableMaxDepth     int
 	currentQueueableDelay        int
@@ -374,6 +414,10 @@ type VM struct {
 	soapExecuteAnonymous    bool
 	triggerDepth            int
 	triggerActivations      []triggerActivation
+	// flowActionOrigin names the route of the running invocable Apex action:
+	// empty outside one, flowActionOtherRoute on every route but the top
+	// frame of a Flow.Interview.start interview, else that Flow's API.
+	flowActionOrigin string
 	// runAsFrameDepths holds the call depth of each active runAs(User) block.
 	runAsFrameDepths []int
 	// outerTriggerLimits are the governor counters when the outermost trigger
@@ -468,8 +512,11 @@ type VM struct {
 	triggerGlobals     map[string]Value
 	cryptoRandomSeq    uint64
 	// uuidRandomReader is a per-VM test seam; nil selects crypto/rand.Reader.
-	uuidRandomReader   io.Reader
-	staticInitState    map[string]staticInitState
+	uuidRandomReader io.Reader
+	staticInitState  map[string]staticInitState
+	// rerunFinalStatics names final static properties whose stored value is
+	// from an earlier run of the static code.
+	rerunFinalStatics  map[string]bool
 	lastAmbiguous      *overloadDiagnostic
 	activeConstructors map[string]int
 	// permissionChecks memoizes user permission answers inside one record
@@ -870,6 +917,8 @@ type StackFrame struct {
 	File   string
 	Line   int
 	Column int
+	// trimmedLines counts the blank lines before the first text of File.
+	trimmedLines int
 }
 
 type RuntimeError struct {
@@ -880,6 +929,7 @@ type RuntimeError struct {
 	PlatformFault              bool `json:"-"`
 	exactChildAliasFault       bool
 	reportPlatformFaultType    bool
+	interviewStartApexFault    bool
 	callStackLimit             bool
 	builtinUnexpectedException bool
 	charEscapeFault            bool
@@ -898,6 +948,12 @@ type RuntimeError struct {
 	asyncJobFrames           *int
 	anonymousCallerProjected bool
 	anonymousFailureLine     int
+}
+
+// InterviewStartApexFault marks an Apex action failure that
+// Flow.Interview.start reports as System.FlowException.
+func (e *RuntimeError) InterviewStartApexFault() bool {
+	return e.interviewStartApexFault
 }
 
 // ExactChildAliasFault identifies the captured SOQL child alias failure.
@@ -968,7 +1024,14 @@ func (e *RuntimeError) ExceptionMessage() string {
 // CapturedSOAPException returns the qualified fault observed for uncaught
 // built-in DML and Visualforce exceptions in SOAP executeAnonymous.
 func (e *RuntimeError) CapturedSOAPException(apiVersion string) *RuntimeError {
-	if e.projectException || (apiVersion != "62.0" && apiVersion != "67.0") {
+	if e.projectException {
+		return nil
+	}
+	// The named Apex SOAP capture qualifies a built-in DML exception from
+	// the saved class at API 68 (standard_emailmessage_input_fields/org.tsv:309,312).
+	namedDML68 := apiVersion == "68.0" && e.Type == "DmlException" &&
+		len(e.Stack) != 0 && hasSuffixFold(e.Stack[0].File, ".cls")
+	if apiVersion != "62.0" && apiVersion != "67.0" && !namedDML68 {
 		return nil
 	}
 	switch e.Type {
@@ -1115,21 +1178,27 @@ type testExecutionEntry struct {
 	heapClass      string
 	heapBase       int
 	heapTestLoaded bool
-	asyncHeap      *savedAsyncHeap
-	className      string
-	file           string
-	depth          int
+	// heapInstanceCalled records the transaction's first instance call.
+	heapInstanceCalled bool
+	heapLibraries      map[string]bool
+	asyncHeap          *savedAsyncHeap
+	className          string
+	file               string
+	depth              int
 }
 
 type callFrame struct {
 	Symbol                   string
 	File                     string
 	Line                     int
+	trimmedLines             int // See StackFrame.
 	Column                   int
 	statement                bool
 	anonymousDirectCandidate bool
 	anonymousDirectThrow     bool
 	anonymousStackEntry      bool // Root call of a synchronous anonymous block.
+	// Root call from an anonymous block compiled at another API version.
+	anonymousOtherAPICaller bool
 	// Projection-only anonymous caller location; structured frames stay intact.
 	anonymousCallerLine int
 	APIVersion          string
@@ -1145,6 +1214,7 @@ func (f callFrame) hasAnonymousFaultCapture() bool {
 }
 
 type TestContext struct {
+	orchestrations      orchestrationTransactionRows
 	calloutClassState   *SavedTestCalloutState
 	priorEventFlowWrite bool
 
@@ -1571,6 +1641,7 @@ func (vm *VM) cloneRuntime(stdout io.Writer, shareFrozenStatics bool) *VM {
 	clone.isolateAsyncJobFailures = vm.isolateAsyncJobFailures
 	clone.asyncActionViolation = vm.asyncActionViolation
 	clone.staticInitState = nil
+	clone.rerunFinalStatics = nil
 	clone.pageReferences = copyStringMap(vm.pageReferences)
 	clone.platformCache = copyCacheMap(vm.platformCache)
 	clone.managedFeatureParameters = copyFeatureParameterMetadataMap(vm.managedFeatureParameters)
@@ -2359,7 +2430,6 @@ func (vm *VM) SetOrg(org *storage.OrgState) {
 		vm.SetTestExistingRecordIDs(org)
 	}
 	vm.lazySingleInstalls = 0
-	vm.knowledgeIssuedParents = nil
 	vm.localeCase = localeCaseCache{}
 	vm.ensureChangeEventObjects(org)
 	vm.recordCreations = nil
@@ -2417,7 +2487,6 @@ func (vm *VM) SetOrg(org *storage.OrgState) {
 func (vm *VM) SetRuntimeTemplateOrg(org *storage.OrgState) {
 	vm.lazySingleInstalls = 0
 	vm.ensureChangeEventObjects(org)
-	vm.knowledgeIssuedParents = nil
 	vm.localeCase = localeCaseCache{}
 	vm.recordCreations = nil
 	vm.lookupHistoryScope = nil
@@ -3057,7 +3126,13 @@ func (vm *VM) invokeFlowActionBatch(action storage.FlowAction, requests []dml.Fl
 			"object": request.Record.Object,
 		})
 	}
+	previousOrigin := vm.flowActionOrigin
+	vm.flowActionOrigin = flowActionOtherRoute
+	if len(requests) == 1 && requests[0].Context.InterviewStartAPI != "" {
+		vm.flowActionOrigin = requests[0].Context.InterviewStartAPI
+	}
 	returned, err := vm.callMethod(method, args, result)
+	vm.flowActionOrigin = previousOrigin
 	if err == nil && (returned.Kind == ValueList || returned.Kind == ValueNull) {
 		// Native flow_followups AO01-AO14: positional outputs, null for
 		// missing positions, and no cardinality error for surplus elements.
@@ -4533,6 +4608,7 @@ func (vm *VM) ResetStatics() error {
 	}
 	vm.invalidateStaticValueRefs()
 	vm.staticInitState = nil
+	vm.rerunFinalStatics = nil
 	vm.ResetApexPageState()
 	// Each drained callback is a new transaction with its own first describe.
 	vm.userLocaleDescribePinned = false
@@ -4686,7 +4762,11 @@ func (vm *VM) executeTestInClass(program ir.Program, className, file string) (Re
 		vm.testExecutionEntry.heapClass = runtimeClassName(class)
 		vm.testExecutionEntry.heapBase = vm.namedTestHeapBaseline() + class.SavedLineBytes
 	}
-	defer func() { vm.entrySharingMode, vm.testExecutionEntry = previousEntry, previousTest }()
+	entry := vm.testExecutionEntry
+	defer func() {
+		vm.entrySharingMode, vm.testExecutionEntry = previousEntry, previousTest
+		vm.finishedTestEntry = entry
+	}()
 	return vm.ExecuteInClass(program, className)
 }
 
@@ -4717,9 +4797,9 @@ func (vm *VM) execute(program ir.Program, className string) (result Result, err 
 	}()
 	vm.ensureMetadataCacheGeneration()
 	if vm.testContext == nil {
-		previous := vm.mixedDML
-		vm.mixedDML = mixedDMLState{}
-		defer func() { vm.mixedDML = previous }()
+		previous, previousDescribed := vm.mixedDML, vm.scratchUngrantedDescribed
+		vm.mixedDML, vm.scratchUngrantedDescribed = mixedDMLState{}, false
+		defer func() { vm.mixedDML, vm.scratchUngrantedDescribed = previous, previousDescribed }()
 	}
 	vm.clearFlatObjectAliasIndexes()
 	defer vm.clearFlatObjectAliasIndexes()
@@ -4742,6 +4822,8 @@ func (vm *VM) execute(program ir.Program, className string) (result Result, err 
 		vm.anonymousHeap.source = program.Source
 	}
 	defer func() { vm.anonymousEntry, vm.anonymousHeap = callerAnonymousEntry, previousHeapEntry }()
+	finishOrchestrations := vm.beginOrchestrationTransaction()
+	defer func() { finishOrchestrations(err == nil) }()
 	defer func() {
 		vm.closedSOQLLocals, vm.dynamicSOQLBindRoute, vm.bindFrame = callerClosedLocals, callerBindRoute, callerBindFrame
 		vm.restoreHeapLoops(callerHeapLoops)

@@ -1,0 +1,80 @@
+capture: sf project deploy start --dry-run, 2026-12-21, one scratch org per run, deleted after the run
+apis: 50.0 62.0 68.0 (__API__ in the sources stands for the source API); the rows of the three APIs are identical but for the volatile ones below and those of disabled-grants-2 and -3
+org: plain Developer scratch org ({"orgName", "edition": "Developer"}: no features, no settings, no namespace, no package)
+deploy.tsv: every problem of every component of each bundle. Metadata lines count in the file the deployment tool composes for the object.
+internal/gladecli/plain_developer_objects.tsv, missing_standard_objects.txt: one deployment of a Text field and one of a record type on every standard object Glade knows,
+  without change events and share, feed and history tables. The first file holds the objects the org has, with its answer; the second those it does not have
+  ("Entity 'X' not found." and "Unable to find the SObject type for the record type 'X.Mc'").
+  A second run (50.0, 68.0) deployed a lookup to, an objectPermissions entry for and an object file of each object of the first file. The three objections to a
+  "missing" object are the same set in all four captures.
+empty-object-file: a missing object whose object file has no element (LeadShare, AccountHistory) gets no problem; one with a label (ContactShare) does. The object files
+  of the second run above hold one enableHistory element.
+standard-field-files, standard-fields-in-object-file: the file of a standard field is accepted on every object, also on those that take no custom field. In the same run
+  CreatedById was deployed on each of the 641 objects whose custom field is refused: every answer was success or "Could not resolve standard field's name." (the object has no such field).
+activity-fields: OpenActivity and ActivityHistory have the custom fields of Activity, like Task and Event.
+disabled-grants, disabled-grants-2, disabled-grants-3: a permission set leaves out its fieldPermissions with neither readable nor editable and its recordTypeVisibilities that are not
+  visible, before it resolves names. One enabled element of these two kinds keeps them all; from API 63 an enabled objectPermissions does too (disabled-grants-2 was deployed at 50.0 and
+  at every version from 62.0 to 68.0: 62.0 answers like 50.0, 63.0 to 68.0 alike). classAccesses, userPermissions, tabSettings, license and description change nothing. objectPermissions
+  and tabSettings are always resolved, and a profile keeps every element.
+standard-field-types: the type and the target in the file of a standard field are not checked.
+looked-up-activity: LookedUpFromActivity has the custom fields of Activity too.
+folder-case: the folders of an object's parts are found in any case. This bundle and standard-field-files have no row: every component deploys.
+identifiers, identifier-names: the names of classes, members, variables and labels: a double or trailing underscore ("Invalid character in identifier"), a name over 255 characters ("Identifier
+  name is too long"), and Schema.<object the org does not have>. The words that are reserved in only some positions are not in the bundle (open, listed as a follow-up).
+query-class-name, query-nested-class-name: classes, nested too, named like an object the org does not have, in queries and types. query-relationships: relationships to such an object.
+query-functions, query-function-columns, query-translate-functions, query-translate-aliases, format-and-record-types: the columns, arguments, aliases and nesting of DISTANCE, toLabel, FORMAT,
+  convertCurrency and the aggregate functions, and grants of record type fields.
+permission-field-parts: a permission set or profile that grants one part of a compound or geolocation field.
+initializers-and-binds, bind-types-and-static-members: the position of a query assigned in a declaration, the type of a query bind per column type (LIMIT and OFFSET first, then the filters in the
+  order of the text; one problem per query), and members a class, interface or enum of the project does not have.
+static-members, static-member-uses, inherited-members-and-bind-scope: a static variable is a member of its own class only, a static method also of the subclasses and of the types nested in its
+  class; a class that names itself reaches its inherited nested types on the way to a variable; the class literal of an unknown nested type is accepted. A variable in the header of a for or a
+  catch ends with that statement. A class in a bind stands for the type it iterates over. toLabel takes the subject of an activity.
+variables-named-like-nested-types: a static variable or property of a class comes before its nested type of the same name; an instance variable, and a static variable of the superclass, do not.
+  A class named Flow leaves Flow.Interview to the platform. A bare name does not reach a type nested in another class.
+classes-named-like-namespaces: beside classes named Schema, Database and Messaging, Schema.<object>, its fields and tokens, and the types of the namespace stay reachable; its static methods do
+  not, and an object the org does not have is worded as a path. A nested class of Schema named like an object comes before the object.
+objects-beside-class-schema: beside a class Schema, AggregateResult and the share, history, feed and change event of an object that has them stay reachable by Schema.<object>; Activity, SObject,
+  an absent standard object, its change event and the share of an undeclared object do not.
+nested-namespaces-and-bind-scopes: a nested class named like a namespace hides the static methods of the namespace, not its types. A for variable lasts to the end of the statement the for
+  controls: through else, finally, the while of a do, and after the braces of a collection. A static member typed with a nested class of its own class has that class as its bind type. Object
+  is no bind value, alone or in a collection. toLabel of a name with an alias is refused. A list
+  in a list is no bind value. Left out: Pb07 (a constant Metadata.StatusCode does not have) and, open before this and accepted natively: Pb13 (Process.PluginDescribeResult.ParameterType.STRING
+  beside a nested class Process) and Pe4 (`IN :new Pholder().inst`). Pa17 of objects-beside-class-schema (Schema.QuoteChangeEvent, refused as a path) is not reported.
+grants-with-objects, grants-and-view-all-fields: an objectPermissions with a viewAllFields element, true or false, does not keep the disabled grants of the file (63.0 and 68.0 alike).
+view-all-fields-version: before API 63 a permission set or profile with viewAllFields gets this one problem, at the line of the first such objectPermissions and the column after the start tag
+  of viewAllFields (50.0 and 62.0 alike; every file is indented by 4 spaces per level).
+volatile: a permission set or profile that names a missing class, page and custom permission is refused for one of them, and a repeated deployment to the same org
+  names another (EiCP EiCX EiPX ErCP ErCX ErPX: 4 runs in 2 orgs). Any captured answer is accepted for those files.
+left out: permission sets Dh15, Dh16, Dh27, Dh32 and Di02 of the disabled-grants runs, which grant a required or a compound standard field ("You cannot deploy to a required field: Account.OwnerId",
+  "Invalid field permission field name Account field Account.BillingCity"): the rule is held by permission-field-parts and grants-with-objects; Dh34 and Dg06, which do not parse
+  rows "Dependent class is invalid and needs recompilation", which the deployment replay derives from the rows here
+  the last statement of MaRel, `[SELECT Id, (SELECT Id FROM AccountContactRelations) FROM Account]`: native reports "Didn't understand relationship" at 15:23, held by
+  query-relationships; class zorkna__Cl of namespaced-names ("Invalid character in identifier" at 1:14), held by identifiers; permission set
+  EfStd of permission-names ("no CustomField named Account.Nope found": `glade check` leaves an unknown standard field open)
+  permission set of field-uses that grants one part of a geolocation field, MvPar__c.Loc__Latitude__s ("Invalid field permission field name MvPar__c field MvPar__c.Loc__Latitude__s",
+  0:0), held by permission-field-parts
+  line 40 of MwBad (field-uses), `[SELECT Id FROM MvPar__c WHERE DISTANCE(No__c, GEOLOCATION(1, 2), 'mi') < 20]`: native reports the missing column at 40:24,
+  held by query-functions
+  field X__c of AccountChangeEvent in the run of empty-object-file ("Cannot add custom fields to entity: AccountChangeEvent" at 3:13): `glade check` says "Entity 'AccountChangeEvent' not found."
+  (open, listed as a follow-up)
+  from the run of standard-field-files: a standard field name the object does not have ("Could not resolve standard field's name." or, with a label, "Cannot specify label on standard field",
+  and "Variable does not exist: Nope" in Apex), and two object files with inline fields for one object in one deployment (the org reads the first only: "Variable does not exist: Two__c"):
+  `glade check` reports nothing in Apex or for the file (open, listed as a follow-up)
+  class Ak15 of activity-fields, `[SELECT Act__c FROM OpenActivity]` ("entity type OpenActivity does not support query" at 3:28): `glade check` reports nothing (open, listed as a follow-up)
+  classes Nc218, Nc233, Nc238 to Nc240, Nc243 to Nc245 of bind-types-and-static-members: a query with an unknown standard column and a bind, a method on a static Integer named SObjectType,
+  SObjectType and getSObjectType() on an instance of a class, SObjectType.<class> and Schema.<class>.SObjectType: `glade check` reports nothing or another place (open, listed as a follow-up);
+  of static-members, static-member-uses and inherited-members-and-bind-scope (open, listed as a follow-up): Ne013, Ne026, Ne028, Ne029 (private and instance members, reported in other words),
+  Ne015, Nj027 to Nj030, Nk010 (members of the value of a static variable or call), Ne049 (class literal of a variable, reported at the statement), Nee, Nj006 to Nj008 (an exception class),
+  Nhs14 (an inherited static variable by its bare name in a static method), Nj034 (spaces around the dots), Nk014, Nk015 (index of a missing variable), Nl000 (field initializers), Nl002, Nl003
+  (a variable named like the class), Ng006 (assignment of an enum constant), Np08, Np09, Nq08, Nq09 (new and cast with a nested type of a superclass), Ns06 (RecordType of Case in an org without
+  record types), Nt15 (records of another object for a lookup)
+  of variables-named-like-nested-types (open, listed as a follow-up; reported with other words or positions, or not at all: members of the value of a static variable, private static variables, a
+  bare nested type of a superclass or beside an instance variable of its name, unknown members of Flow.Interview): Nw02, Nw03, Nw04, Nw06, Nw10, Nw11, Nw12, Nw13, Nw14, Nw16, Nw22, Nw23, Nw24,
+  Nw25, Nw26, Nw27, Nw28, Nw29, Nw30, Nw32, Nw33, Nw34, Nw45, Nx01, Nx02, Nx10, Nx11, Nx12, Nx13, Nx14, Nx16, Nx17, Nx19, Nx91, Nx92, Nxs2, Nxs5, Nxs6, Nya02, Nya03, Nya04, Nya05, Nya06, Nya07,
+  Nya09, Nya10, Nyb02, Nyb03, Nyb06, Nyb07, Nyb09, Nyb10, Nza00, Nza01, Nza02, Nza03, Nza04, Nza05, Nza06, Nza07, Nzb00, Nzb02, Nzb03, Nzb06, Nzb07
+  of classes-named-like-namespaces (open, listed as a follow-up; reported with other words or positions, or not at all: unknown members of an object or of a type of the namespace, and tokens
+  and fields of a nested class named like an object): Oa02, Oa03, Oa06, Oa09, Oa19, Oa20, Oa21, Oa28, Oa36, Oa37, Oa38, Oa39; and, from a second run, Ob0 to Ob4 and Od0 to Od4: a class
+  whose superclass no class declares gets "Invalid type: Zork" at the superclass only, and `glade check` reports nothing for the superclass when no other source names it
+  permission set Nr15 of grants-and-view-all-fields (unknown standard field Account.Nopeid, as EfStd)
+org inventory (SOQL, before any deployment): no ApexClass, ApexPage, RecordType, CustomPermission, CustomObject, CustomField or CustomTab row

@@ -1558,18 +1558,8 @@ func nestedCustomMetadataTypeName(path string) string {
 }
 
 func objectNameFromFieldPath(path string) string {
-	fieldDir := filepath.Dir(path)
-	if strings.EqualFold(filepath.Base(filepath.Dir(fieldDir)), "objects") {
-		return filepath.Base(fieldDir)
-	}
-	for dir := fieldDir; ; dir = filepath.Dir(dir) {
-		objectDir := filepath.Dir(dir)
-		if strings.EqualFold(filepath.Base(dir), "fields") && strings.EqualFold(filepath.Base(filepath.Dir(objectDir)), "objects") {
-			return filepath.Base(objectDir)
-		}
-		if parent := filepath.Dir(dir); parent == dir {
-			break
-		}
+	if folder := project.ObjectFolder(path); folder != "" {
+		return filepath.Base(folder)
 	}
 	return ""
 }

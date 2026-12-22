@@ -57,6 +57,7 @@ type typeMembers struct {
 type semaTypeMemberModel struct {
 	contactSharingModel         string
 	orgShapeFeatures            []string
+	customSchemaClosed          bool
 	constructorDefinitions      sync.Map
 	constructorSchemaOnce       sync.Once
 	receiverDependencyInstalled bool
@@ -157,6 +158,8 @@ type semaTypeMemberState struct {
 
 type semaTypeMemberView struct {
 	methodErrors map[int]*diagnostic.Range
+	// statementsChecked is set when the statement check read the body.
+	statementsChecked bool
 
 	state                     *semaTypeMemberState
 	current                   map[string]typeMembers
@@ -1952,6 +1955,7 @@ func buildTypeMemberLayerWithSources(index typesys.Index, sources *semaSources, 
 	model := &semaTypeMemberModel{
 		contactSharingModel:           contactSharingModel,
 		orgShapeFeatures:              append([]string(nil), index.OrgShapeFeatures...),
+		customSchemaClosed:            index.CustomSchemaClosed,
 		customLabelNames:              customLabelNames,
 		customLabelsKnown:             index.CustomLabelsKnown,
 		members:                       out,

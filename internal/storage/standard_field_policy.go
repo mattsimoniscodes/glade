@@ -3,6 +3,7 @@ package storage
 import (
 	_ "embed"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -69,8 +70,11 @@ type standardFieldPolicyObject struct {
 	catalogOnlyOnce      sync.Once
 	catalogOnly          map[string]bool
 	plainDeveloperAbsent map[string]bool
-	constructorDefaults  map[string]string
-	gates                map[string]standardFieldPolicyGate
+	// developerAbsentWithout names the feature a field needs in every declared
+	// Developer edition shape. Such a field is in plainDeveloperAbsent too.
+	developerAbsentWithout map[string]string
+	constructorDefaults    map[string]string
+	gates                  map[string]standardFieldPolicyGate
 }
 
 type standardFieldPolicyBundle struct {
@@ -157,6 +161,9 @@ func applyStandardFieldSurfaces(policies map[string]*standardFieldPolicyObject) 
 			UnspecifiedShape     []string              `json:"unspecified_shape_fields"`
 			FeatureEnabled       map[string][][]string `json:"feature_enabled_fields"`
 			PlainDeveloperAbsent []string              `json:"plain_developer_absent"`
+			// DeveloperAbsentWithout names the feature without which every
+			// declared Developer edition shape lacks the field.
+			DeveloperAbsentWithout map[string]string `json:"developer_absent_without"`
 		}
 	}
 	if err := json.Unmarshal(standardFieldSurfaceData, &bundle); err != nil {
@@ -191,6 +198,12 @@ func applyStandardFieldSurfaces(policies map[string]*standardFieldPolicyObject) 
 		}
 		for _, field := range surface.PlainDeveloperAbsent {
 			policy.plainDeveloperAbsent[strings.ToLower(field)] = true
+		}
+		for field, feature := range surface.DeveloperAbsentWithout {
+			if policy.developerAbsentWithout == nil {
+				policy.developerAbsentWithout = map[string]string{}
+			}
+			policy.developerAbsentWithout[strings.ToLower(field)] = feature
 		}
 		for field, groups := range surface.FeatureEnabled {
 			policy.featureEnabledFields[strings.ToLower(field)] = groups
@@ -248,6 +261,22 @@ func CapturedStandardConstructorDefault(definition ObjectDefinition, field Field
 	return DefaultValueForField(field)
 }
 
+// StandardConstructorOmitsDefault reports a describe default that
+// newSObject(null, true) leaves unset.
+//
+// NATIVE null_order_setup/org.tsv L2Load, L2Misc istest 50.0-68.0: a loaded
+// EmailTemplate has neither TemplateStyle nor TemplateType, and a loaded User
+// neither of its Chatter digest frequencies.
+func StandardConstructorOmitsDefault(objectName, fieldName string) bool {
+	switch strings.ToLower(objectName) {
+	case "emailtemplate":
+		return strings.EqualFold(fieldName, "TemplateStyle") || strings.EqualFold(fieldName, "TemplateType")
+	case "user":
+		return strings.EqualFold(fieldName, "DigestFrequency") || strings.EqualFold(fieldName, "DefaultGroupNotificationFrequency")
+	}
+	return false
+}
+
 // CapturedStandardReadOnlyConstructorDefault returns values loaded by
 // newSObject(null, true) even though describe reports no field default.
 func CapturedStandardReadOnlyConstructorDefault(objectName, fieldName string) (Value, bool) {
@@ -259,6 +288,30 @@ func CapturedStandardReadOnlyConstructorDefault(objectName, fieldName string) (V
 	default:
 		return Value{}, false
 	}
+}
+
+// CapturedStandardNamePointingSince returns the first source API at which
+// describe reports this single-target standard lookup as name pointing. The
+// captures cover APIs 50.0 to 68.0 (finance_transaction_loaded_matrix).
+func CapturedStandardNamePointingSince(objectName, fieldName string) (int, bool) {
+	if strings.EqualFold(objectName, "FinanceTransaction") && strings.EqualFold(fieldName, "LegalEntityId") {
+		return 53, true
+	}
+	return 0, false
+}
+
+// CapturedPlainDeveloperNamePointing reports single-target standard lookups
+// that describe as name pointing at every source API from 50.0 to 68.0 in a
+// plain Developer org with no features (threat_feedback_user_name_pointing).
+func CapturedPlainDeveloperNamePointing(objectName, fieldName string) bool {
+	return strings.EqualFold(objectName, "ThreatDetectionFeedback") && strings.EqualFold(fieldName, "UserId")
+}
+
+// CapturedStandardDescribeUndeletable reports standard objects whose describe
+// is not deletable at every captured source API from 50.0 to 68.0
+// (finance_transaction_loaded_matrix).
+func CapturedStandardDescribeUndeletable(objectName string) bool {
+	return strings.EqualFold(objectName, "FinanceTransaction")
 }
 
 // CapturedStandardConstructorHiddenRemoved returns native hidden field names
@@ -307,6 +360,21 @@ func standardFieldPolicyGateEnabledForDefinition(gate standardFieldPolicyGate, d
 	return (gate.RecordTypes && standardFieldPolicyHasRecordTypes(definition)) || standardFieldPolicyGateEnabled(gate, signature)
 }
 
+// developerShapeLacks reports a field that the declared Developer edition shape
+// does not have. An unspecified shape cannot establish absence.
+// NATIVE developer_portal_fields_by_shape/org.tsv anonymous 50.0, 68.0
+func (policy *standardFieldPolicyObject) developerShapeLacks(field, signature string) bool {
+	if absent, _ := standardPolicyLookup(policy.plainDeveloperAbsent, field); !absent {
+		return false
+	}
+	if featureSignatureHas(signature, project.PlainDeveloperObjectShape) {
+		return true
+	}
+	feature, ok := standardPolicyLookup(policy.developerAbsentWithout, field)
+	return ok && featureSignatureHas(signature, project.StandardFieldEditionDeveloper) &&
+		!featureSignatureHas(signature, project.UnspecifiedStandardFieldShape) && !featureSignatureHas(signature, feature)
+}
+
 func standardOptionalFieldEnabledForDefinition(definition ObjectDefinition, field, signature string) bool {
 	// Baseline absence describes objects with no non-Master record types. A
 	// declared record type supplies its lookup independently of feature gates.
@@ -314,11 +382,19 @@ func standardOptionalFieldEnabledForDefinition(definition ObjectDefinition, fiel
 		return true
 	}
 	if policy := standardFieldPolicyFor(definition.APIName); policy != nil {
-		if absent, _ := standardPolicyLookup(policy.plainDeveloperAbsent, field); absent && featureSignatureHas(signature, project.PlainDeveloperObjectShape) {
+		if policy.developerShapeLacks(field, signature) {
 			return standardFieldPolicyPreservesConfiguredField(definition, field)
 		}
 		if gate, ok := standardPolicyLookup(policy.gates, field); ok {
-			return (!gate.Legacy && featureSignatureHas(signature, project.UnspecifiedStandardFieldShape)) || standardFieldPolicyPreservesConfiguredField(definition, field) || standardFieldPolicyGateEnabledForDefinition(gate, definition, signature)
+			unspecified := !gate.Legacy && featureSignatureHas(signature, project.UnspecifiedStandardFieldShape)
+			if unspecified && slices.Contains(gate.Features, "OrdersEnabled") && slices.Contains(gate.Features, "Quotes") {
+				// The prior overlay establishes where the generated quote
+				// reference came from, even in a newly unspecified shape.
+				previous := definition.Metadata[standardFieldsOverlayMarker]
+				unspecified = !standardFieldPolicyGateEnabled(gate, previous)
+			}
+			return unspecified || standardFieldPolicyPreservesConfiguredField(definition, field) ||
+				standardFieldPolicyGateEnabledForDefinition(gate, definition, signature)
 		}
 		if absent, _ := standardPolicyLookup(policy.absent, field); absent {
 			if groups, ok := standardPolicyLookup(policy.featureEnabledFields, field); ok {
@@ -555,6 +631,9 @@ func StandardObjectConstructorFieldAllowedForFeatures(object, field string, feat
 		return true
 	}
 	signature := canonicalFeatureSignature(features)
+	if policy.developerShapeLacks(field, signature) {
+		return false
+	}
 	for _, input := range policy.InputFields {
 		if stringsEqualFold(input, field) {
 			return true

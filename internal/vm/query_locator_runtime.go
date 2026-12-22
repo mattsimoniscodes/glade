@@ -264,7 +264,7 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 		return text, err
 	}
 	var querySource queryHandleSource
-	values, err := vm.executeSOQLRowsWithAccountingAndSource(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource)
+	values, err := vm.executeSOQLRowsWithSecurityDetails(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource, soqlExecutionOptions{accessLevelArgument: isDatabaseAccessLevelValue(accessLevel)})
 	if err != nil {
 		if mapBinds && !cursor && strings.EqualFold(mode, "USER_MODE") && vm.locatorScopeBindPrecedesDenial(err) {
 			if scopeErr := vm.userModeLocatorScopeBindError(query.Text); scopeErr != nil {

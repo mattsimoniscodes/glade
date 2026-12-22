@@ -165,6 +165,11 @@ func (a *Analyzer) semaDMLCallMessage(receiverType, method string, args []ir.Exp
 			if len(argTypes) > 0 && semaGeneratedHistoryType(semaDMLObjectType(argTypes[0]), model) {
 				return "DML operation " + strings.ToUpper(method[:1]) + strings.ToLower(method[1:]) + " not allowed on " + argTypes[0]
 			}
+			// NATIVE a statement with the same operand compiles
+			// knowledge_access_by_user/org.tsv N1K7SDb*, N1K7SDel*, N1K10UnAcc, N1K10UnUpdL istest 50.0-68.0
+			if object := map[string]string{"delete": "Knowledge__kav", "update": "Knowledge__ka"}[methodName]; len(argTypes) > 0 && strings.EqualFold(semaDMLObjectType(argTypes[0]), object) {
+				return "DML operation " + strings.ToUpper(method[:1]) + strings.ToLower(method[1:]) + " not allowed on " + object
+			}
 		case "insert", "insertasync", "insertimmediate":
 			if strings.EqualFold(method, "insertAsync") && scope.anonymous &&
 				(apexversion.Range{Since: 50, Until: 69}).Allows(typ.EffectiveAPIVersion) &&

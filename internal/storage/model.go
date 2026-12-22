@@ -116,6 +116,9 @@ type orgQueryContext struct {
 	ToolingQueryVersion     string
 	formulaUserID           ID
 	formulaPermissionFields map[string]Value
+	// formulaScratchUngrantedRecordTypes: the querying Apex chain sees
+	// scratch-ungranted record types as unavailable (dml formula reader).
+	formulaScratchUngrantedRecordTypes bool
 	// Sharing can further restrict the materialized read view.
 	siteDetailMaterialized bool
 }
@@ -354,6 +357,9 @@ type MetadataRegistry struct {
 	// FixtureFeatures retains explicit fixture requests even when the project
 	// already enables the same capabilities.
 	FixtureFeatures []string `json:"fixtureFeatures,omitempty"`
+	// OrdersOutsideProject remembers the independent capability while a project
+	// explicitly enables or disables Orders. Without an override, Features suffices.
+	OrdersOutsideProject *bool `json:"ordersOutsideProject,omitempty"`
 	// ProjectFlowOwnershipVersion marks databases whose project-owned Flow
 	// rules were tagged; omitted legacy metadata decodes as zero.
 	ProjectFlowOwnershipVersion int `json:"projectFlowOwnershipVersion,omitempty"`
@@ -1448,6 +1454,9 @@ type Record struct {
 	// dmlNameUnassigned is transient provenance for a queried, unassigned Name.
 	// Unexported fields are not retained by JSON or gob snapshots.
 	dmlNameUnassigned bool
+	// savedLoadedConstructor is transient constructor provenance consumed
+	// before storage. It is unexported so JSON and gob snapshots omit it.
+	savedLoadedConstructor SavedLoadedOrigin
 	// dmlDefaultRecordTypeID is transient provenance for a VM-supplied default.
 	// It is intentionally unexported so JSON and gob snapshots do not retain it.
 	dmlDefaultRecordTypeID *ID
@@ -1461,8 +1470,6 @@ type Record struct {
 	// LoadedReferences is transient DML input provenance, never persisted.
 	// Each canonical field retains the reference ID from an unchanged SOQL view.
 	LoadedReferences map[string]ID `json:"-"`
-	// ReadOnlyChildLookup records a projection-only lookup on a SOQL child row.
-	ReadOnlyChildLookup string `json:"-"`
 	// triggerFormulasMaterialized marks a hydrated before-update record whose
 	// formula values are in Fields and ExplicitNulls; triggerFormulas holds the
 	// values that read differently on a Trigger.new record (the trigger
@@ -1589,6 +1596,37 @@ func (r *Record) MarkDMLLocaleInherited() { r.dmlLocaleInherited = true }
 // DMLLocaleInherited reports whether the locale came from the stored User.
 func (r Record) DMLLocaleInherited() bool { return r.dmlLocaleInherited }
 
+// SavedLoadedOrigin is transient provenance for an insert row that a saved
+// test built with newSObject(null, true).
+type SavedLoadedOrigin uint8
+
+const (
+	// SavedLoadedNone marks a row without loaded-constructor provenance.
+	SavedLoadedNone SavedLoadedOrigin = iota
+	// SavedLoadedRecord marks a loaded row that clear() has not emptied.
+	SavedLoadedRecord
+	// SavedLoadedCleared marks a loaded row that clear() emptied while no
+	// deep copy was in its clone chain.
+	SavedLoadedCleared
+	// SavedLoadedClearedCopy marks a shallow clone, at any depth, of a
+	// SavedLoadedCleared row.
+	SavedLoadedClearedCopy
+	// SavedLoadedClearedDeepClone marks SObject.clone with a deep copy of a
+	// SavedLoadedCleared row.
+	SavedLoadedClearedDeepClone
+)
+
+// MarkSavedLoadedConstructor records the row's loaded-constructor provenance.
+func (r *Record) MarkSavedLoadedConstructor(origin SavedLoadedOrigin) {
+	r.savedLoadedConstructor = origin
+}
+
+// SavedLoadedConstructor reports the provenance set by MarkSavedLoadedConstructor.
+func (r Record) SavedLoadedConstructor() SavedLoadedOrigin { return r.savedLoadedConstructor }
+
+// ClearSavedLoadedConstructor removes constructor provenance before storage.
+func (r *Record) ClearSavedLoadedConstructor() { r.savedLoadedConstructor = SavedLoadedNone }
+
 // MarkDMLNameUnassigned records a queried Name that was not assigned.
 func (r *Record) MarkDMLNameUnassigned() { r.dmlNameUnassigned = true }
 
@@ -1700,6 +1738,8 @@ type SystemFields struct {
 	CascadeDeletedByID     ID     `json:"cascadeDeletedById,omitempty"`
 	Locked                 bool   `json:"locked,omitempty"`
 	HiddenFromSOQL         bool   `json:"-"`
+	// KnowledgeSchedule is the pending action, publish or archive, of an article version.
+	KnowledgeSchedule string `json:"knowledgeSchedule,omitempty"`
 }
 
 type Value struct {
