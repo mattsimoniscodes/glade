@@ -130,6 +130,7 @@ func (vm *VM) DrainTestMethodAsync(result *Result) error {
 	}
 	vm.testContext.completing = true
 	defer func() { vm.testContext.completing = false }()
+	defer vm.retainFinishedTestHeap()()
 	err := vm.DrainAsync(result)
 	var thrown *apexThrowError
 	if errors.As(err, &thrown) {
@@ -2233,6 +2234,17 @@ func (roots queueableHeapRoots) visit(seen *heapVisitSet) {
 	}
 }
 
+// callbackContextRoots finds a BatchableContext or SchedulableContext and its
+// job id, which the platform holds outside the callback's own values.
+func callbackContextRoots(context Value) queueableHeapRoots {
+	for _, field := range [...]string{"JobId", "TriggerId"} {
+		if id := context.Fields[field]; id.Ref != 0 {
+			return queueableHeapRoots{context: context.Ref, jobID: id.Ref}
+		}
+	}
+	return queueableHeapRoots{}
+}
+
 // Override only the callback's caller frame; helpers retain normal dispatch.
 func (vm *VM) callAsyncEntry(method Method, receiver Value, args []Value, result *Result, queueable bool, entered ...*bool) (Value, error) {
 	if method.IsStatic {
@@ -2254,11 +2266,32 @@ func (vm *VM) callAsyncEntry(method Method, receiver Value, args []Value, result
 	}
 	entry := vm.testExecutionEntry
 	instanceQueueable := queueable && len(args) == 1 && receiver.Kind == ValueObject
-	if entry != nil && entry.heapClass != "" && (vm.currentAsyncKind == "Future" || instanceQueueable) {
+	context := 0
+	if entry != nil && entry.heapClass != "" && receiver.Kind == ValueObject {
+		switch vm.currentAsyncKind {
+		case "BatchApex":
+			context = vm.savedBatch.context
+		case "ScheduledApex":
+			context = savedSchedulableContextSize
+		}
+	}
+	if context != 0 {
+		previous := vm.heapQueueableRoots
+		vm.heapQueueableRoots = queueableHeapRoots{}
+		if len(args) != 0 {
+			vm.heapQueueableRoots = callbackContextRoots(args[0])
+		}
+		vm.heapFrameTotal += context
+		defer func() {
+			vm.heapQueueableRoots = previous
+			vm.heapFrameTotal -= context
+		}()
+	}
+	if entry != nil && entry.heapClass != "" && (vm.currentAsyncKind == "Future" || instanceQueueable || context != 0) {
 		h := &savedAsyncHeap{values: args, depth: len(vm.callStack) + 1}
-		if queueable {
+		if queueable || context != 0 {
 			h.header = heapHandleSize + heapSlotSize*len(receiver.Fields)
-			if vm.heapQueueableRoots.context == 0 {
+			if queueable && vm.heapQueueableRoots.context == 0 {
 				// Legacy callbacks without a bound context use the suspended estimate.
 				h.header += savedQueueableContextSize
 			}
@@ -2455,6 +2488,9 @@ func (vm *VM) runBatchJob(job AsyncJob, result *Result, outcomes ...*asyncJobOut
 	stateful := vm.isStatefulBatchObject(job.Object)
 	baseObject := cloneValueDetachedPreserveRefs(job.Object)
 	statefulObject := cloneValueDetachedPreserveRefs(job.Object)
+	previousHeap := vm.savedBatch
+	vm.savedBatch = vm.savedBatchContext(job, stateful)
+	defer func() { vm.savedBatch = previousHeap }()
 	itemType := ""
 	if vm.requiresDatabaseBatchableContract(job.Object) {
 		itemType = vm.databaseBatchableItemType(job.Object)
@@ -2583,7 +2619,15 @@ func (vm *VM) runBatchJob(job AsyncJob, result *Result, outcomes ...*asyncJobOut
 			_, err := vm.withAsyncLimitWindow(func() (Value, error) {
 				restoreMixedDML := vm.beginMixedDMLTransaction()
 				defer restoreMixedDML()
-				return vm.callAsyncEntry(execute, receiver, batchExecuteArgs(execute, chunk, job.ID, batchChunkType(itemType, locatorStart, execute)), result, false)
+				args := batchExecuteArgs(execute, chunk, job.ID, batchChunkType(itemType, locatorStart, execute))
+				if held := vm.savedBatch; held.context != 0 && len(args) != 0 {
+					vm.savedBatch.scope = args[len(args)-1]
+					if locatorStart {
+						vm.savedBatch.context += savedBatchCursorSize
+					}
+					defer func() { vm.savedBatch = held }()
+				}
+				return vm.callAsyncEntry(execute, receiver, args, result, false)
 			})
 			if err != nil {
 				// F06/F07/F09: named stopTest executes this callback in the test
