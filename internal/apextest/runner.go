@@ -170,6 +170,7 @@ type PreRunPhaseDurations struct {
 type permissionSetMetadata struct {
 	Label                   string                           `xml:"label"`
 	UserLicense             string                           `xml:"userLicense"`
+	HasActivationRequired   bool                             `xml:"hasActivationRequired"`
 	ClassAccesses           []permissionSetClassAccess       `xml:"classAccesses"`
 	PageAccesses            []permissionSetPageAccess        `xml:"pageAccesses"`
 	MetadataTypeAccesses    []permissionSetCustomPermission  `xml:"customMetadataTypeAccesses"`
@@ -640,6 +641,12 @@ func runCasesGated(ctx context.Context, index typesys.Index, opts Options, cases
 	opts.SourceDigests = digests
 	if emitProgress {
 		reportProgress(opts, TestProgress{Event: "compile_start"})
+	}
+	// A component the org cannot create fails the deploy, so no test runs.
+	if gate == nil {
+		if err := sources.foreignNamespaceDeployError(index); err != nil {
+			return fail(err)
+		}
 	}
 	generation.oneShot = opts.OneShotProcess
 	early := startRuntimeBesideGate(ctx, index, opts, sources, generation, runState)
@@ -6236,7 +6243,7 @@ func compileTestSetupMethodsForClasses(index typesys.Index, selectedClasses map[
 				errs[setupSourceKey(typ.Name, typ.File)] = err
 				continue
 			}
-			method, err := compileProjectMethod(typ.Name, member.Name, member.Type, member.Modifiers, typ.File, member.Range, member.BodyRange, source, sources.apexAPIVersion(typ.File), namedPrefixApprovals(index, typ, member, source))
+			method, err := compileProjectMethod(typ.Name, member.Name, member.Type, member.Modifiers, typ.File, member.Range, member.BodyRange, source, sources.apexAPIVersion(typ.File))
 			if err != nil {
 				errs[typ.Name] = err
 				errs[setupSourceKey(typ.Name, typ.File)] = err
@@ -6290,15 +6297,9 @@ func compileTestMethodsForIndex(index *typesys.Index, cases []TestCase, caches .
 		if len(modifiers) == 0 {
 			modifiers = []string{"static"}
 		}
-		var approve func() map[int]bool
-		if index != nil {
-			if typ, member, found := testCaseSymbols(*index, testCase); found {
-				approve = namedPrefixApprovals(*index, typ, member, source)
-			}
-		}
 		// The body uses the source generation's execution API. The method
 		// descriptor retains the indexed API for the caller's source context.
-		method, err := compileProjectMethod(testCase.ClassName, testCase.MethodName, returnType, modifiers, testCase.File, testCase.Range, testCase.BodyRange, source, sources.apexAPIVersion(testCase.File), approve)
+		method, err := compileProjectMethod(testCase.ClassName, testCase.MethodName, returnType, modifiers, testCase.File, testCase.Range, testCase.BodyRange, source, sources.apexAPIVersion(testCase.File))
 		if err != nil {
 			errs[key] = err
 			continue
@@ -6617,6 +6618,9 @@ func buildProjectOrg(index typesys.Index, checked bool, caches ...*sourceCache) 
 	}
 	permissionSetMetadataCache := make(map[string]permissionSetMetadataCacheEntry)
 	if checked && shapeProject != nil {
+		if err := validateProjectRecordTypeParents(*shapeProject, features); err != nil {
+			return org, err
+		}
 		personAccountsEnabled := org.HasFeature("PersonAccounts") || slices.ContainsFunc(features, func(feature string) bool {
 			name, _, _ := strings.Cut(feature, ":")
 			return strings.EqualFold(strings.TrimSpace(name), "PersonAccounts")
@@ -6732,7 +6736,7 @@ func buildProjectOrg(index typesys.Index, checked bool, caches ...*sourceCache) 
 		applyManagedDependencyPermissionSetRecords(&org, *loadedProject, permissionSetMetadataCache, readMetadata)
 		work.check()
 		storage.EnsureDeterministicPlatformData(&org)
-		applyProjectAdminSecurityDefaults(&org, index.Objects)
+		applyProjectAdminSecurityDefaults(&org, index.Objects, loadedProject.ProfileFiles)
 		applyProjectPermissionSetGroupRecords(&org, *loadedProject, readMetadata)
 		if err := applyProjectPermissionSetGroupComponents(&org, *loadedProject, readMetadata); err != nil {
 			return org, err
@@ -6885,6 +6889,7 @@ var apexNewSObjectLiteralPattern = regexp.MustCompile(`(?s)\bnew\s+([A-Za-z_][A-
 var apexNamedArgumentPattern = regexp.MustCompile(`\b([A-Za-z][A-Za-z0-9_]*)\s*=`)
 var apexNamedArgumentSObjectIDPattern = regexp.MustCompile(`\b([A-Za-z][A-Za-z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*(?i:Id)\b`)
 var apexTypedVariablePattern = regexp.MustCompile(`(?i)\b(?:(?:public|private|protected|global|static|final|transient|testvisible|with|without|inherited|sharing)\s+)*([A-Za-z_][A-Za-z0-9_]*(?:__[A-Za-z0-9_]+)?)\s+([A-Za-z_][A-Za-z0-9_]*)\b`)
+var apexInlineQueryStartPattern = regexp.MustCompile(`(?i)\[\s*(?:SELECT|FIND)\b`)
 var apexVariableFieldReferencePattern = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)\b`)
 var apexVariableFieldBooleanRightLiteralPattern = regexp.MustCompile(`\b([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)\s*(?:==|!=|=)\s*(?i:\btrue\b|\bfalse\b)`)
 var apexVariableFieldBooleanLeftLiteralPattern = regexp.MustCompile(`(?i:\btrue\b|\bfalse\b)\s*(?:==|!=)\s*([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z][A-Za-z0-9_]*)\b`)
@@ -9105,7 +9110,7 @@ func compilePropertyAccessor(className, file string, member typesys.MemberSymbol
 	if err != nil {
 		return vm.Method{}, err
 	}
-	program, err := vm.CompileAnonymousWithOptions(body, vm.CompileOptions{APIVersion: apiVersion})
+	program, err := vm.CompileAnonymousWithOptions(body, vm.CompileOptions{APIVersion: apiVersion, PrefixStatementCandidates: true})
 	if err != nil {
 		return vm.Method{}, err
 	}
@@ -9448,8 +9453,9 @@ header:
 			return nil, fmt.Errorf("unsupported parameter %q", part)
 		}
 		params = append(params, vm.Param{
-			Type: paramType,
-			Name: paramName,
+			Type:  paramType,
+			Name:  paramName,
+			Final: strings.EqualFold(strings.Fields(part)[0], "final"),
 		})
 	}
 	return params, nil

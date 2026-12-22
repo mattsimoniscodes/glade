@@ -1,0 +1,13 @@
+FqAnti.cls 4
+FqBind.cls 4
+FqBind.cls 5
+FqNested.cls 3
+FqNested.cls 4
+FqOperand.cls 3
+FqOperand.cls 4
+FqOperand.cls 5
+FqOperandB.cls 3
+FqOperandB.cls 4
+FqTrg.trigger 3
+SjTwoTrigger.trigger 3
+SjTwoTrigger.trigger 4

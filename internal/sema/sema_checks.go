@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -165,7 +166,11 @@ func (a *Analyzer) checkMemberTypes(index typesys.Index, model *semaTypeMemberVi
 				}
 			}
 			if message, hidden := analyzer.nestedTypeVisibilityMessage(model, typ, member.Type); hidden {
-				diagnostics = append(diagnostics, nestedTypeVisibilityDiagnostic(typ, message, &member.Range))
+				rng := &member.Range
+				if source, ok := a.sources.normalizedForType(typ); ok {
+					rng = nestedTypeVisibilityMemberRange(source, member)
+				}
+				diagnostics = append(diagnostics, nestedTypeVisibilityDiagnostic(typ, message, rng))
 			}
 			rejectedField := member.Kind == apexast.DeclarationField && analyzer.rejectsUndeclaredCustomObject(typ, member.Type, model, false, 50)
 			for _, ref := range extractTypeNames(member.Type) {
@@ -186,15 +191,30 @@ func (a *Analyzer) checkMemberTypes(index typesys.Index, model *semaTypeMemberVi
 				if semaNamedApexSourceType(typ) && semaCommercePricingUnavailable(typ.EffectiveAPIVersion, normalizeName(ref), declarationModel) {
 					nativeMessage = "Type is not visible: " + ref
 				}
-				diagnostics = append(diagnostics, diagnostic.Diagnostic{
-					Severity:            diagnostic.Error,
-					Code:                "GLADESEMA002",
-					Message:             fmt.Sprintf("%s %q references unknown type %q", member.Kind, member.Name, ref),
-					NativeMessage:       nativeMessage,
-					File:                typ.File,
-					Range:               rng,
-					HasNativeTokenRange: hasNativeTypeRange,
-				})
+				copies := 1
+				if !rejectedField && analyzer.standardObjectAbsentFromDeclaredShape(model, typ.Name, ref) {
+					// standard_object_shape_compile/org.tsv named N12 and H04 (field at its
+					// type), N14 (return type at the method name), N15 (a property at its
+					// name, once per accessor).
+					if source, ok := a.sources.normalizedForType(typ); ok {
+						rng = nestedTypeVisibilityMemberRange(source, member)
+						hasNativeTypeRange = member.Kind == apexast.DeclarationField
+						if member.Kind == apexast.DeclarationProperty && len(member.Accessors) > 1 {
+							copies = len(member.Accessors)
+						}
+					}
+				}
+				for range copies {
+					diagnostics = append(diagnostics, diagnostic.Diagnostic{
+						Severity:            diagnostic.Error,
+						Code:                "GLADESEMA002",
+						Message:             fmt.Sprintf("%s %q references unknown type %q", member.Kind, member.Name, ref),
+						NativeMessage:       nativeMessage,
+						File:                typ.File,
+						Range:               rng,
+						HasNativeTokenRange: hasNativeTypeRange,
+					})
+				}
 			}
 		}
 	}
@@ -242,7 +262,11 @@ func (a *Analyzer) checkMethodParameters(index typesys.Index, model *semaTypeMem
 			}
 			for _, param := range member.Parameters {
 				if message, hidden := analyzer.nestedTypeVisibilityMessage(model, typ, param.Type); hidden {
-					diagnostics = append(diagnostics, nestedTypeVisibilityDiagnostic(typ, message, &param.Range))
+					rng := &param.Range
+					if source, ok := a.sources.normalizedForType(typ); ok {
+						rng = nestedParameterRange(source, param)
+					}
+					diagnostics = append(diagnostics, nestedTypeVisibilityDiagnostic(typ, message, rng))
 				}
 				for _, ref := range extractTypeNames(param.Type) {
 					if semaTypePositionKnownAtVersion(analyzer, declarationModel, typ.Name, ref, typ.EffectiveAPIVersion) {
@@ -263,6 +287,13 @@ func (a *Analyzer) checkMethodParameters(index typesys.Index, model *semaTypeMem
 						if crossNamespace || absentFromShape {
 							item.Message = item.NativeMessage
 						}
+						if absentFromShape {
+							// standard_object_shape_compile/org.tsv named N13 and H05: a
+							// parameter of an absent standard object reports at its name.
+							if source, ok := a.sources.normalizedForType(typ); ok {
+								item.Range = nestedParameterRange(source, param)
+							}
+						}
 					}
 					if visibility := paymentNotificationVisibilityMessage(typ.EffectiveAPIVersion, ref); visibility != "" {
 						item.NativeMessage = visibility
@@ -278,6 +309,11 @@ func (a *Analyzer) checkSchemaReferences(index typesys.Index) []diagnostic.Diagn
 	var diagnostics []diagnostic.Diagnostic
 	for _, object := range index.Objects {
 		for _, field := range object.Fields {
+			// The org does not check the target in the file of a standard field
+			// (deployed_components/deploy.tsv, bundle standard-field-types).
+			if !semaCustomFieldName(field.Name) {
+				continue
+			}
 			for _, referenceTo := range field.ReferenceTo {
 				if referenceTo == "" || a.hasKnown(referenceTo) || storage.IsReferenceOnlyStandardObject(referenceTo) || storage.StandardFeatureCapturedReference(object.Name, field.Name, referenceTo) {
 					continue
@@ -297,6 +333,8 @@ func (a *Analyzer) checkSchemaReferences(index typesys.Index) []diagnostic.Diagn
 
 func (a *Analyzer) checkQuerySemantics(index typesys.Index) []diagnostic.Diagnostic {
 	checker := newQuerySemanticsChecker(index, a.queryDeclaredObjects...)
+	a.recoveredStatements = make(map[string]map[int]bool)
+	checker.recoveredStatements = a.recoveredStatements
 	var diagnostics []diagnostic.Diagnostic
 	sources := a.sources
 	if sources == nil {
@@ -320,6 +358,7 @@ func (a *Analyzer) checkQuerySemantics(index typesys.Index) []diagnostic.Diagnos
 		if version, ok := apexversion.Major(typ.EffectiveAPIVersion); ok {
 			sourceChecker.apiVersion = version
 		}
+		sourceChecker.requestedAPI = cmp.Or(typ.RequestedAPIVersion, typ.EffectiveAPIVersion)
 		sourceChecker.namedApexReferenceObjects = semaNamedApexSourceType(typ)
 		sourceChecker.savedApexClass = sourceChecker.namedApexReferenceObjects
 		diagnostics = append(diagnostics, sourceChecker.checkFileWithFacts(typ.File, facts)...)
@@ -341,6 +380,7 @@ func (a *Analyzer) checkQuerySemantics(index typesys.Index) []diagnostic.Diagnos
 		if version, ok := apexversion.Major(trigger.EffectiveAPIVersion); ok {
 			sourceChecker.apiVersion = version
 		}
+		sourceChecker.requestedAPI = cmp.Or(trigger.RequestedAPIVersion, trigger.EffectiveAPIVersion)
 		sourceChecker.namedApexReferenceObjects = true
 		diagnostics = append(diagnostics, sourceChecker.checkFile(trigger.File, source)...)
 	}
@@ -508,8 +548,14 @@ func (a *Analyzer) relationshipSOQLParserDiagnostics(index typesys.Index, file s
 }
 
 type querySemanticsChecker struct {
-	namespace      string
-	apiVersion     int
+	// recoveredStatements is Analyzer.recoveredStatements; nil when no caller reads it.
+	recoveredStatements map[string]map[int]bool
+
+	namespace  string
+	apiVersion int
+	// requestedAPI is the source version before the 50.0 floor; "" when the
+	// route does not record one.
+	requestedAPI   string
 	objects        map[string]schema.Object
 	providers      map[string]semaSObjectFieldProvider
 	declaredFields map[string]int
@@ -519,6 +565,8 @@ type querySemanticsChecker struct {
 	bindingTypes   []typesys.TypeSymbol
 	hasBaseline    bool
 	shapeFeatures  []string
+	// customSchemaClosed is typesys.Index.CustomSchemaClosed.
+	customSchemaClosed bool
 
 	completeFieldSnapshots map[string][]schema.Field
 
@@ -546,6 +594,8 @@ func newQuerySemanticsChecker(index typesys.Index, declaredObjects ...schema.Obj
 		bindingTypes:   index.Types,
 		shapeFeatures:  index.OrgShapeFeatures,
 
+		customSchemaClosed: index.CustomSchemaClosed,
+
 		packageFieldsNarrow:         index.Project.PackageFieldsNarrow,
 		sourcelessPackageNamespaces: strings.FieldsFunc(index.Project.SourcelessPackageNamespaces, func(r rune) bool { return r == ',' }),
 	}
@@ -572,7 +622,7 @@ func newQuerySemanticsChecker(index typesys.Index, declaredObjects ...schema.Obj
 	for _, object := range index.Objects {
 		checker.addObject(object)
 	}
-	checker.addActivityFieldsToTaskAndEvent()
+	checker.addActivityFields()
 	return checker
 }
 
@@ -627,11 +677,32 @@ func (c querySemanticsChecker) checkFileWithFacts(file string, facts *sourceFact
 	bindingResolver.typeSymbols = c.bindingTypes
 	bindingResolver.file = file
 	var diagnostics []diagnostic.Diagnostic
+	var recovery apexRecoveryState
 	for _, literal := range queries {
+		ctx := queryTextContext{file: file, queryText: literal.text, writtenQuery: literal.written, queryOffset: literal.queryOffset, openingBracket: literal.openingBracket, locator: locator, codeSpans: spans}
+		problems, repaired, found := c.semiJoinClauseProblems(facts, &recovery, literal, ctx, bindingResolver)
+		if found {
+			diagnostics = append(diagnostics, problems...)
+			if repaired == "" {
+				continue
+			}
+			literal.text, ctx.queryText = repaired, repaired
+		}
 		query, err := soql.Parse(literal.text)
-		ctx := queryTextContext{file: file, queryText: literal.text, queryOffset: literal.queryOffset, openingBracket: literal.openingBracket, locator: locator, codeSpans: spans}
 		if item, ok := inlineQueryWithDiagnostic(ctx, c.apiVersion, err); ok {
 			diagnostics = append(diagnostics, item)
+			continue
+		}
+		if errors.Is(err, soql.ErrSemiJoinAccessMode) {
+			// NATIVE soql_nested_access_mode/org.tsv EnfSemi, UserSemi, SysSemi anonymous and istest 50.0-68.0
+			var syntax *soql.QueryError
+			errors.As(err, &syntax)
+			item := ctx.openingBracketDiagnostic("GLADESEMA_QUERY_PARSE", syntax.Message)
+			item.NativeMessage = item.Message
+			diagnostics = append(diagnostics, item)
+			continue
+		}
+		if found && errors.Is(err, soql.ErrChildSemiJoinShape) {
 			continue
 		}
 		if err != nil {
@@ -639,8 +710,18 @@ func (c querySemanticsChecker) checkFileWithFacts(file string, facts *sourceFact
 			var contract *soql.ContractError
 			if errors.As(err, &contract) {
 				code = "GLADESEMA_QUERY_CONTRACT"
+				if contract.Query != nil && !c.anonymousRoute {
+					if problems := c.unresolvedNameProblems(*contract.Query, ctx, bindingResolver.bindingsAt(literal.queryOffset)); len(problems) > 0 {
+						diagnostics = append(diagnostics, problems...)
+						continue
+					}
+				}
 			}
-			diagnostics = append(diagnostics, ctx.diagnostic(code, queryCompileDiagnosticMessage(ctx, err), literal.text, 0))
+			item := c.semiJoinRefusal(ctx, err, ctx.diagnostic(code, queryCompileDiagnosticMessage(ctx, err), literal.text, 0))
+			if found {
+				item = ctx.atOpeningBracket(item)
+			}
+			diagnostics = append(diagnostics, item)
 			continue
 		}
 		if item, rejected := queryFieldsVersionDiagnostic(query, ctx, c.apiVersion); rejected {
@@ -662,7 +743,8 @@ func (c querySemanticsChecker) checkFileWithFacts(file string, facts *sourceFact
 			diagnostics = append(diagnostics, item)
 			continue
 		}
-		diagnostics = append(diagnostics, c.checkSOQLQuery(query, query.Object, ctx, 0, nil, true)...)
+		columnProblems := withQueryVersionDiagnostics(query, ctx, c.apiVersion,
+			c.checkSOQLQuery(query, query.Object, ctx, 0, nil, true))
 		if c.anonymousRoute && slices.Contains([]int{50, 62, 67}, c.apiVersion) &&
 			strings.EqualFold(query.Object, "UserRecordAccess") && !query.Count && len(query.Aggregates) == 0 &&
 			!slices.ContainsFunc(query.Fields, func(field string) bool {
@@ -670,17 +752,29 @@ func (c querySemanticsChecker) checkFileWithFacts(file string, facts *sourceFact
 			}) {
 			item := ctx.openingBracketDiagnostic("GLADESEMA_QUERY_CONTRACT", "RecordId field must be selected")
 			item.HasNativeTokenRange = true // ura_package_version_floors captures the opening bracket.
-			diagnostics = append(diagnostics, item)
+			columnProblems = append(columnProblems, item)
 		}
 		bindings := bindingResolver.bindingsAt(literal.queryOffset)
-		diagnostics = append(diagnostics, inlineQueryBindDiagnostics(ctx, bindings, c.isKnownType, c.anonymousRoute)...)
-		diagnostics = append(diagnostics, c.soqlBindExpressionDiagnostics(query, ctx, bindings)...)
-		diagnostics = append(diagnostics, c.queryFieldBindDiagnostics(query, ctx, bindings)...)
-		diagnostics = append(diagnostics, queryWindowBindDiagnostics(query, ctx, bindings)...)
-		diagnostics = append(diagnostics, queryOptionsBindDiagnostics(query, ctx, bindings)...)
+		undeclared := inlineQueryBindDiagnostics(ctx, bindings, c.isKnownType, c.anonymousRoute)
+		named := len(undeclared)
+		var bindTypes []diagnostic.Diagnostic
+		for _, item := range c.soqlBindExpressionDiagnostics(query, ctx, bindings) {
+			if strings.HasPrefix(item.Message, "Variable does not exist: ") {
+				// The bind scan above already reports a leading name.
+				if !slices.ContainsFunc(undeclared[:named], func(d diagnostic.Diagnostic) bool { return d.Message == item.Message }) {
+					undeclared = append(undeclared, item)
+				}
+			} else {
+				bindTypes = append(bindTypes, item)
+			}
+		}
+		bindTypes = append(bindTypes, c.queryFieldBindDiagnostics(query, ctx, bindings)...)
+		bindTypes = append(bindTypes, queryWindowBindDiagnostics(query, ctx, bindings)...)
+		bindTypes = append(bindTypes, queryOptionsBindDiagnostics(query, ctx, bindings)...)
+		diagnostics = append(diagnostics, staticQueryProblems(columnProblems, undeclared, bindTypes)...)
 	}
 	for _, literal := range searches {
-		ctx := queryTextContext{file: file, queryText: literal.text, queryOffset: literal.queryOffset, openingBracket: literal.openingBracket, locator: locator}
+		ctx := queryTextContext{file: file, queryText: literal.text, writtenQuery: literal.written, queryOffset: literal.queryOffset, openingBracket: literal.openingBracket, locator: locator}
 		// executeAnonymous reports a leading block comment at the opening
 		// bracket. The SOSL parser otherwise starts at FIND on every route.
 		if c.anonymousRoute && c.apiVersion >= 50 && c.apiVersion <= 68 && strings.HasPrefix(strings.TrimSpace(source[literal.openingBracket+1:literal.queryOffset]), "/*") {
@@ -780,7 +874,7 @@ func (c querySemanticsChecker) soslFieldBindDiagnostics(query sosl.Query, ctx qu
 }
 
 var (
-	semaInlineBindPattern  = regexp.MustCompile(`:([A-Za-z_][A-Za-z0-9_]*)`)
+	semaInlineBindPattern  = regexp.MustCompile(`:\s*([A-Za-z_][A-Za-z0-9_]*)`)
 	semaBindingDeclaration = regexp.MustCompile(semaBindingDeclarationPrefix + `([A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*(?:\s*<[^;=(){}]+?>)?(?:\[\])?)\s+([A-Za-z_][A-Za-z0-9_]*)\b`)
 	semaTypeHeader         = regexp.MustCompile(`(?i)\b(?:class|interface|enum|trigger)\s+[A-Za-z_][A-Za-z0-9_]*`)
 	semaSOSLAssignmentType = regexp.MustCompile(`(?s)([A-Za-z_][A-Za-z0-9_.]*(?:\s*<[^;=(){}]+>)?(?:\s*\[\s*\])*)\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*$`)
@@ -904,11 +998,29 @@ func (r *semaBindingResolver) bindingsAt(offset int) map[string]string {
 	location, ok := r.methodAt(offset)
 	if !ok {
 		braces := semaOpenBraces(r.source, 0, offset, r.spans)
+		// A field initializer, an instance initializer block or an accessor
+		// sees the fields of the class, and the block's own locals below.
+		localsStart := 0
 		if typeStart, _ := semaEnclosingTypeRange(r.source, braces, r.spans); typeStart >= 0 {
-			return bindings
+			start, end := r.memberHeader(typeStart, offset)
+			header := r.declarations[start:end]
+			localsStart = end
+			staticContext := semaBindingStaticHeader(header)
+			for _, field := range r.fieldBindings(typeStart) {
+				if field.static || !staticContext {
+					bindings[strings.ToLower(field.name)] = field.typeName
+				}
+			}
+			if names := strings.Fields(header); len(names) > 1 && r.inSetter(typeStart, braces) {
+				for _, field := range r.fieldBindings(typeStart) {
+					if strings.EqualFold(field.name, names[len(names)-1]) {
+						bindings["value"] = field.typeName
+					}
+				}
+			}
 		}
 		for _, match := range semaBindingDeclarationMatches(r.declarations) {
-			if match[4] >= offset || offset > semaEnclosingCodeBraceEnd(r.source, 0, match[4], r.spans) {
+			if match[4] < localsStart || match[4] >= offset || offset > semaEnclosingCodeBraceEnd(r.source, 0, match[4], r.spans) {
 				continue
 			}
 			bindings[strings.ToLower(r.source[match[4]:match[5]])] = strings.TrimSpace(r.source[match[2]:match[3]])
@@ -921,7 +1033,13 @@ func (r *semaBindingResolver) bindingsAt(offset int) map[string]string {
 		scope.bindings = append(scope.bindings, r.fieldBindings(location.typeStart)...)
 		r.methods[location.methodStart] = scope
 	}
-	staticContext := semaBindingStaticHeader(r.declarations[location.headerStart:location.methodStart])
+	header := r.declarations[location.headerStart:location.methodStart]
+	if location.typeStart >= 0 {
+		// A getter is static when its property is.
+		start, end := r.memberHeader(location.typeStart, offset)
+		header = r.declarations[start:end]
+	}
+	staticContext := semaBindingStaticHeader(header)
 	for _, field := range scope.bindings {
 		if !field.field || !field.static && staticContext {
 			continue
@@ -935,6 +1053,60 @@ func (r *semaBindingResolver) bindingsAt(offset int) map[string]string {
 		bindings[strings.ToLower(binding.name)] = binding.typeName
 	}
 	return bindings
+}
+
+// memberHeader returns the range of the header of the class member around
+// offset: from its first modifier to its "=" or "{".
+func (r *semaBindingResolver) memberHeader(typeStart, offset int) (start, end int) {
+	start, end = typeStart+1, -1
+	depth := 0
+	for i := typeStart + 1; i < offset; i++ {
+		if !r.spans.contains(i) {
+			continue
+		}
+		switch r.declarations[i] {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case '{':
+			if depth == 0 && end < 0 {
+				end = i
+			}
+			depth++
+		case '}':
+			depth--
+			// The brace of a collection initializer does not end its field.
+			if depth == 0 && end >= 0 && r.declarations[end] == '{' {
+				start, end = i+1, -1
+			}
+		case '=':
+			if depth == 0 && end < 0 {
+				end = i
+			}
+		case ';':
+			if depth == 0 {
+				start, end = i+1, -1
+			}
+		}
+	}
+	if end < 0 {
+		end = offset
+	}
+	return start, end
+}
+
+// inSetter reports whether the innermost member braces are those of a
+// property's set accessor, which has the parameter "value".
+func (r *semaBindingResolver) inSetter(typeStart int, braces []int) bool {
+	for i, brace := range braces {
+		if brace != typeStart || i+2 >= len(braces) {
+			continue
+		}
+		words := strings.Fields(r.declarations[semaHeaderStart(r.source, braces[i+2], r.spans):braces[i+2]])
+		return len(words) > 0 && strings.EqualFold(words[len(words)-1], "set")
+	}
+	return false
 }
 
 func (r *semaBindingResolver) methodAt(offset int) (semaMethodLocation, bool) {
@@ -1164,6 +1336,10 @@ func inlineQueryBindDiagnostics(ctx queryTextContext, bindings map[string]string
 		if len(match) != 4 {
 			continue
 		}
+		if strings.TrimSpace(maskInlineQueryComments(ctx.queryText[match[0]+1:match[2]])) != "" {
+			// The bind is a masked string literal: = :'Approved' LIMIT 1.
+			continue
+		}
 		name := ctx.queryText[match[2]:match[3]]
 		if strings.EqualFold(name, "true") || strings.EqualFold(name, "false") || strings.EqualFold(name, "null") || strings.EqualFold(name, "new") {
 			continue
@@ -1188,8 +1364,8 @@ func inlineQueryBindDiagnostics(ctx queryTextContext, bindings map[string]string
 			message = "Variable does not exist: " + name
 		}
 		item := ctx.diagnostic("GLADESEMA_QUERY_BIND", message, ctx.queryText[match[0]:match[1]], offset)
-		if anonymousSOQL && dotted {
-			// Native Execute Anonymous points at the unresolved receiver after the bind colon.
+		if anonymousSOQL && dotted || !anonymousSOQL && ctx.file != "" && startsWithQueryKeyword(ctx.queryText, "SELECT") {
+			// Native points at the unresolved name after the bind colon.
 			item.NativePosition = new(ctx.locator.position(ctx.queryOffset + match[2]))
 		}
 		diagnostics = append(diagnostics, item)
@@ -1432,6 +1608,13 @@ type queryTextContext struct {
 	selectFieldOffset    int
 	fieldStart, fieldEnd int
 	implicitHavingGroup  bool
+	// writtenQuery is the bracket content.
+	writtenQuery string
+	// havingAggregates are the functions HAVING uses and SELECT does not.
+	havingAggregates []soql.Aggregate
+	// semiJoins receives the problems of WHERE subqueries, which the query
+	// compiler resolves before the outer filter columns.
+	semiJoins *[]diagnostic.Diagnostic
 }
 
 func (ctx queryTextContext) writtenField() string {
@@ -1477,7 +1660,6 @@ func queryCompileDiagnosticMessage(ctx queryTextContext, err error) string {
 
 func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName string, ctx queryTextContext, cursor int, aggregateAliases map[string]bool, checkDepth bool) []diagnostic.Diagnostic {
 	var diagnostics []diagnostic.Diagnostic
-	diagnostics = append(diagnostics, queryVersionDiagnostics(query, ctx, c.apiVersion)...)
 	// Each relationship tree is checked at its root. Descending into its
 	// child selections still checks their fields and other query contracts.
 	if checkDepth && c.apiVersion > 0 && c.apiVersion < 61 && soql.ChildQueryDepth(query) > 1 {
@@ -1500,8 +1682,15 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 		semaStandardObjectAbsentFromShapeWithSchema(c.shapeFeatures, objectName, c.projectObjects[normalizeName(object.Name)]) {
 		// Native (standard_object_shape_compile): a static query over an
 		// object the declared shape lacks is "Invalid type: Schema.<name>".
-		item := ctx.diagnostic("GLADESEMA_QUERY_OBJECT", fmt.Sprintf("SOQL query references unknown SObject %q", objectName), objectName, objectCursor)
+		item := ctx.diagnostic("GLADESEMA_QUERY_OBJECT", unknownQueryObjectMessage(objectName), objectName, objectCursor)
 		item.NativeMessage = "Invalid type: Schema." + objectName
+		if !c.anonymousRoute {
+			// standard_object_shape_compile/org.tsv named N02, N07, N08, N10,
+			// H11: a named class reports the statement's query at its opening
+			// bracket.
+			item = ctx.atOpeningBracket(item)
+			item.HasNativeTokenRange = true
+		}
 		return append(diagnostics, item)
 	}
 	if !ok {
@@ -1513,9 +1702,21 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 		if _, named := storage.ResolveNamedApexReferenceObjectName(objectName); named && c.namedApexReferenceObjects {
 			return diagnostics
 		}
-		item := ctx.diagnostic("GLADESEMA_QUERY_OBJECT", fmt.Sprintf("SOQL query references unknown SObject %q", objectName), objectName, objectCursor)
+		item := ctx.diagnostic("GLADESEMA_QUERY_OBJECT", unknownQueryObjectMessage(objectName), objectName, objectCursor)
 		if storage.IsReferenceOnlyStandardObject(objectName) {
 			item.NativeMessage = "Invalid type: Schema." + objectName
+		} else if len(c.projectObjects) > 0 && (apexversion.Range{Since: 50, Until: 69}).Allows(c.requestedAPI) &&
+			semaUndeclaredLocalCustomQueryObject(objectName) && semaRootSOQLFromObject(ctx.queryText, objectCursor) {
+			// Native (invalid_type_sobject_soql): the statement's own static
+			// FROM over a local custom object or custom share the org lacks is
+			// "Invalid type: Schema.<name>" at the opening bracket, anonymous,
+			// named class and trigger, API 50.0-68.0. Child and semi-join
+			// subqueries name their object inside parentheses and keep the
+			// merge-base message. Only a project that declares object
+			// metadata establishes that the object is absent.
+			item.NativeMessage = "Invalid type: Schema." + objectName
+			position := ctx.locator.rangeFor(ctx.openingBracket, ctx.openingBracket+1).Start
+			item.NativePosition = &position
 		}
 		return append(diagnostics, item)
 	}
@@ -1540,7 +1741,11 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 			return append(diagnostics, ctx.objectPermissionsFieldDiagnostic(message, token, offset))
 		}
 	}
+	if item, grouped := c.plainDeveloperAbsentGroupedSelection(object.Name, query, ctx, cursor); grouped {
+		return append(diagnostics, item)
+	}
 	diagnostics = append(diagnostics, contentChildInnerEntityDiagnostics(object, query, ctx, cursor)...)
+	order := soqlCheckOrder{}
 	if aggregateAliases == nil {
 		aggregateAliases = make(map[string]bool)
 	}
@@ -1548,40 +1753,38 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 		if aggregate.Alias != "" {
 			aggregateAliases[strings.ToLower(aggregate.Alias)] = true
 		}
+		at := findQueryIdentifier(ctx.queryText, aggregate.Field, cursor)
 		fieldDiagnostics := c.checkSOQLField(object.Name, aggregate.Field, ctx, cursor)
 		if strings.EqualFold(aggregate.Func, "COUNT") && !strings.Contains(aggregate.Field, ".") &&
 			len(fieldDiagnostics) == 1 && fieldDiagnostics[0].Code == "GLADESEMA_QUERY_FIELD" {
 			message := "Invalid field: '" + aggregate.Field + "'"
 			fieldDiagnostics[0] = ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", message, aggregate.Field, cursor, false)
 		}
-		diagnostics = append(diagnostics, fieldDiagnostics...)
-		diagnostics = append(diagnostics, c.checkSOQLAggregateFieldType(object.Name, aggregate, ctx, cursor)...)
-		diagnostics = append(diagnostics, c.checkSOQLFieldCapability(object.Name, aggregate.Field, "aggregatable", ctx, cursor)...)
+		fieldDiagnostics = c.groupedSelectionProblem(ctx, query, aggregate.Field, at, fieldDiagnostics)
+		order.selectAt(at, fieldDiagnostics)
+		order.selectAt(at, c.checkSOQLAggregateFieldType(object.Name, aggregate, ctx, cursor))
+		order.selectAt(at, c.checkSOQLFieldCapability(object.Name, aggregate.Field, "aggregatable", ctx, cursor))
 	}
 	projectionCtx := ctx
 	projectionCtx.selectProjection = true
-	reportedMissingAuthFlowDefault := false
 	for i, field := range query.Fields {
 		projectionCtx.selectFieldOffset = query.SelectFieldOffset(i)
 		if strings.EqualFold(query.SecurityMode, "USER_MODE") && c.userGroupContactProjection(object.Name, field) {
 			continue
 		}
-		name := semaSOQLFieldReference(field)
-		if c.savedApexClass && isAuthProviderFlowDefaultField(object.Name, name) && c.featureFieldUnavailable(object.Name, name) {
-			// A saved AuthProvider query reports its first unavailable
-			// flow-default projection in SELECT order.
-			if reportedMissingAuthFlowDefault {
-				continue
-			}
-			reportedMissingAuthFlowDefault = true
+		at := projectionCtx.selectFieldOffset
+		if at < 0 {
+			at = findQueryIdentifier(ctx.queryText, field, cursor)
 		}
-		fieldDiagnostics := c.checkSOQLField(object.Name, field, projectionCtx, cursor)
-		diagnostics = append(diagnostics, fieldDiagnostics...)
-		// Deployment reports the first unavailable assignment field in the projection.
-		if c.savedApexClass && strings.EqualFold(object.Name, "PermissionSetAssignment") &&
-			len(fieldDiagnostics) > 0 && fieldDiagnostics[0].HistoricalQueryField {
-			break
+		if item, absent := c.plainDeveloperAbsentToLabel(object.Name, field, projectionCtx, cursor); absent {
+			order.selectAt(at, []diagnostic.Diagnostic{item})
+			continue
 		}
+		if inner, ok := semaToLabelArgument(field); ok && !c.anonymousRoute && c.queryFieldWithheld(object.Name, inner) {
+			order.selectAt(at, c.groupedSelectionProblem(ctx, query, inner, findQueryIdentifier(ctx.queryText, inner, at), c.checkSOQLField(object.Name, inner, ctx, cursor)))
+			continue
+		}
+		order.selectAt(at, c.groupedSelectionProblem(ctx, query, field, at, c.checkSOQLField(object.Name, field, projectionCtx, cursor)))
 	}
 	for i, field := range query.GroupBy {
 		if aggregateAliases[strings.ToLower(field)] {
@@ -1589,27 +1792,30 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 		}
 		fieldCtx := ctx
 		fieldCtx.fieldStart, fieldCtx.fieldEnd = query.GroupByFieldSpan(i)
-		diagnostics = append(diagnostics, c.checkSOQLField(object.Name, field, fieldCtx, cursor)...)
-		diagnostics = append(diagnostics, c.checkSOQLFieldCapability(object.Name, field, "groupable", ctx, cursor)...)
+		order.grouped = append(order.grouped, c.checkSOQLField(object.Name, field, fieldCtx, cursor)...)
+		order.grouped = append(order.grouped, c.checkSOQLFieldCapability(object.Name, field, "groupable", ctx, cursor)...)
 	}
-	for _, order := range query.Order {
-		if aggregateAliases[strings.ToLower(order.Field)] || order.RewrittenAggregate {
+	for _, key := range query.Order {
+		if aggregateAliases[strings.ToLower(key.Field)] || key.RewrittenAggregate {
 			continue
 		}
 		fieldCtx := ctx
-		fieldCtx.fieldStart, fieldCtx.fieldEnd = order.FieldSpan[0], order.FieldSpan[1]
-		diagnostics = append(diagnostics, c.checkSOQLField(object.Name, order.Field, fieldCtx, cursor)...)
-		diagnostics = append(diagnostics, c.checkSOQLFieldCapability(object.Name, order.Field, "sortable", ctx, cursor)...)
+		fieldCtx.fieldStart, fieldCtx.fieldEnd = key.FieldSpan[0], key.FieldSpan[1]
+		order.sorted = append(order.sorted, c.checkSOQLField(object.Name, key.Field, fieldCtx, cursor)...)
+		order.sorted = append(order.sorted, c.checkSOQLFieldCapability(object.Name, key.Field, "sortable", ctx, cursor)...)
 	}
 	if query.Where != nil {
-		diagnostics = append(diagnostics, c.checkSOQLCondition(object.Name, *query.Where, ctx, cursor, aggregateAliases)...)
+		whereCtx := ctx
+		whereCtx.semiJoins = &order.semiJoins
+		order.filtered = c.checkSOQLCondition(object.Name, *query.Where, whereCtx, cursor, aggregateAliases)
 	}
 	if query.Having != nil {
 		// A select alias is not a column in HAVING.
 		havingCursor := findQueryIdentifier(ctx.queryText, "HAVING", cursor) + len("HAVING")
 		havingCtx := ctx
+		havingCtx.havingAggregates = query.HavingAggregates
 		havingCtx.implicitHavingGroup = !query.Having.Parenthesized && query.Having.SourceAnd
-		diagnostics = append(diagnostics, c.checkSOQLHavingCondition(object.Name, *query.Having, havingCtx, havingCursor, aggregateAliases)...)
+		order.having = append(order.having, c.checkSOQLHavingCondition(object.Name, *query.Having, havingCtx, havingCursor, aggregateAliases)...)
 	}
 	seenChildren := map[string]bool{}
 	childSearch := cursor
@@ -1619,12 +1825,12 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 		childSearch = childOffset + len(child.Relationship)
 		if seenChildren[strings.ToLower(child.Relationship)] {
 			message := "Cannot follow the same aggregate relationship twice: " + child.Relationship
-			diagnostics = append(diagnostics, ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_RELATIONSHIP", message, child.Relationship, childOffset+1, true))
+			order.selectAt(childOffset, []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_RELATIONSHIP", message, child.Relationship, childOffset+1, true)})
 			continue
 		}
 		seenChildren[strings.ToLower(child.Relationship)] = true
 		if query.InvalidChildOffset(child.Query) {
-			diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_CONTRACT", soql.ChildOffsetMessage, child.Relationship, childOffset))
+			order.selectAt(childOffset, []diagnostic.Diagnostic{ctx.diagnostic("GLADESEMA_QUERY_CONTRACT", soql.ChildOffsetMessage, child.Relationship, childOffset)})
 		}
 		childObject, ok := c.childObjectForRelationship(object.Name, child.Relationship)
 		if !ok {
@@ -1639,7 +1845,8 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 			} else if c.savedApexClass {
 				item = ctx.savedChildQueryDeploymentProblem(item, childOffset, message)
 			}
-			diagnostics = append(diagnostics, item)
+			item = c.deployedQueryProblem(ctx, item, childOffset, message)
+			order.selectAt(childOffset, []diagnostic.Diagnostic{item})
 			continue
 		}
 		childChecker := c
@@ -1651,16 +1858,17 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 			childChecker.declaredFields = maps.Clone(c.declaredFields)
 			childChecker.addObject(childObject)
 		}
-		diagnostics = append(diagnostics, childChecker.checkSOQLQuery(child.Query, childObject.Name, ctx, childCursor, nil, false)...)
+		order.selectAt(childOffset, childChecker.checkSOQLQuery(child.Query, childObject.Name, ctx, childCursor, nil, false))
 	}
 	for _, spec := range query.Typeofs {
+		at := findQueryIdentifier(ctx.queryText, spec.Relationship, cursor)
 		field, _, known := c.relationshipField(object.Name, spec.Relationship)
 		if !known {
-			diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_RELATIONSHIP", fmt.Sprintf("SOQL query references unknown relationship %q on %s", spec.Relationship, object.Name), spec.Relationship, findQueryIdentifier(ctx.queryText, spec.Relationship, cursor)))
+			order.selectAt(at, []diagnostic.Diagnostic{ctx.diagnostic("GLADESEMA_QUERY_RELATIONSHIP", fmt.Sprintf("SOQL query references unknown relationship %q on %s", spec.Relationship, object.Name), spec.Relationship, findQueryIdentifier(ctx.queryText, spec.Relationship, cursor))})
 			continue
 		}
 		if len(field.ReferenceTo) == 1 && !strings.EqualFold(field.ReferenceTo[0], "Name") {
-			diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_RELATIONSHIP", "TYPEOF operand '"+spec.Relationship+"' is not a polymorphic relationship field", spec.Relationship, findQueryIdentifier(ctx.queryText, spec.Relationship, cursor)))
+			order.selectAt(at, []diagnostic.Diagnostic{ctx.diagnostic("GLADESEMA_QUERY_RELATIONSHIP", "TYPEOF operand '"+spec.Relationship+"' is not a polymorphic relationship field", spec.Relationship, findQueryIdentifier(ctx.queryText, spec.Relationship, cursor))})
 			continue
 		}
 		for _, whenObject := range spec.WhenObjects() {
@@ -1669,24 +1877,26 @@ func (c querySemanticsChecker) checkSOQLQuery(query soql.Query, objectName strin
 			whenCursor := findTypeofWhenObject(ctx.queryText, whenObject, cursor)
 			if !ok {
 				message := "sObject type '" + whenObject + "' is not supported. If you are attempting to use a custom object, be sure to append the '__c' after the entity name. Please reference your WSDL or the describe call for the appropriate names."
-				diagnostics = append(diagnostics, ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_OBJECT", message, whenObject, whenCursor, true))
+				order.selectAt(at, []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_OBJECT", message, whenObject, whenCursor, true)})
 				continue
 			}
 			for _, field := range fields {
 				if _, known := c.field(branch.Name, field); !known && !strings.Contains(field, ".") {
-					diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(field, branch.Name), field, findQueryIdentifier(ctx.queryText, field, whenCursor)))
+					item := ctx.diagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(field, branch.Name), field, findQueryIdentifier(ctx.queryText, field, whenCursor))
+					order.selectAt(at, []diagnostic.Diagnostic{c.deployedQueryMessage(ctx, item)})
 				} else {
-					diagnostics = append(diagnostics, c.checkSOQLField(branch.Name, field, ctx, whenCursor)...)
+					order.selectAt(at, c.checkSOQLField(branch.Name, field, ctx, whenCursor))
 				}
 			}
 		}
 		for _, field := range spec.Else {
 			if _, known := c.field("Name", field); !known {
-				diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(field, "Name"), field, findQueryIdentifier(ctx.queryText, field, cursor)))
+				item := ctx.diagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(field, "Name"), field, findQueryIdentifier(ctx.queryText, field, cursor))
+				order.selectAt(at, []diagnostic.Diagnostic{c.deployedQueryMessage(ctx, item)})
 			}
 		}
 	}
-	return diagnostics
+	return append(diagnostics, order.first()...)
 }
 
 // The compiler reports an invalid leading root field before a deep child
@@ -1755,6 +1965,13 @@ func (c querySemanticsChecker) checkSOQLAggregateFieldType(objectName string, ag
 
 func (c querySemanticsChecker) checkSOQLHavingCondition(objectName string, condition soql.Condition, ctx queryTextContext, cursor int, aggregateAliases map[string]bool) []diagnostic.Diagnostic {
 	var diagnostics []diagnostic.Diagnostic
+	if condition.RewrittenAggregate && !c.anonymousRoute {
+		for _, aggregate := range ctx.havingAggregates {
+			if aggregate.Alias == condition.Field && aggregate.Field != "" {
+				diagnostics = append(diagnostics, c.checkSOQLField(objectName, aggregate.Field, ctx, cursor)...)
+			}
+		}
+	}
 	if condition.Field != "" && !condition.RewrittenAggregate {
 		_, known := c.field(objectName, condition.Field)
 		if !known && aggregateAliases[strings.ToLower(condition.Field)] {
@@ -1794,22 +2011,50 @@ func semaSOQLNumericAggregateFieldType(fieldType string) bool {
 	}
 }
 
+func unknownQueryObjectMessage(name string) string {
+	return fmt.Sprintf("SOQL query references unknown SObject %q", name)
+}
+
+// queryVersionDiagnostics reports a query form the source API rejects, once per
+// written query and at its opening bracket, for class and anonymous source.
+// NATIVE soql_version_error_position/org.tsv istest and anonymous 50.0-68.0
 func queryVersionDiagnostics(query soql.Query, ctx queryTextContext, apiVersion int) []diagnostic.Diagnostic {
-	if err := soql.ValidateFormulaVersion(query, fmt.Sprintf("%d.0", apiVersion)); err != nil {
-		return []diagnostic.Diagnostic{ctx.diagnostic("GLADESEMA_QUERY_CONTRACT", soql.FormulaWhereVersionMessage, "FORMULA", findQueryIdentifier(ctx.queryText, "FORMULA", 0))}
+	version := fmt.Sprintf("%d.0", apiVersion)
+	if err := soql.ValidateFormulaVersion(query, version); err != nil {
+		return []diagnostic.Diagnostic{ctx.openingBracketDiagnostic("GLADESEMA_QUERY_CONTRACT", soql.FormulaWhereVersionMessage)}
 	}
-	if apiVersion >= 67 && strings.EqualFold(query.SecurityMode, "SECURITY_ENFORCED") {
-		d := ctx.diagnostic("GLADESEMA_QUERY_CONTRACT", "WITH SECURITY_ENFORCED is no longer supported, use WITH USER_MODE instead.", "SECURITY_ENFORCED", findQueryIdentifier(ctx.queryText, "SECURITY_ENFORCED", 0))
-		// Native sharing_access_gate anonymous rows (API 67.0 and 68.0) report
-		// the compile error at the opening bracket of the static query. Class
-		// compile positions have no row and keep the identifier.
-		if ctx.file == "" && ctx.queryOffset > 0 {
-			bracket := ctx.locator.position(ctx.queryOffset - 1)
-			d.Range.Start = bracket
-		}
-		return []diagnostic.Diagnostic{d}
+	if message := soql.AccessModeError(query, version); message != "" {
+		return []diagnostic.Diagnostic{ctx.openingBracketDiagnostic("GLADESEMA_QUERY_CONTRACT", message)}
 	}
 	return nil
+}
+
+// withQueryVersionDiagnostics combines a query's version error with its other
+// errors. Native reports one error for the query. Only the unknown object of the
+// outer query comes before FORMULA. An unknown object, relationship or field
+// anywhere in the query comes before an access mode error.
+// NATIVE soql_nested_access_mode/org.tsv 50.0-68.0
+func withQueryVersionDiagnostics(query soql.Query, ctx queryTextContext, apiVersion int, others []diagnostic.Diagnostic) []diagnostic.Diagnostic {
+	version := queryVersionDiagnostics(query, ctx, apiVersion)
+	if len(version) == 0 {
+		return others
+	}
+	formula := version[0].Message == soql.FormulaWhereVersionMessage
+	first := func(item diagnostic.Diagnostic) bool {
+		switch item.Code {
+		case "GLADESEMA_QUERY_OBJECT":
+			return !formula || item.Message == unknownQueryObjectMessage(query.Object)
+		case "GLADESEMA_QUERY_RELATIONSHIP", "GLADESEMA_QUERY_FIELD":
+			return !formula
+		}
+		return false
+	}
+	if slices.ContainsFunc(others, first) {
+		return others
+	}
+	return append(version, slices.DeleteFunc(others, func(item diagnostic.Diagnostic) bool {
+		return item.Code == "GLADESEMA_QUERY_OBJECT" || item.Code == "GLADESEMA_QUERY_RELATIONSHIP" || item.Code == "GLADESEMA_QUERY_FIELD"
+	})...)
 }
 
 // FIELDS is rejected before other projection checks below API 51, including
@@ -2015,7 +2260,12 @@ func (c querySemanticsChecker) checkSOQLCondition(objectName string, condition s
 		}
 	}
 	if condition.Subquery != nil {
-		diagnostics = append(diagnostics, c.checkSOQLQuery(*condition.Subquery, condition.Subquery.Object, ctx, cursor, nil, true)...)
+		nested := c.checkSOQLQuery(*condition.Subquery, condition.Subquery.Object, ctx, cursor, nil, true)
+		if ctx.semiJoins != nil {
+			*ctx.semiJoins = append(*ctx.semiJoins, nested...)
+		} else {
+			diagnostics = append(diagnostics, nested...)
+		}
 	}
 	for _, child := range condition.And {
 		diagnostics = append(diagnostics, c.checkSOQLCondition(objectName, child, ctx, cursor, aggregateAliases)...)
@@ -2060,7 +2310,8 @@ func (c querySemanticsChecker) checkQueryFilterLiteral(objectName, fieldPath str
 	if message == "" {
 		return nil
 	}
-	return []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic(code, message, fieldPath, findQueryIdentifier(ctx.queryText, fieldPath, cursor), true)}
+	offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
+	return []diagnostic.Diagnostic{c.deployedQueryProblem(ctx, ctx.nativeSOQLDiagnostic(code, message, fieldPath, offset, true), offset, message)}
 }
 
 func (c querySemanticsChecker) checkSOQLFieldCapability(objectName, fieldPath, capability string, ctx queryTextContext, cursor int) []diagnostic.Diagnostic {
@@ -2136,6 +2387,13 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 	if fieldPath == "" || fieldPath == "COUNT()" || strings.HasPrefix(strings.ToUpper(fieldPath), "FIELDS(") || strings.Contains(fieldPath, "(") {
 		return nil
 	}
+	missing := func(item diagnostic.Diagnostic, field, object string) diagnostic.Diagnostic {
+		offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
+		if ctx.writtenField() != "" {
+			offset = ctx.fieldStart
+		}
+		return c.deployedQueryProblem(ctx, item, offset, soql.MissingColumnMessage(field, object))
+	}
 	if c.savedApexClass && metadataStampUnavailable(c.apiVersion, objectName, fieldPath) {
 		if _, known := c.object(objectName); known {
 			offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
@@ -2150,7 +2408,7 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 	if semaObjectPermissionsViewAllFieldsHidden(fmt.Sprintf("%d.0", c.apiVersion), objectName, fieldPath, c.anonymousRoute) {
 		offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
 		if cursor > 0 {
-			return []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true)}
+			return []diagnostic.Diagnostic{missing(ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true), fieldPath, objectName)}
 		}
 		return []diagnostic.Diagnostic{ctx.diagnostic("GLADESEMA_QUERY_FIELD", fmt.Sprintf("SOQL query references unknown field %s.%s", objectName, fieldPath), fieldPath, offset)}
 	}
@@ -2185,8 +2443,12 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 					item.Message = item.NativeMessage
 				}
 			}
+		} else if c.plainDeveloperAbsentField(objectName, fieldPath) {
+			item = c.plainDeveloperAbsentColumn(ctx, "GLADESEMA_QUERY_FIELD", message, fieldPath, offset)
 		} else if c.savedApexClass && authFlowDefault || c.anonymousRoute && (authFlowDefault || c.queryFieldWithheld(objectName, fieldPath)) {
 			item = ctx.nativeMissingColumnDiagnostic(message, fieldPath, offset, c.anonymousRoute)
+		} else {
+			item = missing(item, fieldPath, objectName)
 		}
 		item.HistoricalQueryField = historicalApexFieldAPI(strconv.Itoa(c.apiVersion) + ".0")
 		return []diagnostic.Diagnostic{item}
@@ -2196,23 +2458,32 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 	// itself stays.
 	if !strings.Contains(fieldPath, ".") && c.unsuppliedFieldLacking(objectName, fieldPath) {
 		if ctx.selectProjection && c.unavailablePolicyField != nil && strings.EqualFold(objectName, "Case") && strings.EqualFold(fieldPath, "SourceId") {
-			return []diagnostic.Diagnostic{ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, cursor, false)}
+			return []diagnostic.Diagnostic{missing(ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, cursor, false), fieldPath, objectName)}
 		}
 		offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
-		return []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true)}
+		return []diagnostic.Diagnostic{missing(ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true), fieldPath, objectName)}
 	}
 	// record_type_shape c2: RecordTypeId of an object with no record type in a
 	// declared shape is "No such column" (semaRecordTypeFieldAbsent).
 	if c.anonymousRoute && strings.EqualFold(fieldPath, "RecordTypeId") && c.recordTypeFieldUnavailable(objectName) {
 		offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
-		return []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true)}
+		return []diagnostic.Diagnostic{missing(ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true), fieldPath, objectName)}
 	}
 	// EntityDefinition has no custom columns. Check its anonymous SELECT
 	// projections even when a loaded org object contributes a partial schema.
 	entityDefinitionCustomProjection := c.anonymousRoute && ctx.selectProjection &&
 		c.apiVersion >= 50 && c.apiVersion <= 68 && strings.EqualFold(objectName, "EntityDefinition") &&
 		!strings.Contains(fieldPath, ".") && strings.HasSuffix(strings.ToLower(fieldPath), "__c")
+	if item, missing := c.withheldPathProblem(objectName, fieldPath, ctx, cursor); missing {
+		return []diagnostic.Diagnostic{item}
+	}
 	if !entityDefinitionCustomProjection && !c.hasFieldMetadata(objectName) {
+		if parts := strings.Split(fieldPath, "."); len(parts) == 2 {
+			if target, absent := c.plainDeveloperAbsentParentLeaf(objectName, parts); absent {
+				offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
+				return []diagnostic.Diagnostic{c.plainDeveloperAbsentColumn(ctx, "GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(parts[1], target), fieldPath, offset)}
+			}
+		}
 		return nil
 	}
 	offset := findQueryIdentifier(ctx.queryText, fieldPath, cursor)
@@ -2227,10 +2498,10 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 			return nil
 		}
 		if written := ctx.writtenField(); semaNamespaceFromAPIName(fieldPath) != "" || written != "" && !strings.EqualFold(written, fieldPath) {
-			return []diagnostic.Diagnostic{ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, cursor, false)}
+			return []diagnostic.Diagnostic{missing(ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, cursor, false), fieldPath, objectName)}
 		}
 		if cursor > 0 {
-			return []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true)}
+			return []diagnostic.Diagnostic{missing(ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(fieldPath, objectName), fieldPath, offset, true), fieldPath, objectName)}
 		}
 		if entityDefinitionCustomProjection && ctx.selectFieldOffset > 0 {
 			offset = ctx.selectFieldOffset
@@ -2240,7 +2511,7 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 			item.NativeMessage = "\n" + fieldsVersionLocalExcerpt(ctx.queryText, offset, soql.MissingColumnMessage(fieldPath, objectName))
 			item.HasNativeTokenRange = true
 		}
-		return []diagnostic.Diagnostic{item}
+		return []diagnostic.Diagnostic{missing(item, fieldPath, objectName)}
 	}
 	parts := strings.Split(fieldPath, ".")
 	current := objectName
@@ -2257,9 +2528,9 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 				return nil
 			}
 			if semaNamespaceFromAPIName(parts[0]) != "" {
-				return []diagnostic.Diagnostic{ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(parts[0], current), fieldPath, cursor, false)}
+				return []diagnostic.Diagnostic{missing(ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(parts[0], current), fieldPath, cursor, false), parts[0], current)}
 			}
-			return []diagnostic.Diagnostic{ctx.diagnostic("GLADESEMA_QUERY_FIELD", fmt.Sprintf("SOQL query references unknown field %s.%s via %q", current, parts[0], fieldPath), fieldPath, offset)}
+			return []diagnostic.Diagnostic{missing(ctx.diagnostic("GLADESEMA_QUERY_FIELD", fmt.Sprintf("SOQL query references unknown field %s.%s via %q", current, parts[0], fieldPath), fieldPath, offset), parts[0], current)}
 		}
 	}
 	// Ordinary paths use the bracket-inclusive column. Namespaced leaves
@@ -2290,12 +2561,18 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 			if c.allowsIncompleteExternalManagedPackageObject(current) {
 				return nil
 			}
-			return []diagnostic.Diagnostic{ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_RELATIONSHIP", soql.MissingRelationshipMessage(relationship, "field path"), fieldPath, offset, true)}
+			message := soql.MissingRelationshipMessage(relationship, "field path")
+			return []diagnostic.Diagnostic{c.deployedQueryProblem(ctx, ctx.nativeSOQLDiagnostic("GLADESEMA_QUERY_RELATIONSHIP", message, fieldPath, offset, true), offset, message)}
 		}
 		if i == len(parts)-2 && strings.EqualFold(parts[len(parts)-1], "Type") && (len(field.ReferenceTo) > 1 || len(field.ReferenceTo) == 1 && strings.EqualFold(field.ReferenceTo[0], "Name")) {
 			return nil
 		}
 		current = target
+	}
+	// A parent field the declared plain Developer shape lacks is rejected
+	// even when the parent's schema object is partial.
+	if c.plainDeveloperAbsentField(current, leaf) {
+		return []diagnostic.Diagnostic{c.plainDeveloperAbsentColumn(ctx, "GLADESEMA_QUERY_FIELD", soql.MissingColumnMessage(leaf, current), fieldPath, offset)}
 	}
 	if allowIncompleteStandardParent && storage.IsKnownStandardObject(current) && !c.hasFieldMetadata(current) {
 		return nil
@@ -2308,7 +2585,7 @@ func (c querySemanticsChecker) checkQueryField(objectName, fieldPath string, ctx
 			return nil
 		}
 		message := soql.MissingColumnMessage(leaf, current)
-		return []diagnostic.Diagnostic{ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", message, fieldPath, cursor, !namespacedLeaf)}
+		return []diagnostic.Diagnostic{missing(ctx.nativeSOQLFieldDiagnostic("GLADESEMA_QUERY_FIELD", message, fieldPath, cursor, !namespacedLeaf), leaf, current)}
 	}
 	return nil
 }
@@ -2341,11 +2618,23 @@ func (c querySemanticsChecker) checkSOSLQuery(query sosl.Query, ctx queryTextCon
 		objectCursor := findQueryIdentifier(ctx.queryText, returning.Object, cursor)
 		object, ok := c.object(returning.Object)
 		if !ok {
-			diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_OBJECT", fmt.Sprintf("SOSL RETURNING references unknown SObject %q", returning.Object), returning.Object, objectCursor))
+			item := ctx.diagnostic("GLADESEMA_QUERY_OBJECT", fmt.Sprintf("SOSL RETURNING references unknown SObject %q", returning.Object), returning.Object, objectCursor)
+			if !c.anonymousRoute {
+				item.NativeMessage = soql.MissingObjectMessage(strings.ToLower(returning.Object))
+				item.NativePosition = new(ctx.locator.position(ctx.openingBracket))
+			}
+			diagnostics = append(diagnostics, item)
 			cursor = maxInt(objectCursor+len(returning.Object), cursor)
 			continue
 		}
 		cursor = maxInt(objectCursor+len(returning.Object), cursor)
+		if c.customSchemaClosed && !c.anonymousRoute && !object.EnableSearch && semaHasAPISuffixFold(object.Name, "__c") {
+			item := ctx.diagnostic("GLADESEMA_QUERY_OBJECT", "entity type "+object.Name+" does not support search", returning.Object, objectCursor)
+			item.NativeMessage = item.Message
+			item.NativePosition = new(ctx.locator.position(ctx.openingBracket))
+			diagnostics = append(diagnostics, item)
+			continue
+		}
 		for _, field := range returning.Fields {
 			fieldCursor := findQueryIdentifier(ctx.queryText, field.Field, cursor)
 			// C012: named-source inference can mark Account partial even though
@@ -2354,12 +2643,29 @@ func (c querySemanticsChecker) checkSOSLQuery(query sosl.Query, ctx queryTextCon
 				cursor = maxInt(fieldCursor+len(field.Field), cursor)
 				continue
 			}
-			if strings.Contains(field.Field, ".") && len(c.checkQueryField(object.Name, field.Field, ctx, cursor, false)) == 0 {
-				cursor = maxInt(fieldCursor+len(field.Field), cursor)
-				continue
+			if strings.Contains(field.Field, ".") {
+				path := c.checkQueryField(object.Name, field.Field, ctx, cursor, false)
+				if len(path) == 0 {
+					cursor = maxInt(fieldCursor+len(field.Field), cursor)
+					continue
+				}
+				if !c.anonymousRoute {
+					for i := range path {
+						if path[i].Code == "GLADESEMA_QUERY_FIELD" {
+							path[i].Code = "GLADESEMA_SOSL_FIELD"
+						}
+					}
+					diagnostics = append(diagnostics, path...)
+					cursor = maxInt(fieldCursor+len(field.Field), cursor)
+					continue
+				}
 			}
-			if _, ok := c.field(object.Name, field.Field); !ok {
-				diagnostics = append(diagnostics, ctx.nativeSOQLDiagnostic("GLADESEMA_SOSL_FIELD", soql.MissingColumnMessage(field.Field, object.Name), field.Field, fieldCursor, true))
+			if c.plainDeveloperAbsentField(object.Name, field.Field) {
+				diagnostics = append(diagnostics, c.plainDeveloperAbsentColumn(ctx, "GLADESEMA_SOSL_FIELD", soql.MissingColumnMessage(field.Field, object.Name), field.Field, fieldCursor))
+			} else if _, ok := c.field(object.Name, field.Field); !ok {
+				message := soql.MissingColumnMessage(field.Field, object.Name)
+				item := ctx.nativeSOQLDiagnostic("GLADESEMA_SOSL_FIELD", message, field.Field, fieldCursor, true)
+				diagnostics = append(diagnostics, c.deployedQueryProblem(ctx, item, fieldCursor, message))
 			}
 			cursor = maxInt(fieldCursor+len(field.Field), cursor)
 		}
@@ -2367,6 +2673,10 @@ func (c querySemanticsChecker) checkSOSLQuery(query sosl.Query, ctx queryTextCon
 		for _, order := range returning.OrderBy {
 			diagnostics = append(diagnostics, c.checkSOSLNamespacedField(object.Name, order.Field, ctx, cursor)...)
 		}
+	}
+	if !c.anonymousRoute && len(diagnostics) > 1 {
+		// Deployment stops at the first problem of a search.
+		return diagnostics[:1]
 	}
 	return diagnostics
 }
@@ -2403,7 +2713,7 @@ func (c querySemanticsChecker) checkSOSLFilterLiteral(objectName string, conditi
 // schema before an inline search runs, including filters and sort keys.
 func (c querySemanticsChecker) checkSOSLNamespacedField(objectName, path string, ctx queryTextContext, cursor int) []diagnostic.Diagnostic {
 	leaf := path[strings.LastIndexByte(path, '.')+1:]
-	if semaNamespaceFromAPIName(leaf) == "" {
+	if semaNamespaceFromAPIName(leaf) == "" && !c.queryFieldWithheld(objectName, path) {
 		return nil
 	}
 	return c.checkQueryField(objectName, path, ctx, cursor, false)
@@ -2460,7 +2770,20 @@ func (c querySemanticsChecker) field(objectName, fieldName string) (schema.Field
 	if field, ok := c.locationComponentField(object.Name, fieldName); ok {
 		return field, true
 	}
+	if token, present, _ := c.permissionToken(object.Name, fieldName); present {
+		return semaSchemaFieldsFromStandardDefinition(storage.ObjectDefinition{Fields: map[string]storage.Field{token.APIName: token}})[0], true
+	}
 	return schema.Field{}, false
+}
+
+// permissionToken reads the captured permission inventory of the org shape. It
+// also holds the fields that the schema leaves out because they need a feature.
+func (c querySemanticsChecker) permissionToken(objectName, fieldName string) (field storage.Field, present, observed bool) {
+	profile, known := storage.PermissionCaptureProfile(c.shapeFeatures)
+	if !known {
+		return storage.Field{}, false, false
+	}
+	return storage.PermissionToken(profile, objectName, fieldName, c.apiVersion)
 }
 
 func (c querySemanticsChecker) unsuppliedFieldLacking(objectName, fieldName string) bool {
@@ -2470,6 +2793,9 @@ func (c querySemanticsChecker) unsuppliedFieldLacking(objectName, fieldName stri
 		return true
 	}
 	if !standard || !storage.StandardObjectUnsuppliedFieldRejected(canonical, fieldName, c.shapeFeatures) {
+		return false
+	}
+	if _, present, _ := c.permissionToken(canonical, fieldName); present {
 		return false
 	}
 	if object, ok := c.object(objectName); ok {
@@ -2503,29 +2829,53 @@ func isAuthProviderFlowDefaultField(objectName, fieldName string) bool {
 }
 
 func (c querySemanticsChecker) queryFieldWithheld(objectName, fieldName string) bool {
-	if object, ok := c.object(objectName); ok {
-		for _, withheld := range object.WithheldFields {
-			if strings.EqualFold(withheld, fieldName) {
-				return true
-			}
+	object, ok := c.object(objectName)
+	for _, withheld := range object.WithheldFields {
+		if strings.EqualFold(withheld, fieldName) {
+			return true
 		}
 	}
-	return false
+	if !c.customSchemaClosed || !semaHasAPISuffixFold(fieldName, "__c") && !semaHasAPISuffixFold(fieldName, "__s") || strings.Contains(fieldName, ".") {
+		return false
+	}
+	if !ok {
+		canonical, standard := storage.ResolveKnownStandardObjectName(objectName)
+		return standard && !semaHasAPISuffixFold(canonical, "ChangeEvent")
+	}
+	return !semaHasAPISuffixFold(object.Name, "ChangeEvent") && !schema.CustomFieldDeclared(object.Name, fieldName, func(owner, name string) (string, bool) {
+		declared := object
+		if owner != object.Name {
+			declared, _ = c.object(owner)
+		}
+		for _, field := range declared.Fields {
+			if strings.EqualFold(field.Name, name) {
+				return field.Type, true
+			}
+		}
+		return "", false
+	})
 }
 
 func (c querySemanticsChecker) featureFieldUnavailable(objectName, fieldName string) bool {
+	// NATIVE a query knows the permission fields that a field token knows
+	// permission_fields_by_shape/tokens.tsv istest 50.0-68.0
+	_, present, permissionUnknown := c.permissionToken(objectName, fieldName)
+	if present {
+		return false
+	}
 	if c.queryFieldWithheld(objectName, fieldName) {
 		return true
 	}
 	capturedFlowField := c.savedApexClass && c.apiVersion == 50 &&
 		strings.EqualFold(objectName, "FlowInterview") && strings.EqualFold(fieldName, "InterviewStatus") &&
 		savedFlowInterviewStatusShape(c.shapeFeatures)
-	sourceUnavailable := capturedFlowField || c.savedKnowledgeQueryFieldUnavailable(objectName, fieldName) ||
-		storage.StandardWebStoreOptionUnavailable(objectName, fieldName, c.apiVersion, c.shapeFeatures, true)
+	sourceUnavailable := permissionUnknown || capturedFlowField || c.savedKnowledgeQueryFieldUnavailable(objectName, fieldName) ||
+		storage.StandardWebStoreOptionUnavailable(objectName, fieldName, c.apiVersion, c.shapeFeatures, true) ||
+		storage.StandardFieldAbsentFromPlainDeveloperShape(objectName, fieldName, c.shapeFeatures)
 	if !sourceUnavailable && !storage.StandardFeatureHasVersionedFields(objectName) && !storage.StandardFeatureHasNamedOnlyFields(objectName) {
 		return false
 	}
-	visible, captured := storage.StandardFeatureFieldVersion(objectName, fieldName, strconv.Itoa(c.apiVersion)+".0")
+	visible, captured := storage.StandardSourceFieldVersion(objectName, fieldName, strconv.Itoa(c.apiVersion)+".0")
 	if !sourceUnavailable && !(captured && !visible) && (c.namedApexReferenceObjects || !storage.StandardFeatureNamedOnlyField(objectName, fieldName)) {
 		return false
 	}
@@ -2871,9 +3221,7 @@ func (c querySemanticsChecker) recordDeclaredFields(object schema.Object) {
 	}
 }
 
-var activityFieldTargets = [...]string{"Task", "Event"}
-
-func (c querySemanticsChecker) addActivityFieldsToTaskAndEvent() {
+func (c querySemanticsChecker) addActivityFields() {
 	activity, ok := c.object("Activity")
 	if !ok {
 		return
@@ -2882,7 +3230,7 @@ func (c querySemanticsChecker) addActivityFieldsToTaskAndEvent() {
 	if activityProvider == nil || !activityProvider.hasFields() {
 		return
 	}
-	for _, target := range activityFieldTargets {
+	for _, target := range schema.ActivityFieldObjects {
 		object, ok := c.object(target)
 		if !ok {
 			object = schema.Object{Name: target}
@@ -3279,7 +3627,7 @@ func (ctx queryTextContext) nativeMissingColumnDiagnostic(message, token string,
 	item := ctx.diagnostic("GLADESEMA_QUERY_FIELD", message, token, offset)
 	item.NativeMessage = message
 	if !strings.ContainsAny(ctx.queryText, "\r\n") {
-		item.NativeMessage = fieldsVersionLocalExcerpt(ctx.queryText, offset, message)
+		item.NativeMessage = nativeQueryProblemText(ctx.queryText, cmp.Or(ctx.writtenQuery, ctx.queryText), offset, message)
 		if anonymous {
 			item.NativeMessage = "\n" + item.NativeMessage
 		}
@@ -3346,6 +3694,7 @@ func nativeQueryExcerpt(query, message string, column int) string {
 
 type semaQueryLiteral struct {
 	text           string
+	written        string // the bracket content
 	queryOffset    int
 	openingBracket int
 }
@@ -3364,7 +3713,7 @@ func semaSOQLLiterals(source string, spans semaCodeSpans) []semaQueryLiteral {
 		leading := semaQueryStart(raw, 0)
 		trimmed := raw[leading:]
 		if startsWithQueryKeyword(trimmed, "SELECT") {
-			out = append(out, semaQueryLiteral{text: strings.TrimSpace(trimmed), queryOffset: i + 1 + leading, openingBracket: i})
+			out = append(out, semaQueryLiteral{text: strings.TrimSpace(trimmed), written: raw, queryOffset: i + 1 + leading, openingBracket: i})
 		}
 		i = end
 	}
@@ -3385,7 +3734,7 @@ func semaSOSLLiterals(source string, spans semaCodeSpans) []semaQueryLiteral {
 		leading := semaQueryStart(raw, 0)
 		trimmed := raw[leading:]
 		if startsWithQueryKeyword(trimmed, "FIND") {
-			out = append(out, semaQueryLiteral{text: strings.TrimSpace(trimmed), queryOffset: i + 1 + leading, openingBracket: i})
+			out = append(out, semaQueryLiteral{text: strings.TrimSpace(trimmed), written: raw, queryOffset: i + 1 + leading, openingBracket: i})
 		}
 		i = end
 	}
@@ -4295,7 +4644,11 @@ func inheritanceTargetDiagnostics(a *Analyzer, model *semaTypeMemberView, typ ty
 		members, _, ok := semaLookupTypeMembers(model, resolved)
 		if ok && role == "implements" {
 			if message, hidden := a.nestedTypeVisibilityMessage(model, typ, target); hidden {
-				diagnostics = append(diagnostics, nestedTypeVisibilityDiagnostic(typ, message, &typ.Range))
+				rng := &typ.Range
+				if source, ok := a.sources.normalizedForType(typ); ok {
+					rng = nestedTypeNameRange(source, typ)
+				}
+				diagnostics = append(diagnostics, nestedTypeVisibilityDiagnostic(typ, message, rng))
 				return
 			}
 		}
@@ -4777,7 +5130,6 @@ func semaInstanceFinalFieldAssignmentDiagnostic(typ typesys.TypeSymbol, member t
 func (a *Analyzer) checkBodyAssignments(typ typesys.TypeSymbol, member typesys.MemberSymbol, scan *semaBodyExpressionScan, bodyOffset int, source string, scopes semaScopeModel, model *semaTypeMemberView) []diagnostic.Diagnostic {
 	var diagnostics []diagnostic.Diagnostic
 	body := scan.body
-	assignedStaticFinalFields := a.staticFinalFieldsInitializedElsewhere(typ, member, source, model, scopes.base)
 	// A declaration name can start a new line after its type. Reuse the
 	// declaration scan so preceding comments do not turn it into an assignment.
 	declarationTargets := make(map[int]bool, len(scan.localDeclMatches))
@@ -4814,12 +5166,12 @@ func (a *Analyzer) checkBodyAssignments(typ typesys.TypeSymbol, member typesys.M
 		if field, found := semaResolveField(model, typ.Name, target, make(map[string]bool)); !scopes.localVisibleAt(target, match[2]) && found &&
 			hasModifier(field.member.Modifiers, "final") && hasModifier(field.member.Modifiers, "static") &&
 			!semaFinalPropertyOwnGetterWrite(typ, member, field) {
-			fieldKey := normalizeName(target)
-			if !semaStaticInitializer(member) || !strings.EqualFold(field.owner, typ.Name) || assignedStaticFinalFields[fieldKey] {
+			// A second write in a static initializer compiles and fails when it
+			// runs (increment-final-fields rows).
+			if !semaStaticInitializer(member) || !strings.EqualFold(field.owner, typ.Name) {
 				diagnostics = append(diagnostics, semaFieldAccessDiagnostic(typ, member, target, "final static fields can only be assigned in their declaration", bodyOffset+match[2], bodyOffset+match[3], source))
 				continue
 			}
-			assignedStaticFinalFields[fieldKey] = true
 		}
 		targetType, ok := scopes.visibleAt(target, match[2])
 		if ok {
@@ -4995,10 +5347,17 @@ func (a *Analyzer) checkBodyReturns(typ typesys.TypeSymbol, member typesys.Membe
 		}
 		diagnostics = append(diagnostics, d)
 	}
-	if !foundReturn && !strings.EqualFold(returnType, "void") && !semaBodyEndsWithThrow(body) && !semaBodyContainsReturnKeyword(body) {
-		diagnostics = append(diagnostics, returnTypeDiagnostic(typ, member, fmt.Sprintf("method must return %s", returnType), member.Range.Start.Offset, member.Range.End.Offset, source))
+	if !foundReturn && !strings.EqualFold(returnType, "void") && !semaBodyEndsWithThrow(body) && !semaBodyContainsReturnKeyword(body) && !semaBodyTerminates(body) {
+		diagnostics = append(diagnostics, missingReturnDiagnostic(typ, member, fmt.Sprintf("method must return %s", returnType), source))
 	}
 	return diagnostics
+}
+
+// semaBodyTerminates reports whether no path reaches the end of the body. A
+// throw ends it even when statements follow.
+func semaBodyTerminates(body string) bool {
+	program, err := vm.CompileAnonymousWithOptions(body, vm.CompileOptions{PrefixStatementCandidates: true, NoLocalMethods: true})
+	return err == nil && irInstructionsTerminate(program.Instructions)
 }
 
 func semaBodyContainsReturnKeyword(body string) bool {
@@ -5218,6 +5577,12 @@ func checkSemaPlatformCall(typ typesys.TypeSymbol, member typesys.MemberSymbol, 
 	if strings.EqualFold(receiverType, "System") && strings.EqualFold(method, "runAs") && len(args) == 1 {
 		argType := inferSemaArgTypeWithModel(args[0].text, scope, model)
 		if d, rejected := semaTestRunAsDiagnostic(typ, argType, start, end, source, model); rejected {
+			if model.statementsChecked {
+				if _, _, block := semaRunAsCall(source, start); block {
+					// The statement check judged the argument.
+					return nil, true
+				}
+			}
 			return []diagnostic.Diagnostic{d}, true
 		}
 		return nil, true

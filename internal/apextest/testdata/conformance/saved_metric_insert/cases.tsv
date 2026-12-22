@@ -1,0 +1,7 @@
+id	apis	unexpected_token	control	baseline
+metric_wrong_target	62.0 67.0 68.0	SObject	MetricWriter.wrongTarget	FIELD_INTEGRITY_EXCEPTION
+metric_mixed_list	62.0 67.0 68.0	SObject	MetricWriter.mixedList	success/1
+metric_api_relay	68.0	System.assertEquals	MetricRelay.forwardInsert	success
+scan_null_parent	62.0 67.0 68.0	Schema.SObjectType	MetricWriter.nullParent	REQUIRED_FIELD_MISSING
+metric_with_sharing	68.0	System.assertEquals	SharingWriter.observeInsert	success
+metric_blank_typed	62.0 67.0 68.0	List	MetricWriter.blankTyped	success

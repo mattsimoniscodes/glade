@@ -120,6 +120,11 @@ func (vm *VM) resolveConstructorTypeName(typeName string, args []Value, namedArg
 // returns handled=false when typeName is not a collection type so the caller
 // continues with platform and user-class construction.
 func (vm *VM) constructCollectionValue(typeName string, args []Value, namedArgs map[string]Value, literalArgs bool) (Value, bool, error) {
+	if literalArgs {
+		if err := vm.numericSlotCollectionLiteral(typeName, args); err != nil {
+			return Null, true, err
+		}
+	}
 	switch {
 	case collectionBase(typeName) == "List":
 		if len(namedArgs) > 0 {
@@ -1393,6 +1398,9 @@ func (vm *VM) constructValueWithOptions(typeName string, args []Value, namedArgs
 		}
 		if explicitField {
 			if err := sObjectTypedIDAssignmentError(value, fieldDefinition); err != nil {
+				return Null, err
+			}
+			if _, err := vm.numericSlotFieldStore(objectType, field, value); err != nil {
 				return Null, err
 			}
 			value = coerceSObjectFieldRuntimeValue(value, fieldDefinition)
@@ -3580,6 +3588,9 @@ func (vm *VM) methodApplicable(candidate Method, args []Value) bool {
 		declaredType := value.Static
 		if declaredType == "" && value.Kind == ValueNull {
 			declaredType = value.Type
+		}
+		if slot := numericSlotType(value); slot != "" {
+			value = numericSlotStandIn(slot)
 		}
 		if !candidate.IsConstructor && declaredType != "" && !strings.EqualFold(canonicalRuntimePlatformType(declaredType), "Object") {
 			if _, known := vm.lookupClass(declaredType); known && !vm.typeAssignableTo(declaredType, paramType) {

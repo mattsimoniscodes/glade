@@ -211,6 +211,7 @@ func (writer *runtimePatchFingerprintWriter) params(tag byte, params []vm.Param)
 		writer.raw(0x11)
 		writer.string(0x01, param.Name)
 		writer.string(0x02, param.Type)
+		writer.boolean(0x03, param.Final)
 	}
 }
 
