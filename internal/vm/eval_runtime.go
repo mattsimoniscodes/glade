@@ -21,10 +21,12 @@ type incrementResultMode uint8
 const (
 	incrementResultConsumed incrementResultMode = iota
 	incrementResultDiscarded
-	incrementResultDecimal
 )
 
 type evalOptions struct {
+	// Only the expression supplying the iterable sees the loop element type.
+	// Its arguments, receivers and called Apex methods evaluate values.
+	iterationType    string
 	paymentContextOp ir.Op
 	mapEntryOwner    *heapMapLiteral
 	heapOperandBytes int
@@ -42,7 +44,7 @@ func (vm *VM) evalExpression(expr ir.Expr, opts evalOptions, result *Result) (Va
 	}
 	vm.heapEvalSeq++
 	if (vm.heapAccount != nil || vm.limits.heapSampleCount != 0 && vm.heapWindow) && (expr.Kind == ir.ExprSOQL || expr.Kind == ir.ExprCall &&
-		strings.HasPrefix(expr.Callee, "__") && !vm.heapIncrementExpr(expr)) {
+		strings.HasPrefix(expr.Callee, "__") && !vm.heapIncrementExpr(expr) && !heapTransparentIntrinsic(expr)) {
 		defer vm.suspendHeapAccount()()
 	}
 	if expr.Pos > 0 && expr.Kind == ir.ExprCall &&
@@ -95,6 +97,9 @@ func (vm *VM) evalExpr(expr ir.Expr, opts evalOptions, result *Result) (Value, e
 		if err != nil {
 			return Null, err
 		}
+		if handled, err := numericSlotUnary(expr.Operator, value); handled {
+			return Null, err
+		}
 		return evalUnary(expr.Operator, value)
 	case ir.ExprBinary:
 		if expr.Left == nil || expr.Right == nil {
@@ -105,6 +110,9 @@ func (vm *VM) evalExpr(expr ir.Expr, opts evalOptions, result *Result) (Value, e
 			return Null, err
 		}
 		if expr.Operator == "instanceof" {
+			if brokenDecimal(left) {
+				return Null, incrementPlatformFault(-1542390046)
+			}
 			return vm.evalInstanceOfChecked(left, expr.Right.Name)
 		}
 		// Native Boolean operators dereference the left operand before
@@ -454,7 +462,11 @@ func (vm *VM) evalExpr(expr ir.Expr, opts evalOptions, result *Result) (Value, e
 		// Evaluate arguments (including heap samples) in the caller's window.
 		// Opaque host dispatch can mutate backing storage without slot writes.
 		if (vm.heapAccount != nil || vm.limits.heapSampleCount != 0 && vm.heapWindow) && !vm.heapObservedCall(callee, receiver, args) {
-			defer vm.suspendHeapAccount()()
+			if !strings.HasPrefix(callee, "new:") && !strings.HasPrefix(callee, "newlit:") && vm.heapApexCallee(callee, receiver, hasReceiver) {
+				defer vm.suspendHeapAccountForApexCall()()
+			} else {
+				defer vm.suspendHeapAccount()()
+			}
 		}
 		if end := vm.heapOpaqueCall(callee, receiver, hasReceiver, args); end != nil {
 			defer end()
@@ -480,6 +492,11 @@ func (vm *VM) evalExpr(expr ir.Expr, opts evalOptions, result *Result) (Value, e
 			if strings.EqualFold(callee, "values") || strings.EqualFold(callee, "valueOf") {
 				if value, handled, err := vm.callEnumStaticMember(receiverName, callee, args); handled || err != nil {
 					return value, err
+				}
+			}
+			if expr.Operator == "[]=" {
+				if err := vm.numericSlotIndexStore(receiver, args); err != nil {
+					return Null, err
 				}
 			}
 			value, handled, err := vm.callValueMember(receiverName, receiver, callee, args, result)
@@ -522,7 +539,7 @@ func (vm *VM) evalExpr(expr ir.Expr, opts evalOptions, result *Result) (Value, e
 			vm.inlineQueryLocatorCall = false
 			return value, err
 		}
-		return vm.call(callee, args, namedArgs, result)
+		return vm.callWithIterationType(callee, args, namedArgs, opts.iterationType, result)
 	case ir.ExprSOQL:
 		return vm.executeInlineSOQL(expr.Value, result)
 	default:
@@ -606,6 +623,14 @@ func (vm *VM) evalLocalListCall(expr ir.Expr, result *Result) (Value, bool, erro
 	if receiver.Static == "" {
 		receiver.Static = declared
 	}
+	if expr.Operator == "[]=" {
+		if err := vm.numericSlotIndexStore(receiver, args); err != nil {
+			return Null, true, err
+		}
+	}
+	if err := vm.numericSlotCollectionCall(receiver, method, args); err != nil {
+		return Null, true, err
+	}
 	value, _, err := vm.callListValueMember(receiverName, receiver, method, args, result)
 	if err == nil && expr.Operator == "[]=" {
 		return receiver.List[int(args[0].Int)], true, nil
@@ -687,10 +712,6 @@ func (vm *VM) evalForType(expr ir.Expr, typeName string, op ir.Op, result *Resul
 		defer vm.suspendHeapAccount()()
 		return vm.executeSOQLForType(expr.Value, typeName, result)
 	}
-	if expr.Callee == "__postfix:++" && expr.Left != nil && expr.Left.Operator == "[]" &&
-		canonicalApexScalarType(typeName) == "Decimal" && vm.testContext != nil && vm.currentClassIsTest() {
-		return vm.evalIndexedIncrementExpression(expr, incrementResultDecimal, result)
-	}
 	if (op == ir.OpDeclare || op == ir.OpAssign) && paymentFlowContextInitializer(typeName, expr) {
 		return vm.evalExpression(expr, evalOptions{paymentContextOp: op}, result)
 	}
@@ -706,15 +727,8 @@ func (vm *VM) evalForAssignment(name string, expr ir.Expr, result *Result) (Valu
 }
 
 func (vm *VM) evalBinary(op string, left, right Value, result *Result) (Value, error) {
-	// A consumed final-map increment can leave its receiver in a Long local.
-	// A numeric consumer faults when it attempts to use that receiver as a number.
-	// NATIVE g2p_final_map_consumers/org.tsv:21 named 50.0 (addition),
-	// :59 (ordered comparison) and :97 (equality).
-	if objectHeldAsLong(left) && isNumeric(right) {
-		switch op {
-		case "+", ">", "==":
-			return Null, NewUncatchablePlatformFault("Internal Salesforce.com Error")
-		}
+	if value, handled, err := numericSlotBinary(op, left, right); handled {
+		return value, err
 	}
 	switch op {
 	case "+":
@@ -941,7 +955,7 @@ func (vm *VM) evalIncrementExpression(expr ir.Expr, mode incrementResultMode, re
 	if strings.HasSuffix(expr.Callee, "--") {
 		operator = "-"
 	}
-	next, err := evalBinary(operator, current, Int(1))
+	next, err := vm.evalBinary(operator, current, Int(1), result)
 	if err != nil {
 		return Null, err
 	}
@@ -954,26 +968,66 @@ func (vm *VM) evalIncrementExpression(expr ir.Expr, mode incrementResultMode, re
 	return next, nil
 }
 
+// consumedListElementIncrementFault is the native answer when anything reads
+// the value of ++ or -- on a list element: the class compiles and the
+// interpreter then crashes before writing the element, for every numeric type,
+// operator and list root. The standalone statement updates the list.
+// NATIVE consumed list element faults internal/apextest/testdata/conformance/increment-consumed-values/org.tsv
+func consumedListElementIncrementFault() error {
+	return incrementPlatformFault(1451946182)
+}
+
+func incrementPlatformFault(cause int32) error {
+	category := "Internal Salesforce Error"
+	message := fmt.Sprintf("%s: %d-%d (%d) (%d)", category, rand.Int32(), 1+rand.Int32N(9_999_999), cause, cause)
+	return &RuntimeError{Type: "RuntimeError", Message: message, exceptionMessage: &category, PlatformFault: true}
+}
+
+// incrementFieldPath splits l[0].a.b into its root l[0] and the path a, b.
+func incrementFieldPath(target *ir.Expr) (*ir.Expr, []string) {
+	var path []string
+	for target.Kind == ir.ExprCall && target.Left != nil && strings.HasPrefix(target.Callee, "__field:") {
+		path = append(splitFieldPath(strings.TrimPrefix(target.Callee, "__field:")), path...)
+		target = target.Left
+	}
+	return target, path
+}
+
 func (vm *VM) evalIndexedIncrementExpression(expr ir.Expr, mode incrementResultMode, result *Result) (Value, error) {
 	target := expr.Left
 	if target != nil && strings.HasPrefix(target.Callee, "__field:") && target.Left != nil {
-		receiver, err := vm.eval(*target.Left, result)
+		root, path := incrementFieldPath(target)
+		first, err := vm.eval(*root, result)
 		if err != nil {
 			return Null, err
 		}
-		current, err := vm.eval(*target, result)
+		receiver, field := first, path[len(path)-1]
+		if len(path) > 1 {
+			if receiver, err = vm.lookupPath(first, path[:len(path)-1]); err != nil {
+				return Null, err
+			}
+		}
+		current, err := vm.lookupPathFromHop(receiver, []string{field}, len(path)-1)
 		if err != nil {
 			return Null, err
+		}
+		if declared := vm.fieldPathTargetType(receiver.Type, []string{field}); declared != "" {
+			current.Static = declared
 		}
 		operator := "+"
 		if strings.HasSuffix(expr.Callee, "--") {
 			operator = "-"
 		}
-		next, err := evalBinary(operator, current, Int(1))
+		next, err := vm.evalBinary(operator, current, Int(1), result)
 		if err != nil {
 			return Null, err
 		}
-		field := strings.TrimPrefix(target.Callee, "__field:")
+		if mode != incrementResultDiscarded && receiver.Kind == ValueObject {
+			if len(path) > 1 {
+				return Null, vm.consumedFieldPathIncrementFault(expr.Callee, path, first, receiver)
+			}
+			return vm.consumedReceiverFieldIncrement(expr.Callee, field, receiver)
+		}
 		if err := vm.assignPath(receiver, []string{field}, next); err != nil {
 			return Null, err
 		}
@@ -1006,9 +1060,12 @@ func (vm *VM) evalIndexedIncrementExpression(expr ir.Expr, mode incrementResultM
 		if strings.HasSuffix(expr.Callee, "--") {
 			operator = "-"
 		}
-		next, err := evalBinary(operator, current, Int(1))
+		next, err := vm.evalBinary(operator, current, Int(1), result)
 		if err != nil {
 			return Null, err
+		}
+		if mode != incrementResultDiscarded {
+			return Null, consumedListElementIncrementFault()
 		}
 		vm.setListElement(receiver, i, next)
 		if strings.HasPrefix(expr.Callee, "__postfix:") {
@@ -1040,35 +1097,12 @@ func (vm *VM) evalIndexedIncrementExpression(expr ir.Expr, mode incrementResultM
 	if strings.HasSuffix(expr.Callee, "--") {
 		operator = "-"
 	}
-	next, err := evalBinary(operator, current, Int(1))
+	next, err := vm.evalBinary(operator, current, Int(1), result)
 	if err != nil {
 		return Null, err
 	}
-	// A saved test faults when a Decimal consumes the post-increment of a
-	// Decimal list element. The standalone increment still updates the list.
-	if mode == incrementResultDecimal {
-		element, _ := collectionElementType(receiver.Type)
-		if canonicalApexScalarType(element) == "Decimal" {
-			category := "Internal Salesforce Error"
-			message := fmt.Sprintf("%s: %d-%d (1451946182) (1451946182)", category, rand.Int32(), 1+rand.Int32N(9_999_999))
-			return Null, &RuntimeError{Type: "RuntimeError", Message: message, exceptionMessage: &category, PlatformFault: true}
-		}
-	}
-	// Consuming the result of an Integer list element increment faults before
-	// writeback, for locals, parameters and static fields alike. A saved test
-	// also faults when consuming ++ on an element of a final Long list.
-	if mode != incrementResultDiscarded && target.Operator == "[]" {
-		elementType, typed := collectionElementType(receiver.Type)
-		actual, local := vm.lookupGlobalName(receiverName)
-		if !typed && local {
-			elementType, _ = collectionElementType(vm.VarTypes[actual])
-		}
-		elementType = canonicalApexScalarType(elementType)
-		finalLongPrefix := elementType == "Long" && local && vm.finalLocals[actual] && expr.Callee == "__prefix:++" && vm.currentClassIsTest()
-		if elementType == "Integer" || finalLongPrefix {
-			message := fmt.Sprintf("Internal Salesforce Error: %d-%d (-224041831) (-224041831)", rand.Int32(), 1+rand.Int32N(9_999_999))
-			return Null, NewUncatchablePlatformFault(message)
-		}
+	if mode != incrementResultDiscarded {
+		return Null, consumedListElementIncrementFault()
 	}
 	vm.setListElement(receiver, i, next)
 	if err := vm.storeReceiver(receiverName, receiver); err != nil {

@@ -1,0 +1,172 @@
+api	class	line	column	count	problem
+50.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+50.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+50.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+50.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+50.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+50.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+50.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+50.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+50.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+51.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+51.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+51.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+51.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+51.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+51.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+51.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+51.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+51.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+52.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+52.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+52.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+52.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+52.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+52.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+52.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+52.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+52.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+53.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+53.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+53.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+53.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+53.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+53.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+53.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+53.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+53.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+54.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+54.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+54.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+54.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+54.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+54.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+54.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+54.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+54.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+55.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+55.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+55.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+55.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+55.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+55.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+55.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+55.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+55.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+56.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+56.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+56.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+56.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+56.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+56.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+56.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+56.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+56.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+57.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+57.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+57.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+57.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+57.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+57.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+57.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+57.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+57.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+58.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+58.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+58.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+58.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+58.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+58.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+58.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+58.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+58.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+59.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+59.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+59.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+59.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+59.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+59.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+59.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+59.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+59.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+60.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+60.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+60.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+60.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+60.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+60.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+60.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+60.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+60.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+61.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+61.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+61.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+61.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+61.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+61.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+61.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+61.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+61.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+62.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+62.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+62.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+62.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+62.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+62.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+62.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+62.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+62.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+63.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+63.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+63.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+63.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+63.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+63.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+63.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+63.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+63.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+64.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+64.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+64.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+64.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+64.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+64.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+64.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+64.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+64.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+65.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+65.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+65.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+65.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+65.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+65.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+65.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+65.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+65.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+66.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+66.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+66.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+66.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+66.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+66.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+66.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+66.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+66.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+67.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+67.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+67.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+67.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+67.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+67.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+67.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+67.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+67.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter
+68.0	DfField	2	5	1	Invalid type: Database.DeleteFilter
+68.0	DfList	3	9	1	Invalid type: Database.DeleteFilter
+68.0	DfLocal	3	9	1	Invalid type: Database.DeleteFilter
+68.0	DfParam	2	43	1	Invalid type: Database.DeleteFilter
+68.0	DfReturn	2	34	1	Invalid type: Database.DeleteFilter
+68.0	DfTest	5	9	1	Invalid type: Database.DeleteFilter
+68.0	DfUse	3	20	1	Variable does not exist: Database.DeleteFilter
+68.0	DfUse	4	20	1	Variable does not exist: Database.DeleteFilter
+68.0	DfUse	5	20	1	Variable does not exist: Database.DeleteFilter

@@ -3164,6 +3164,8 @@ func canonicalFeatureName(feature string) string {
 		return "MultiCurrency"
 	case stringsEqualFold(feature, "Quotes"):
 		return "Quotes"
+	case stringsEqualFold(feature, "OrdersEnabled"):
+		return "OrdersEnabled"
 	case stringsEqualFold(feature, "OrderManagement"):
 		return "OrderManagement"
 	case stringsEqualFold(feature, "FieldService"):

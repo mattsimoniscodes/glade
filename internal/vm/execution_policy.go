@@ -72,6 +72,22 @@ func (vm *VM) inTopLevelAnonymousSource() bool {
 		vm.currentMethod.ClassName == "" && !vm.currentTrigger
 }
 
+// inAnonymousBlockSource also accepts the methods and classes declared in the
+// anonymous block itself. A saved class or trigger it reaches is not included.
+func (vm *VM) inAnonymousBlockSource() bool {
+	if vm.inTopLevelAnonymousSource() {
+		return true
+	}
+	if vm == nil || vm.testContext != nil || vm.currentTrigger {
+		return false
+	}
+	if vm.currentMethod.anonymousLocal {
+		return true
+	}
+	owner, ok := vm.classForAccess(vm.currentClass)
+	return ok && methodHasModifier(owner.Modifiers, AnonymousClassModifier)
+}
+
 // recordTypeDMLMode: top-level anonymous Apex checks record types like
 // USER_MODE at every API version. It rejects a record type the running
 // user's profile does not see and accepts an explicit null without a default
@@ -82,6 +98,65 @@ func (vm *VM) recordTypeDMLMode(mode string) string {
 		return "USER_MODE"
 	}
 	return mode
+}
+
+var scratchUngrantedRecordTypeAPIs = apexversion.Range{Since: 50, Until: 69}
+
+// scratchUngrantedRecordTypesApply: a record type project setup marked
+// scratch-ungranted (dml.ScratchUngrantedRecordTypesKey) is unavailable to the
+// running user, for the omitted-RecordTypeId default, the SOQL formula reader
+// and describe, when any code in the active chain runs at APIs 50.0-68.0: the
+// current code, or a caller (anonymous block, class or trigger) whose own
+// source API is in range. standard_recordtype_routes captures each route at
+// one API. The mixed rows (standard_recordtype_mixed_api/org.tsv) show a 49.0
+// class called from 68.0 anonymous Apex sees RT unavailable, a 68.0 class
+// called from 49.0 anonymous Apex inserts without the RT default, and a 49.0
+// Queueable run by Test.stopTest() in a 68.0 test sees RT unavailable. A chain
+// entirely below 50.0 is not captured and keeps the baseline.
+func (vm *VM) scratchUngrantedRecordTypesApply() bool {
+	return vm.scratchUngrantedCallers > 0 || scratchUngrantedRecordTypeAPIs.Allows(vm.currentSourceExecutionPolicy().APIVersion)
+}
+
+// scratchUngrantedDescribeApply: describe reports a scratch-ungranted record
+// type unavailable when the chain does (scratchUngrantedRecordTypesApply), or
+// when a describe earlier in the same transaction already reported it so.
+// bla_mixapi_desc_anon49 (standard_recordtype_mixed_api/org.tsv:7): 49.0
+// anonymous Apex calls the 68.0 class, then the 49.0 class, and both see RT
+// unavailable. bla_sticky_desc_istest49 (org.tsv:10): the same order in a
+// 49.0 @IsTest method. bla_sticky_desc_async_q49_from_t49 (org.tsv:11): the
+// mark carries into a 49.0 Queueable run by Test.stopTest() in that test.
+// Only a describe sets this; DML, formulas and code that ran without a
+// describe do not (not captured).
+func (vm *VM) scratchUngrantedDescribeApply() bool {
+	return vm.scratchUngrantedDescribed || vm.scratchUngrantedRecordTypesApply()
+}
+
+// scratchUngrantedRecordTypeChecksApply: an Apex insert or update that names
+// a scratch-ungranted record type checks it as unavailable only when every
+// code in the chain runs at 50.0-68.0: the current code and each caller whose
+// API is known. bla_mixapi_cls68_rt_anon49 and bla_mixapi_cls68_upd_anon49
+// (standard_recordtype_mixed_api/org.tsv:6 and :8): a 68.0 class called from
+// 49.0 anonymous Apex inserts with RecordTypeId=RT and updates to RT. The
+// single-API routes (standard_recordtype_unassigned, standard_recordtype_routes)
+// keep their checks. An omitted RecordTypeId follows
+// scratchUngrantedRecordTypesApply instead (bla_mixver_nort, org.tsv:4).
+func (vm *VM) scratchUngrantedRecordTypeChecksApply() bool {
+	return vm.scratchGrantedCallers == 0 && scratchUngrantedRecordTypeAPIs.Allows(vm.currentSourceExecutionPolicy().APIVersion)
+}
+
+// enterScratchUngrantedCaller counts the code making a call by its own source
+// API: in the captured range, or known and outside it. The returned func
+// undoes it.
+func (vm *VM) enterScratchUngrantedCaller(callerAPI string) func() {
+	if scratchUngrantedRecordTypeAPIs.Allows(callerAPI) {
+		vm.scratchUngrantedCallers++
+		return func() { vm.scratchUngrantedCallers-- }
+	}
+	if _, ok := apexversion.Major(callerAPI); ok {
+		vm.scratchGrantedCallers++
+		return func() { vm.scratchGrantedCallers-- }
+	}
+	return func() {}
 }
 
 // checksPersonRecordTypeGrant: a USER_MODE insert naming a person record type

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/glade-sh/glade/internal/dml"
+	"github.com/glade-sh/glade/internal/ir"
 	"github.com/glade-sh/glade/internal/storage"
 )
 
@@ -1002,8 +1003,10 @@ func (vm *VM) runTrigger(trigger Trigger, records, oldRecords []storage.Record, 
 	vm.triggerGlobals = frame
 	vm.currentClass = trigger.Name
 	vm.currentNamespace = strings.TrimSpace(trigger.Namespace)
+	defer vm.enterScratchUngrantedCaller(callerMethod.APIVersion)()
 	vm.currentMethod = Method{
 		Name:                trigger.Name,
+		Program:             ir.Program{TrimmedLines: trigger.Program.TrimmedLines},
 		ClassName:           trigger.Name,
 		File:                trigger.File,
 		APIVersion:          trigger.APIVersion,
