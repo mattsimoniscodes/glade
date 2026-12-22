@@ -925,6 +925,15 @@ func (e *Engine) validateRequiredInsert(definition storage.ObjectDefinition, rec
 			return missingStandardInsertFields(record, "Body")
 		}
 	}
+	if strings.EqualFold(definition.APIName, "Knowledge__kav") {
+		// An insert names the first missing column, an update all of them.
+		// NATIVE internal/apextest/testdata/conformance/knowledge_access_by_user/org.tsv istest N1K13Un 50.0-62.0
+		for _, field := range []string{"Title", "UrlName"} {
+			if value, _ := record.GetField(field); requiredFieldValueIsBlank(definition.Fields[field], value) {
+				return dmlErrorf("REQUIRED_FIELD_MISSING", []string{field}, "Required fields are missing: [%s]", field)
+			}
+		}
+	}
 	// A missing time slot still reports an invalid topic choice before
 	// required fields. Valid work type groups use the normal required checks.
 	if materializedDMLObject(definition.APIName) == appointmentTopicTimeSlotObject && missingInsertField(record, "TimeSlotId") {
@@ -1587,6 +1596,11 @@ func isDMLRequiredFieldForRecord(definition storage.ObjectDefinition, name strin
 	return true
 }
 
+// IsRequiredField reports a field that insert validation requires a value for.
+func IsRequiredField(definition storage.ObjectDefinition, name string, field storage.Field) bool {
+	return isDMLRequiredField(definition, name, field)
+}
+
 func isDMLRequiredField(definition storage.ObjectDefinition, name string, field storage.Field) bool {
 	if field.Required || fieldServiceRequiredFields[materializedDMLObject(definition.APIName)] == name {
 		return true
@@ -1838,6 +1852,30 @@ func validateAssetContactParent(contact storage.Record) error {
 	return nil
 }
 
+// queryLocalReference reports whether id names a row the caller's query
+// served from a query-local view of a reference target of field.
+func (e *Engine) queryLocalReference(field storage.Field, id storage.ID) bool {
+	if e.Options.QueryLocalReferenceObject == "" {
+		return false
+	}
+	targeted := false
+	for _, target := range field.ReferenceTo {
+		if strings.EqualFold(target, e.Options.QueryLocalReferenceObject) {
+			targeted = true
+			break
+		}
+	}
+	if !targeted {
+		return false
+	}
+	for _, local := range e.Options.QueryLocalReferenceIDs {
+		if storage.IDsEqual(local, id) {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) validateReferencesWithLoadedView(definition storage.ObjectDefinition, record storage.Record, operation referenceValidationOperation) error {
 	update := operation == referenceValidationUpdate
 	if err := e.validateFieldPermissionTarget(record); err != nil {
@@ -1913,6 +1951,12 @@ func (e *Engine) validateReferencesWithLoadedView(definition storage.ObjectDefin
 				}
 				deleted = true
 			}
+		}
+		if !found && !deleted && operation == referenceValidationInsert && e.queryLocalReference(field, id) {
+			found = true
+		}
+		if !found && !deleted && operation == referenceValidationInsert && definition.APIName == "FeedComment" && name == "FeedItemId" {
+			found = storage.SavedPostExists(e.Org, id, e.systemUserID())
 		}
 		// Captured muting permission sets can be the parent of an object
 		// permission or the member of a permission-set group. Keep this

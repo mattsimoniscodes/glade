@@ -215,7 +215,7 @@ func (vm *VM) inactiveUserDeleteFailures(value Value) []dml.Result {
 		stored, found := vm.findOrgRecord("User", sObjectIDFromFields(row.Fields))
 		active, _ := stored.GetField("IsActive")
 		if !found || stored.System.IsDeleted || active.Kind != storage.ValueBoolean || active.Boolean ||
-			!vm.currentUserObjectPermission("User", "isAccessible") || !vm.currentUserBypassesRecordSharingWithPermissions("PermissionsManageUsers") {
+			!vm.currentUserObjectPermission("User", "isAccessible") || !vm.currentUserHasAnyPermission("PermissionsManageUsers") {
 			continue
 		}
 		if failures == nil {
@@ -382,7 +382,7 @@ func setupInsertRowChunkEnds(targets []*Value, runs map[*Value]int) []int {
 // Leave invalid references to normal DML validation and other group types to
 // their own membership rules.
 func (vm *VM) groupMemberInsertAccessFailures(records []storage.Record, failures []dml.Result) []dml.Result {
-	if vm.currentUserBypassesRecordSharingWithPermissions("PermissionsManageUsers") {
+	if vm.currentUserHasAnyPermission("PermissionsManageUsers") {
 		return failures
 	}
 	for i, record := range records {

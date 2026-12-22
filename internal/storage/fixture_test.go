@@ -552,7 +552,9 @@ func TestEnsureDeterministicPlatformData(t *testing.T) {
 		if objectName == "ObjectPermissions" {
 			// Native profile_object_inventory rows add 10 captured
 			// Standard User/Campaign,Case,Lead,Pricebook2,Product2 grants.
-			want = 68
+			// standard_permission_set_rows adds 62 Account and Contact rows
+			// of standard sets and 82 rows whose parent is a license.
+			want = 68 + 62 + 82
 		}
 		if objectName == "UserRole" {
 			want = 18

@@ -52,9 +52,10 @@ func TestValuePersistedCacheMatchesParent(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The payload includes the org schema's gob descriptors, including
-	// FlowRule.ProcessRegistrationOrder added with startup cache version 24.
+	// FlowRule.ProcessRegistrationOrder (version 24) and
+	// MetadataRegistry.OrdersOutsideProject (version 25).
 	valueHash, cacheHash := fmt.Sprintf("%x", sha256.Sum256(buffer.Bytes())), fmt.Sprintf("%x", sha256.Sum256(data))
-	if valueHash != "44685425f08834dc2b3ef8c9d9d72ba9f4001df0747dd9af05711a0efe0b4f95" || cacheHash != "ada5f7da37682ed0b7f78030202994a2e6577c3be41442b4f805e32d92385a66" {
+	if valueHash != "44685425f08834dc2b3ef8c9d9d72ba9f4001df0747dd9af05711a0efe0b4f95" || cacheHash != "f03d58601b19360ae2452b102ead9f032aa1e8b1c511a642fa5df2cfa813c466" {
 		t.Fatalf("parent byte digests: gob=%s cache=%s", valueHash, cacheHash)
 	}
 }

@@ -769,7 +769,7 @@ func (vm *VM) currentUserCanWriteRecord(objectName string, record storage.Record
 	// The captured Standard User can edit itself; a different internal User
 	// requires user-management authority even with Modify All Data.
 	if (operation == "update" || operation == "upsert") && (strings.EqualFold(objectName, "User") || strings.EqualFold(record.Object, "User")) {
-		return storage.IDsEqual(record.ID, storage.ID(userID)) || vm.currentUserBypassesRecordSharingWithPermissions("PermissionsManageInternalUsers", "PermissionsManageUsers")
+		return storage.IDsEqual(record.ID, storage.ID(userID)) || vm.currentUserHasAnyPermission("PermissionsManageInternalUsers", "PermissionsManageUsers")
 	}
 	if vm.currentUserBypassesRecordSharingForWrite() || vm.currentUserObjectRecordGrant(objectName, "PermissionsModifyAllRecords") {
 		return true

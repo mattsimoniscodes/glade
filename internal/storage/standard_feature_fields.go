@@ -13,7 +13,7 @@ func standardOptionalFieldEnabled(object, field, signature string) bool {
 	if policy == nil {
 		return true
 	}
-	if absent, _ := standardPolicyLookup(policy.plainDeveloperAbsent, field); absent && featureSignatureHas(signature, project.PlainDeveloperObjectShape) {
+	if policy.developerShapeLacks(field, signature) {
 		return false
 	}
 	if gate, ok := standardPolicyLookup(policy.gates, field); ok {
@@ -33,6 +33,18 @@ func standardOptionalFieldEnabled(object, field, signature string) bool {
 		}
 	}
 	return !absent
+}
+
+// StandardFieldAbsentFromDeveloperShape reports a standard field that the
+// declared Developer edition shape lacks. The shaped storage definition drops
+// the same field, so static checks and the runtime agree. An unspecified shape
+// cannot establish absence.
+func StandardFieldAbsentFromDeveloperShape(object, field string, features []string) bool {
+	if !slices.Contains(features, project.StandardFieldEditionDeveloper) && !slices.Contains(features, project.PlainDeveloperObjectShape) {
+		return false
+	}
+	policy := standardFieldPolicyFor(object)
+	return policy != nil && policy.developerShapeLacks(field, canonicalFeatureSignature(features))
 }
 
 func standardOptionalFieldsNeedRepair(definition ObjectDefinition, signature string) bool {

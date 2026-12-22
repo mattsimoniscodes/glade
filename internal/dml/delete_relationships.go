@@ -54,19 +54,32 @@ func (e *Engine) linkedEmailTask(message storage.Record) storage.ID {
 }
 
 func (e *Engine) cascadeDeleteChildren(objectName string, id storage.ID, seen map[string]bool, ctx *deleteContext) error {
-	relations := e.cascadeDeleteRelations(objectName, ctx)
-	for _, relation := range relations {
-		childrenByParent := e.referenceIndexForRelation(relation, ctx)
-		for _, childID := range childrenByParent[deleteRelationIndexKey(relation, id)] {
-			childObject := e.Org.Objects[relation.childObject]
-			childRecord, ok := childObject.Records[childID]
-			if !ok || childRecord.System.IsDeleted {
-				continue
-			}
-			if e.ownsDeleteReference(objectName, id, childRecord, relation.field) {
-				if err := e.deleteRecord(relation.childObject, childID, seen, ctx, &cascadeDeleteParent{object: objectName, id: id}); err != nil {
-					return err
-				}
+	if objectName == "Knowledge__ka" {
+		// An article takes all its versions with it. The describe result does not
+		// call this a cascade, and the versions are not counted as DML rows.
+		versions := deleteRelation{childObject: "Knowledge__kav", field: "KnowledgeArticleId"}
+		if err := e.cascadeDeleteRelation(objectName, id, versions, e.referenceIndexForRelation(versions, nil), seen, ctx); err != nil {
+			return err
+		}
+	}
+	for _, relation := range e.cascadeDeleteRelations(objectName, ctx) {
+		if err := e.cascadeDeleteRelation(objectName, id, relation, e.referenceIndexForRelation(relation, ctx), seen, ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) cascadeDeleteRelation(objectName string, id storage.ID, relation deleteRelation, childrenByParent map[storage.ID][]storage.ID, seen map[string]bool, ctx *deleteContext) error {
+	for _, childID := range childrenByParent[deleteRelationIndexKey(relation, id)] {
+		childObject := e.Org.Objects[relation.childObject]
+		childRecord, ok := childObject.Records[childID]
+		if !ok || childRecord.System.IsDeleted {
+			continue
+		}
+		if e.ownsDeleteReference(objectName, id, childRecord, relation.field) {
+			if err := e.deleteRecord(relation.childObject, childID, seen, ctx, &cascadeDeleteParent{object: objectName, id: id}); err != nil {
+				return err
 			}
 		}
 	}

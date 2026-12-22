@@ -956,6 +956,12 @@ type flowFrame struct {
 	assigned             map[string]bool
 	// autolaunched preserves Email Alert's interview-origin logging behavior.
 	autolaunched bool
+	// apexInterview marks the frame of an interview that Apex started; a
+	// subflow frame does not carry it.
+	apexInterview bool
+	// clearedLookupOutputs names Get Records outputs that a null record
+	// assignment replaced with null in this interview.
+	clearedLookupOutputs map[string]bool
 	// userMode marks an interview of a Flow with runInMode UserMode.
 	userMode                bool
 	lookupSharing           flowLookupSharing
@@ -965,6 +971,9 @@ type flowFrame struct {
 	preparedAction        *flowPreparedAction
 	batchUpdatedFields    map[string]bool
 	batchLaterFieldUpdate bool
+	// interviewStart marks the top frame of an interview that
+	// Flow.Interview.start began. Subflow frames leave it unset.
+	interviewStart bool
 }
 
 // flowLookupSharing records the effective Get Records policy for an interview.
@@ -1072,6 +1081,9 @@ func (e *Engine) flowActionContextFromFrame(frame *flowFrame) FlowActionContext 
 	}
 	for key, collection := range frame.lookupCollections {
 		context.LookupCollections[key] = cloneFlowRecords(collection.records)
+	}
+	if frame.interviewStart && e.recordTriggeredFlow == 0 && !e.platformEventInterview {
+		context.InterviewStartAPI = frame.apiVersion
 	}
 	return context
 }
@@ -1552,6 +1564,9 @@ func (e *Engine) applyFlowAssignmentStep(assignment storage.FlowAssignment, fram
 		if dot <= 0 || dot == len(target)-1 {
 			if variable, declared := frame.variables[flowFrameKey(target)]; declared && !variable.IsCollection && strings.EqualFold(variable.DataType, "SObject") {
 				delete(frame.subflowInputs, flowFrameKey(target))
+				if flowClearedLookupOutputCopied(assignment, variable, frame) {
+					return nil
+				}
 				if output, found := frame.lookupOutputs[flowFrameKey(assignment.SourceField)]; found {
 					frame.records[flowFrameKey(target)] = output.record.Clone()
 					delete(frame.scalars, flowFrameKey(target))
@@ -1568,6 +1583,9 @@ func (e *Engine) applyFlowAssignmentStep(assignment storage.FlowAssignment, fram
 					delete(frame.scalars, flowFrameKey(target))
 					delete(frame.nullRecordDefaults, flowFrameKey(target))
 					frame.assigned[flowFrameKey(target)] = true
+					return nil
+				}
+				if e.flowNullRecordVariableAssigned(assignment, operator, variable, frame) {
 					return nil
 				}
 			}
@@ -3118,6 +3136,9 @@ func flowFormulaValue(value storage.Value) formulaValue {
 func (e *Engine) applyFlowFieldUpdate(flowName, objectName string, record *storage.Record, definition storage.ObjectDefinition, update storage.WorkflowFieldUpdate, frame *flowFrame) (bool, error) {
 	fieldName, ok := storage.ResolveFieldName(definition, e.Org.Namespace, update.Field)
 	if !ok || fieldName == "Id" {
+		if !ok && flowNullRecordAssignmentToLookupOutput(objectName, update, frame) {
+			return false, nil
+		}
 		return false, dmlErrorf("INVALID_FIELD_FOR_INSERT_UPDATE", []string{update.Field}, "dml: flow field update %s targets unknown or read-only field %s.%s", update.Name, objectName, update.Field)
 	}
 	if isCalculatedOrSummaryField(definition.Fields[fieldName]) {
@@ -3705,6 +3726,7 @@ func (e *Engine) applyFlowRecordLookupStep(lookup storage.FlowRecordLookup, sour
 			record = records[0]
 		}
 		frame.lookupOutputs[flowFrameKey(lookup.Name)] = flowLookupOutput{record: record, definition: definition, queriedFields: lookup.QueriedFields}
+		flowLookupOutputRefetched(lookup.Name, frame)
 	}
 	if lookup.StoreOutputAutomatically && !lookup.GetFirstRecordOnly {
 		// Preserve an empty collection as a resolvable frame value. Salesforce
@@ -3970,7 +3992,7 @@ func (e *Engine) executeFlowSubflow(subflow storage.FlowSubflow, source storage.
 	// the invoking record's definition for frame references; record lookups and
 	// updates resolve their own target objects during step execution.
 	for _, rule := range e.Org.Metadata.Flows {
-		if !rule.Active || !strings.EqualFold(rule.Name, flowName) {
+		if !rule.Active || rule.ProcessType == "Orchestrator" || !strings.EqualFold(rule.Name, flowName) {
 			continue
 		}
 		if e.subflowCache == nil {

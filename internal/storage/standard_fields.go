@@ -235,7 +235,7 @@ func standardObjectFieldsNeedWrite(definition ObjectDefinition, featureSignature
 	if capturedDescribeFacetsNeedRepair(definition) || workTypeDefaultsNeedRepair(definition) {
 		return true
 	}
-	if accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeLanguageCreationNeedsRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) {
+	if accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeVersionFieldsNeedRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) {
 		return true
 	}
 	if masterDetailOwnerFieldsNeedRepair(definition) || standardRelationshipOrderNeedsRepair(definition) {
@@ -297,7 +297,7 @@ func standardFieldsOverlayNeedsRefresh(definition ObjectDefinition, featureSigna
 	if capturedDescribeFacetsNeedRepair(definition) || workTypeDefaultsNeedRepair(definition) {
 		return true
 	}
-	return accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeLanguageCreationNeedsRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) || standardRelationshipOrderNeedsRepair(definition) || standardOverlayCheckPlanFor(definition.APIName).needsRefresh(definition, featureSignature)
+	return accountTeamReferencesNeedRepair(definition) || organizationFeatureFlagsNeedRepair(definition) || standardOptionalFieldsNeedRepair(definition, featureSignature) || userLicenseStatusDescribeNeedsRepair(definition) || permissionFieldCatalogNeedsRepair(definition) || permissionSetCheckboxSchemaNeedsRepair(definition) || objectPermissionCheckboxSchemaNeedsRepair(definition) || knowledgeVersionFieldsNeedRepair(definition) || knowledgeCategorySelectionCreationNeedsRepair(definition) || apexClassLengthNillabilityNeedsRepair(definition) || platformChildEdgeFieldsNeedRepair(definition) || standardRelationshipOrderNeedsRepair(definition) || standardOverlayCheckPlanFor(definition.APIName).needsRefresh(definition, featureSignature)
 }
 
 // A cached definition missing a captured describe facet was written before
@@ -373,8 +373,9 @@ func accountTeamReferencesNeedRepair(definition ObjectDefinition) bool {
 }
 
 // Concrete article versions accept Language at creation (owned API62/67
-// observations), although the inherited stub marks it read-only.
-func knowledgeLanguageCreationNeedsRepair(definition ObjectDefinition) bool {
+// observations), although the inherited stub marks it read-only, and require a
+// Title and a UrlName.
+func knowledgeVersionFieldsNeedRepair(definition ObjectDefinition) bool {
 	if !stringsEqualFold(definition.APIName, "Knowledge__kav") {
 		return false
 	}
@@ -383,6 +384,9 @@ func knowledgeLanguageCreationNeedsRepair(definition ObjectDefinition) bool {
 		return true
 	}
 	createable := definition.Fields[name].Createable
+	if title, ok := ResolveFieldName(definition, "", "Title"); ok && !definition.Fields[title].Required {
+		return true
+	}
 	return createable == nil || !*createable
 }
 
@@ -2032,6 +2036,19 @@ func applyStandardObjectCompatibilityOverlays(definition *ObjectDefinition) {
 		// The concrete Language field is createable; retain its native
 		// non-updateable describe facet and every other field's flags.
 		markFieldCreateable(definition, "Language")
+		// NATIVE internal/apextest/testdata/conformance/knowledge_access_by_user/org.tsv istest N1KbUnDml, N1K13Un 50.0-68.0
+		markFieldRequired(definition, "Title")
+		markFieldRequired(definition, "UrlName")
+		for _, fieldName := range []string{"Title", "Language", "OwnerId"} {
+			if name, ok := ResolveFieldName(*definition, "", fieldName); ok {
+				field := definition.Fields[name]
+				field.Nillable = BoolFlag(false)
+				if fieldName == "Title" {
+					field.DefaultedOnCreate = BoolFlag(true)
+				}
+				definition.Fields[name] = field
+			}
+		}
 	case stringsEqualFold(definition.APIName, "Knowledge__DataCategorySelection"):
 		markFieldCreateable(definition, "ParentId")
 		markFieldCreateable(definition, "DataCategoryGroupName")
@@ -3164,6 +3181,8 @@ func canonicalFeatureName(feature string) string {
 		return "MultiCurrency"
 	case stringsEqualFold(feature, "Quotes"):
 		return "Quotes"
+	case stringsEqualFold(feature, "OrdersEnabled"):
+		return "OrdersEnabled"
 	case stringsEqualFold(feature, "OrderManagement"):
 		return "OrderManagement"
 	case stringsEqualFold(feature, "FieldService"):
