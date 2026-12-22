@@ -52,9 +52,10 @@ func TestJSONParserDiskCachePayloadIdentity(t *testing.T) {
 		t.Fatalf("debug runtime digest %s", got)
 	}
 	// Even an empty org contributes its gob schema descriptors, including
-	// FlowRule.ProcessRegistrationOrder added with startup cache version 24.
+	// FlowRule.ProcessRegistrationOrder (version 24) and
+	// MetadataRegistry.OrdersOutsideProject (version 25).
 	got := fmt.Sprintf("%x", sha256.Sum256(data))
-	if got != "cba081c280f1884700a8d5fcb69d1beeeae698a3b095dbd71af403a9f224e18f" {
+	if got != "faa7fc143e73bc9bf0d9a984fdbf476323eb533333123d4bd2ff662aaa0b5d25" {
 		t.Fatalf("disk payload digest %s", got)
 	}
 }

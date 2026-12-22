@@ -20,6 +20,8 @@ type semaDeclarationPositions struct {
 	lines      apexast.LineMap
 	names      map[semaDeclarationPositionKey]diagnostic.Range
 	fieldTypes map[int]diagnostic.Range
+	// fieldTypeStarts also covers generic, array and qualified field types.
+	fieldTypeStarts map[int]int
 }
 
 func (s *semaSources) declarationPositionsForType(typ typesys.TypeSymbol) (*semaDeclarationPositions, bool) {
@@ -36,6 +38,8 @@ func (s *semaSources) declarationPositionsForType(typ typesys.TypeSymbol) (*sema
 		lines:      apexast.NewLineMap(source),
 		names:      make(map[semaDeclarationPositionKey]diagnostic.Range),
 		fieldTypes: make(map[int]diagnostic.Range),
+
+		fieldTypeStarts: make(map[int]int),
 	}
 	positions.index(apexast.ParseSourceAST(typ.File, source).Nodes)
 	if s.declarationPositions == nil {
@@ -67,16 +71,26 @@ func (p *semaDeclarationPositions) index(nodes []apexast.ASTNode) {
 // same declaration shares one type token.
 func (p *semaDeclarationPositions) indexFieldType(nodes []apexast.ASTNode) {
 	var typeRange diagnostic.Range
+	typeStart := -1
 	for _, node := range nodes {
 		switch node.Kind {
 		case "type_identifier":
 			if p.validToken(node.Range) {
 				typeRange = p.tokenRange(node.Range.Start.Offset, node.Range.End.Offset)
+				typeStart = node.Range.Start.Offset
 			}
 		case "variable_declarator":
 			offset := node.Range.Start.Offset
+			if typeStart >= 0 {
+				p.fieldTypeStarts[offset] = typeStart
+			}
 			if typeRange.End.Offset > 0 && typeRange.End.Offset <= offset {
 				p.fieldTypes[offset] = typeRange
+			}
+		case "modifiers", "line_comment", "block_comment", ",", ";":
+		default:
+			if typeStart < 0 && p.validToken(node.Range) {
+				typeStart = node.Range.Start.Offset
 			}
 		}
 	}

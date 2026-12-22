@@ -181,12 +181,27 @@ func compileGateMetadataError(diag diagnostic.Diagnostic) bool {
 	return strings.HasSuffix(strings.ToLower(diag.File), "-meta.xml") || diag.Code == "GLADESEMA_VERSION"
 }
 
+// compileGateComponentError reports a metadata component the org rejects on
+// its own (gladecli.deployedComponents). The classes compile without it, and
+// a class that fails for its absence has its own error and its own dependents
+// (deployed_components/deploy.tsv, EaAddrDep).
+func compileGateComponentError(diag diagnostic.Diagnostic) bool {
+	switch diag.Code {
+	case "GLADEPROJECT008", "GLADEPROJECT009", "GLADEPROJECT010", "GLADEPROJECT011", "GLADEPROJECT012":
+		return true
+	}
+	return false
+}
+
 // attribute groups error diagnostics by compile unit. It reports false when
 // any error belongs to no project class file or is a metadata error.
 func (units compileGateUnits) attribute(diagnostics []diagnostic.Diagnostic) (map[string][]diagnostic.Diagnostic, bool) {
 	byFile := make(map[string][]diagnostic.Diagnostic)
 	for _, diag := range diagnostics {
 		if diag.Severity != diagnostic.Error {
+			continue
+		}
+		if compileGateComponentError(diag) {
 			continue
 		}
 		if diag.File == "" || compileGateMetadataError(diag) {
@@ -298,7 +313,7 @@ func (g *compileGate) exclude(index typesys.Index, units compileGateUnits, byFil
 	// the normal supertype/closure analysis, even when every file has errors.
 	if compileGateAllOwnErrors(units, byFile) {
 		for _, file := range units.order {
-			g.excludeRoot(units, file, byFile[file])
+			g.excludeRoot(units, file, byFile[file], sources)
 		}
 		return true
 	}
@@ -373,7 +388,7 @@ func (g *compileGate) exclude(index typesys.Index, units compileGateUnits, byFil
 		if len(diags) == 0 {
 			diags = byFile[file]
 		}
-		g.excludeRoot(units, file, diags)
+		g.excludeRoot(units, file, diags, sources)
 		frontier = units.appendTypeTargets(frontier, file)
 	}
 	// spread excludes the dependents of the frontier, nearest first, so each
@@ -450,9 +465,9 @@ func (units compileGateUnits) hasSavedSignatureMismatch(file string, diag diagno
 	return ok && filepath.Clean(owner.File) != file
 }
 
-func (g *compileGate) excludeRoot(units compileGateUnits, file string, diags []diagnostic.Diagnostic) {
+func (g *compileGate) excludeRoot(units compileGateUnits, file string, diags []diagnostic.Diagnostic, sources *sourceCache) {
 	g.excludedFiles[file] = true
-	g.rootProblems[file] = indexCompileError(diags).Error()
+	g.rootProblems[file] = indexCompileError(savedBodyDiagnostics(diags, sources)).Error()
 	for _, diag := range diags {
 		if units.hasSavedSignatureMismatch(file, diag) {
 			if g.signatureInvalidations == nil {

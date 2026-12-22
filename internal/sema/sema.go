@@ -24,12 +24,12 @@ import (
 // SemanticABI identifies the behavior of semantic diagnostics, inference,
 // visibility, and exported types. Any change to those behaviors must bump this
 // value so persisted semantic results fail closed.
-const SemanticABI = "sema-v108"
+const SemanticABI = "sema-v109"
 
 // PlatformABI identifies the built-in Salesforce platform model consumed by
 // semantic analysis. Changes to built-in signatures, aliases, or visibility
 // must bump this value so persisted semantic results fail closed.
-const PlatformABI = "salesforce-platform-v85"
+const PlatformABI = "salesforce-platform-v86"
 
 type Result struct {
 	Project     typesys.ProjectInfo      `json:"project"`
@@ -86,6 +86,9 @@ type Analyzer struct {
 	visualforcePageNames               map[string]bool
 	visualforcePagesKnown              bool
 	sources                            *semaSources
+	// recoveredStatements holds, by file and offset, the statements whose
+	// contract problems the recovery of a broken query replaces.
+	recoveredStatements map[string]map[int]bool
 	// typeMemberState is the member model the last diagnostic analysis built.
 	// A caller that runs a later pass over the same index reads it instead of
 	// building another.
@@ -351,11 +354,14 @@ func (a *Analyzer) analyzeInContext(index typesys.Index, opts AnalyzeOptions, re
 		result.Diagnostics = append(result.Diagnostics, a.checkInheritanceContractsWithView(index, typeMemberView, recorder)...)
 		result.Diagnostics = append(result.Diagnostics, a.checkSchemaReferences(index)...)
 		queryStarted := recorder.beginPhase()
-		result.Diagnostics = mergeQueryDiagnostics(index, result.Diagnostics, a.checkQuerySemantics(index))
+		queryDiagnostics := a.checkQuerySemantics(index)
+		result.Diagnostics = a.dropRecoveredStatementProblems(result.Diagnostics)
+		result.Diagnostics = mergeQueryDiagnostics(index, a.dropAssignmentBesideRejectedQuery(index, result.Diagnostics, queryDiagnostics), queryDiagnostics)
 		if recorder != nil {
 			recorder.endPhase(&recorder.counters.QuerySemantics, queryStarted)
 		}
 		result.Diagnostics = mergeReceiverNamedDiagnostics(result.Diagnostics, a.receiverNamedDiagnostics(index, typeMemberView))
+		result.Diagnostics = a.settleRunAsArguments(index, result.Diagnostics)
 		result.Diagnostics = nativeLifecycleDiagnostics(index, result.Diagnostics, typeMemberState, a.sources)
 		if indexHasSourceBackedDependency(index) {
 			result.Diagnostics = downgradeSourceDependencySemanticDiagnostics(index, result.Diagnostics, a, typeMemberView)
@@ -374,6 +380,7 @@ func (a *Analyzer) analyzeInContext(index typesys.Index, opts AnalyzeOptions, re
 				return positionedRetirement(d) && failed[d.File]
 			})
 		}
+		result.Diagnostics = classFileNameBesideOtherErrors(result.Diagnostics)
 	}
 
 	result.Summary = Summary{
@@ -1793,6 +1800,28 @@ func returnTypeDiagnostic(typ typesys.TypeSymbol, member typesys.MemberSymbol, d
 		File:     typ.File,
 		Range:    semaRange(source, start, end),
 	}
+}
+
+// missingReturnDiagnostic reports a body whose end can be reached. Native names
+// it at the method or property name.
+// NATIVE unreachable_statement/deploy.tsv HnM*, HnG*.
+func missingReturnDiagnostic(typ typesys.TypeSymbol, member typesys.MemberSymbol, detail, source string) diagnostic.Diagnostic {
+	start, end := member.Range.Start.Offset, member.Range.End.Offset
+	d := returnTypeDiagnostic(typ, member, detail, start, end, source)
+	d.NativeMessage = "Missing return statement required return type: " + strings.TrimSpace(member.Type)
+	if start < 0 || start >= end || end > len(source) {
+		return d
+	}
+	name, _, _ := strings.Cut(member.Name, ".")
+	header := maskSemaBindingText(source[start:end], newSemaCodeSpans(source[start:end]))
+	named, err := regexp.Compile(`(?i)(?:^|[\s>\]])(` + regexp.QuoteMeta(name) + `)\s*[({]`)
+	if err != nil {
+		return d
+	}
+	if match := named.FindStringSubmatchIndex(header); match != nil {
+		d.NativePosition = &semaRange(source, start+match[2], start+match[3]).Start
+	}
+	return d
 }
 
 type semaBodyExpressionScan struct {

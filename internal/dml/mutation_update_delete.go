@@ -129,6 +129,9 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	if err := validateFields(object.Definition, e.Org.Namespace, record, existing); err != nil {
 		return err
 	}
+	if err := validatePermissionSetAPIName(objectName, record); err != nil {
+		return err
+	}
 	if err := e.validateUpdateReferences(object.Definition, record); err != nil {
 		return err
 	}

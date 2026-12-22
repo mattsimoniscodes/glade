@@ -288,6 +288,12 @@ func (vm *VM) incrementLimit(name string, delta int) error {
 		vm.limits.DMLStatements += delta
 		return vm.checkLimit(name, vm.limits.DMLStatements, vm.limitCaps.DMLStatements)
 	case "dmlRows":
+		if delta > 0 {
+			// Each DML statement that submits rows uses at least a millisecond
+			// of native CPU time (dml_cpu_time/org.tsv). A reading rounds a
+			// started first millisecond up, so finish that one first.
+			vm.cpuBudgetUsed = max(vm.cpuBudgetUsed, cpuBudgetUnitsPerMillisecond) + cpuBudgetUnitsPerMillisecond
+		}
 		return vm.incrementRowLimit(name, &vm.limits.DMLRows, delta, vm.limitCaps.DMLRows)
 	case "heapSize":
 		vm.limits.HeapSize += delta
@@ -413,7 +419,8 @@ func (vm *VM) queueableJobLimit() int {
 
 // CPU samples use a deterministic estimate of Apex work, rather than host
 // elapsed or interpreter CPU time. Each instruction, loop iteration and
-// existing SOQL/DML row charge contributes one microsecond. This preserves
+// existing SOQL/DML row charge contributes one microsecond, and each DML
+// statement that submits rows one millisecond. This preserves
 // work-based progress without charging host waits, unrelated goroutines or
 // differences in interpreter speed. Native CPU milliseconds are not emulated.
 // Sampling and governor enforcement both use the resulting milliseconds.

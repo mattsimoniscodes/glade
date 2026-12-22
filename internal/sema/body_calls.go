@@ -2632,7 +2632,7 @@ func semaBatchableIterableScopeCaptured(itemType, scopeType string) bool {
 	return false
 }
 
-// Render the captured start contract and Batchable<Object> execute diagnostics.
+// Render the captured start, execute and finish contract diagnostics.
 func semaBatchableContractNativeMessage(className, itemType, methodName string) string {
 	if strings.EqualFold(methodName, "finish") {
 		return "Class " + className + " must implement the method: void Database.Batchable<" + itemType + ">.finish(Database.BatchableContext)"
@@ -2640,10 +2640,10 @@ func semaBatchableContractNativeMessage(className, itemType, methodName string) 
 	if strings.EqualFold(methodName, "start") {
 		return "Class " + className + " must implement the method: System.Iterable<" + itemType + "> Database.Batchable<" + itemType + ">.start(Database.BatchableContext)"
 	}
-	if !strings.EqualFold(methodName, "execute") || !sameSemaSignatureType(itemType, "Object") {
+	if !strings.EqualFold(methodName, "execute") {
 		return ""
 	}
-	return "Class " + className + " must implement the method: void Database.Batchable<Object>.execute(Database.BatchableContext, List<Object>)"
+	return "Class " + className + " must implement the method: void Database.Batchable<" + itemType + ">.execute(Database.BatchableContext, List<" + itemType + ">)"
 }
 
 // Database.QueryLocator converts to Iterable<Object> as a return (PB04, and

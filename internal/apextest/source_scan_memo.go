@@ -175,7 +175,7 @@ func standardFieldMatchesFromSource(source string) *standardFieldSourceMatches {
 	matches := &standardFieldSourceMatches{
 		childRefs:  projectChildRelationshipSourceReferences(source),
 		scanSource: scanSource,
-		typed:      apexTypedVariablePattern.FindAllStringSubmatch(scanSource, -1),
+		typed:      typedVariableMatches(scanSource),
 	}
 	hasCall := strings.Contains(scanSource, "(")
 	if hasCall && strings.Contains(scanSource, ")") {
@@ -208,6 +208,69 @@ func standardFieldMatchesFromSource(source string) *standardFieldSourceMatches {
 	matches.staticFields = dottedFieldReferenceMatches(scanSource)
 	matches.variableField = matches.staticFields
 	return matches
+}
+
+// typedVariableMatches returns the "Type name" pairs of source. A field that a
+// query selects, filters or sorts by can stand before a keyword the way a type
+// stands before a variable (SELECT Id,Other__c FROM Parent__c), and naming that
+// field does not declare an object. Inside a query only the names that can hold
+// an object count.
+func typedVariableMatches(source string) [][]string {
+	queries := apexInlineQueryStartPattern.FindAllStringIndex(source, -1)
+	if len(queries) == 0 {
+		return apexTypedVariablePattern.FindAllStringSubmatch(source, -1)
+	}
+	var matches [][]string
+	queryEnd, next := 0, 0
+	for _, offsets := range apexTypedVariablePattern.FindAllStringSubmatchIndex(source, -1) {
+		typeStart := offsets[2]
+		for next < len(queries) && queries[next][0] < typeStart {
+			if queries[next][0] >= queryEnd {
+				queryEnd = inlineQueryEnd(source, queries[next][0])
+			}
+			next++
+		}
+		if typeStart < queryEnd && !queryNamesObjectAt(source, typeStart) {
+			continue
+		}
+		matches = append(matches, []string{
+			source[offsets[0]:offsets[1]], source[offsets[2]:offsets[3]], source[offsets[4]:offsets[5]],
+		})
+	}
+	return matches
+}
+
+// inlineQueryEnd returns the offset of the bracket that closes the query opened
+// at start, or the end of source. A bind expression can hold brackets itself.
+func inlineQueryEnd(source string, start int) int {
+	depth := 0
+	for i := start; i < len(source); i++ {
+		switch source[i] {
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return len(source)
+}
+
+// queryNamesObjectAt reports whether the name at start follows a query keyword
+// that takes an object: FROM, RETURNING, or WHEN in a TYPEOF clause.
+func queryNamesObjectAt(source string, start int) bool {
+	end := start
+	for end > 0 && strings.IndexByte(" \t\r\n", source[end-1]) >= 0 {
+		end--
+	}
+	wordStart := end
+	for wordStart > 0 && isApexIdentifierPart(source[wordStart-1]) {
+		wordStart--
+	}
+	word := source[wordStart:end]
+	return strings.EqualFold(word, "FROM") || strings.EqualFold(word, "RETURNING") || strings.EqualFold(word, "WHEN")
 }
 
 // dottedFieldReferenceMatches follows the field scanner's ASCII identifier
