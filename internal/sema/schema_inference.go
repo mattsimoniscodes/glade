@@ -27,6 +27,7 @@ func enrichIndexWithProjectReferencedSchemaFieldsWithSources(index typesys.Index
 	objects = slices.DeleteFunc(objects, func(object schema.Object) bool { return object.WithheldFieldsOnly })
 	ctx := newSemaProjectReferencedSchemaContext(objects, index.Project.Namespace)
 	ctx.orgShapeFeatures = index.OrgShapeFeatures
+	ctx.customSchemaClosed = index.CustomSchemaClosed
 	seenSources := make(map[string]bool)
 	for _, typ := range index.Types {
 		if skipProjectDiagnosticType(typ) || typ.File == "" {
@@ -259,6 +260,7 @@ type semaProjectReferencedSchemaContext struct {
 	childRelationshipTargetSet map[string]map[string]struct{}
 	inferObjectReferences      bool
 	orgShapeFeatures           []string
+	customSchemaClosed         bool
 	// ownedFields marks objects whose Fields slice this context has copied.
 	// The incoming index is shared, so the first write to an object clones it.
 	ownedFields map[int]bool
@@ -361,6 +363,9 @@ func (ctx *semaProjectReferencedSchemaContext) schemaObjectIndex(name string, cr
 	}
 	// Local custom metadata types must come from metadata, not Apex references.
 	if semaHasAPISuffixFold(name, "__mdt") && !semaIsExternalManagedPackageAPIName(ctx.namespace, name) {
+		return 0, false
+	}
+	if ctx.customSchemaClosed && strings.Contains(name, "__") {
 		return 0, false
 	}
 	ctx.objects = append(ctx.objects, schema.Object{Name: name, Partial: true})
@@ -945,7 +950,7 @@ func semaRecordProjectReferencedSchemaFieldWithType(ctx *semaProjectReferencedSc
 			return
 		}
 	}
-	if !ctx.allowsFieldInference(ctx.objects[idx].Name) {
+	if !ctx.allowsFieldInference(ctx.objects[idx].Name) || ctx.customSchemaClosed && semaCustomFieldName(fieldName) {
 		return
 	}
 	if fieldType == "" {
@@ -970,6 +975,8 @@ func semaRecordProjectReferencedLookupSchemaField(ctx *semaProjectReferencedSche
 	parentIdx, parentOK := ctx.schemaObjectIndex(parentObjectName, semaProjectReferencedSchemaObjectLikeName(parentObjectName))
 	if parentOK {
 		parentObjectName = ctx.objects[parentIdx].Name
+	} else if ctx.customSchemaClosed {
+		return
 	}
 	if ctx.schemaNameIsChildRelationship(ctx.objects[idx].Name, fieldName) {
 		return
@@ -987,7 +994,7 @@ func semaRecordProjectReferencedLookupSchemaField(ctx *semaProjectReferencedSche
 			return
 		}
 	}
-	if !ctx.allowsFieldInference(ctx.objects[idx].Name) {
+	if !ctx.allowsFieldInference(ctx.objects[idx].Name) || ctx.customSchemaClosed && semaCustomFieldName(fieldName) {
 		return
 	}
 	ctx.objects[idx].Fields = semaProjectReferencedUpsertSchemaField(ctx.ownFields(idx), schema.Field{
