@@ -5191,6 +5191,9 @@ System.runAs(u) {
 	}
 }
 
+// Every field of an object the user cannot read is inaccessible, Id and
+// RecordTypeId included: NATIVE custom_profile_access/org.tsv L2Desc p8,
+// Standard Platform User on Opportunity, istest 50.0-68.0.
 func TestExecStandardPlatformUserCannotReadCase(t *testing.T) {
 	program, err := CompileAnonymous(`
 Profile p = [SELECT Id FROM Profile WHERE Name = 'Standard Platform User'];
@@ -5208,7 +5211,7 @@ User u = new User(
 insert u;
 	System.runAs(u) {
 		System.assertEquals(false, Case.SObjectType.getDescribe().isAccessible());
-		System.assertEquals(true, Case.RecordTypeId.getDescribe().isAccessible());
+		System.assertEquals(false, Case.RecordTypeId.getDescribe().isAccessible());
 		System.assertEquals(false, Case.CaseNumber.getDescribe().isAccessible());
 	}
 `)
