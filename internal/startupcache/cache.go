@@ -26,8 +26,13 @@ import (
 
 // Version 24 invalidates snapshots from both version 23 branches. Rebuilt
 // snapshots exclude rejected custom metadata batches and include administrator
-// grants and Process Builder registration order.
-const Version = 24
+// grants and Process Builder registration order. Version 25 adds
+// MetadataRegistry.OrdersOutsideProject, the Orders capability retained while a
+// project overrides Orders. Version 26 adds Param.Final, without which a
+// restored method would accept a write to a final parameter, and
+// the source positions compiled programs gained (TokenPos, OperatorPos and
+// TrimmedLines). It drops Record.ReadOnlyChildLookup.
+const Version = 26
 
 const manifestSchemaVersion = 1
 
@@ -36,6 +41,8 @@ const manifestSchemaVersion = 1
 // Generation 40 requires PersonAccount record type validation and retains
 // the source line heap sizes added in generation 39.
 // Generation 41 rebuilds snapshots with custom object deployment ordinals.
+// Generation 44 rebuilds snapshots with final method parameters and trimmed
+// source lines.
 const DAPCacheVersion = Version + 18
 
 // SubdirTest is the on-disk cache directory used by glade test.
