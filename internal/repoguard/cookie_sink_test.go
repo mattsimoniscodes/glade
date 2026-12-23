@@ -7,13 +7,11 @@ import (
 	"testing"
 )
 
-// Visualforce cookie flags come from Apex. The public playground, loopback
-// Slack preview and loopback owner sign-in session flags are pinned below. The
-// owner sign-in serves plain HTTP on a loopback address, so it has no Secure.
+// Visualforce cookie flags come from Apex. The public playground and loopback
+// Slack preview session flags are pinned below.
 const cookieSinkFile = "internal/server/visualforce.go"
 const publicCookieSinkFile = "internal/playground/public_sessions.go"
 const slackCookieSinkFile = "internal/server/slack_preview.go"
-const ownerCookieSinkFile = "internal/server/owner_browser_link.go"
 
 // cookieSinkScope reports whether the cookie-sink review scans rel: every
 // non-test Go file of the working tree except the directories its walk
@@ -41,10 +39,10 @@ type cookieSinkFileScan struct {
 func cookieSinkScanFile(rel string, file *ast.File) ([]string, *cookieSinkFileScan) {
 	var sink *cookieSinkFileScan
 	sameSite := "SameSiteLaxMode"
-	if rel == publicCookieSinkFile || rel == slackCookieSinkFile || rel == ownerCookieSinkFile {
+	if rel == publicCookieSinkFile || rel == slackCookieSinkFile {
 		sink = &cookieSinkFileScan{}
 	}
-	if rel == slackCookieSinkFile || rel == ownerCookieSinkFile {
+	if rel == slackCookieSinkFile {
 		sameSite = "SameSiteStrictMode"
 	}
 	var uses []string
@@ -79,9 +77,7 @@ func cookieSinkScanFile(rel string, file *ast.File) ([]string, *cookieSinkFileSc
 						}
 					}
 					_, hasDomain := flags["Domain"]
-					secure := flags["Secure"] || rel == ownerCookieSinkFile
-					hostOnly := rel == publicCookieSinkFile || !hasDomain
-					sink.safe = secure && flags["HttpOnly"] && flags["SameSite"] && hostOnly
+					sink.safe = flags["Secure"] && flags["HttpOnly"] && flags["SameSite"] && (rel != slackCookieSinkFile || !hasDomain)
 				}
 			}
 		}
@@ -118,7 +114,7 @@ func TestResponseCookieSinksAreReviewed(t *testing.T) {
 	for _, use := range found {
 		if strings.HasPrefix(use, cookieSinkFile+":") {
 			visualforceFound = true
-		} else if !strings.HasPrefix(use, publicCookieSinkFile+":") && !strings.HasPrefix(use, slackCookieSinkFile+":") && !strings.HasPrefix(use, ownerCookieSinkFile+":") {
+		} else if !strings.HasPrefix(use, publicCookieSinkFile+":") && !strings.HasPrefix(use, slackCookieSinkFile+":") {
 			t.Errorf("unreviewed response cookie sink %s", use)
 		}
 	}
@@ -128,7 +124,6 @@ func TestResponseCookieSinksAreReviewed(t *testing.T) {
 	for _, policy := range []struct{ file, flags string }{
 		{publicCookieSinkFile, "Secure, HttpOnly and SameSite=Lax"},
 		{slackCookieSinkFile, "Secure for TLS, HttpOnly, host-only scope and SameSite=Strict"},
-		{ownerCookieSinkFile, "HttpOnly, host-only scope and SameSite=Strict"},
 	} {
 		sink := sessions[policy.file]
 		if sink == nil || sink.literals != 1 || sink.setCookieCalls != 1 || !sink.safe {

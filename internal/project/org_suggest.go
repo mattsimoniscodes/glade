@@ -127,6 +127,7 @@ func SuggestOrgSetup(root string) []OrgSetupSuggestion {
 	files := map[string][]string{}
 	permSets := map[string]bool{}
 	var permSetFiles []string
+	var paths []string
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -144,38 +145,35 @@ func SuggestOrgSetup(root string) []OrgSetupSuggestion {
 		if !suggestScannable(name) {
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil || info.Size() > suggestMaxFileBytes {
+		if info, err := d.Info(); err != nil || info.Size() > suggestMaxFileBytes {
 			return nil
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return nil
-		}
-		text := string(data)
-		if ext := strings.ToLower(filepath.Ext(name)); ext == ".cls" || ext == ".trigger" {
-			text = stripApexComments(text)
-		}
-		rel, relErr := filepath.Rel(root, path)
-		if relErr != nil {
-			rel = path
-		}
-		rel = filepath.ToSlash(rel)
-		scan := setupEvidenceScan{raw: text, metadata: strings.HasSuffix(name, ".xml")}
-		for _, rule := range featureEvidenceRules {
-			if anyDeclared(declared, rule.covered) {
-				continue
-			}
-			rule.customPersonFields = customPersonFields
-			if scan.matches(rule) {
-				files[rule.feature] = append(files[rule.feature], rel)
-			}
-		}
-		if strings.HasSuffix(name, ".cls") && strings.Contains(text, "PermissionSetAssignment") {
-			permSetFiles = append(permSetFiles, rel+"\x00"+text)
-		}
+		paths = append(paths, path)
 		return nil
 	})
+	rules := make([]featureEvidence, 0, len(featureEvidenceRules))
+	for _, rule := range featureEvidenceRules {
+		if !anyDeclared(declared, rule.covered) {
+			rule.customPersonFields = customPersonFields
+			rules = append(rules, rule)
+		}
+	}
+	for i, found := range scanSetupFiles(paths, rules, os.ReadFile) {
+		if len(found.features) == 0 && found.permissionSetSource == "" {
+			continue
+		}
+		rel, relErr := filepath.Rel(root, paths[i])
+		if relErr != nil {
+			rel = paths[i]
+		}
+		rel = filepath.ToSlash(rel)
+		for _, feature := range found.features {
+			files[feature] = append(files[feature], rel)
+		}
+		if found.permissionSetSource != "" {
+			permSetFiles = append(permSetFiles, rel+"\x00"+found.permissionSetSource)
+		}
+	}
 
 	var out []OrgSetupSuggestion
 	var newFeatures []string

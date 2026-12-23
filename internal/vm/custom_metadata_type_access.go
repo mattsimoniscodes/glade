@@ -7,9 +7,10 @@ import (
 )
 
 // A runAs user reaches a custom metadata type only through a Custom Metadata
-// Types grant of an assigned permission set or of the profile, or through the
-// administrator's View All Data (native rows share_mdt_profile_grant for a
-// custom profile). The grant covers every field of the type,
+// Types grant of an assigned permission set or of the profile (native rows
+// share_mdt_profile_grant for a custom profile), or through Customize
+// Application; View All Data and Modify All Data open none (native rows
+// custom_profile_access L2Vad v0, v3 to v6). The grant covers every field of the type,
 // MasterLabel, DeveloperName and custom fields alike; field permissions play
 // no part. Without the grant the type is not accessible, the describe reports
 // false for the type and every field, and a USER_MODE query raises
@@ -28,14 +29,14 @@ func (vm *VM) customMetadataTypeAccess(objectName string) (granted, applicable b
 	if !ok || !storage.IsCustomMetadataDefinition(vm.Org.Objects[canonical].Definition) {
 		return false, false
 	}
-	if vm.currentUserBypassesRecordSharing() {
-		return true, true
-	}
 	user := vm.executionUser
 	if vm.testContext.CurrentUser.Kind != "" {
 		user = vm.testContext.CurrentUser
 	}
 	profileSet := vm.profileOwnedPermissionSetID(stringField(user, "ProfileId"))
+	if vm.currentUserProfileName(user) == "System Administrator" || vm.customSettingManagementPermission(user, profileSet) {
+		return true, true
+	}
 	sources := []string{}
 	if profileSet != "" {
 		sources = append(sources, profileSet)
