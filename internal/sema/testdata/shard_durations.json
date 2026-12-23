@@ -3244,7 +3244,7 @@
    "durationMillis": 20
   },
   {
-   "name": "TestInheritanceContractsRequireAbstractImplementationOverrideFromAPIVersion62",
+   "name": "TestInheritanceContractsRequireAbstractImplementationOverride",
    "durationMillis": 100
   },
   {

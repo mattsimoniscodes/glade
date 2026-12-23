@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +67,19 @@ func marshalHistoricalSpreadBaseline(t *testing.T, org OrgState, completeSHA str
 	// recorded exactly on the installed objects with captured REST field facets,
 	// then compare every other byte against the original pins.
 	stripRESTFacetProvenance(t, org)
+
+	// The pins also predate UserRole.PortalRole, User.IsPortalEnabled and
+	// User.PortalRole leaving the plain Developer shape. Check they are absent,
+	// then restore the catalog fields so every other byte still compares
+	// against the original pins.
+	// NATIVE userrole_portal_fields_plain_developer internal/apextest/testdata/conformance/userrole_portal_fields_plain_developer/org.tsv:2-20 anonymous 50.0-68.0
+	restoreHistoricalPortalFields(t, org)
+
+	// The pins also predate the captured ExtlRecShrStagedRecord columns.
+	stripStagedRecordColumns(t, org)
+
+	// The pins also predate two captured TimeSheetEntry fields.
+	stripTimeSheetEntryAdditions(t, org)
 
 	complete, err := marshalSpreadBaseline(t, org)
 	if err != nil {
@@ -155,6 +170,107 @@ func stripRESTFacetProvenance(t *testing.T, org OrgState) {
 		object.Definition.Metadata = maps.Clone(object.Definition.Metadata)
 		delete(object.Definition.Metadata, standardRESTConfiguredFields)
 		org.Objects[name] = object
+	}
+}
+
+// stripStagedRecordColumns checks and removes the ExtlRecShrStagedRecord
+// columns and the required parent reference that
+// staged_record_columns/org.tsv captures (istest 67.0 and 68.0), so every other
+// byte still compares against the original pins. org.Objects must already be a
+// clone owned by the caller.
+func stripStagedRecordColumns(t *testing.T, org OrgState) {
+	t.Helper()
+	const object = "ExtlRecShrStagedRecord"
+	staged, ok := org.Objects[object]
+	if !ok {
+		return
+	}
+	staged.Definition.Fields = maps.Clone(staged.Definition.Fields)
+	for _, column := range platformChildColumns[object] {
+		want, ok := column.field(object)
+		if !ok {
+			t.Fatalf("%s.%s has no saved describe detail", object, column.name)
+		}
+		if got := staged.Definition.Fields[column.name]; !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s.%s = %+v, want %+v", object, column.name, got, want)
+		}
+		delete(staged.Definition.Fields, column.name)
+	}
+	for _, edge := range platformChildEdgeFields[object] {
+		field := staged.Definition.Fields[edge.name]
+		if want := edge.name == "ParentRecordId"; field.Required != want {
+			t.Fatalf("%s.%s required=%t, want %t", object, edge.name, field.Required, want)
+		}
+		field.Required = false
+		staged.Definition.Fields[edge.name] = field
+	}
+	org.Objects[object] = staged
+}
+
+// stripTimeSheetEntryAdditions checks and removes TimeSheetEntry.Category and
+// ReferenceRecordId, so every other byte still compares against the original
+// pins. org.Objects must already be a clone owned by the caller.
+//
+// NATIVE TimeSheetEntry internal/apextest/testdata/conformance/standard_catalog_additions/org.tsv
+func stripTimeSheetEntryAdditions(t *testing.T, org OrgState) {
+	t.Helper()
+	const object = "TimeSheetEntry"
+	entry, ok := org.Objects[object]
+	if !ok {
+		return
+	}
+	entry.Definition.Fields = maps.Clone(entry.Definition.Fields)
+	if got := entry.Definition.Fields["Category"]; got.Type != FieldPicklist {
+		t.Fatalf("%s.Category = %+v, want the captured picklist", object, got)
+	}
+	reference := entry.Definition.Fields["ReferenceRecordId"]
+	targets := slices.Sorted(slices.Values(reference.ReferenceTo))
+	if reference.Type != FieldReference || !slices.Equal(targets, []string{"ResourceAbsence", "Shift"}) {
+		t.Fatalf("%s.ReferenceRecordId = %+v, want the captured lookup", object, reference)
+	}
+	delete(entry.Definition.Fields, "Category")
+	delete(entry.Definition.Fields, "ReferenceRecordId")
+	entry.Definition.Relations = slices.DeleteFunc(slices.Clone(entry.Definition.Relations), func(relation Relationship) bool {
+		return relation.Field == "ReferenceRecordId"
+	})
+	org.Objects[object] = entry
+}
+
+// restoreHistoricalPortalFields puts the unshaped catalog portal fields
+// (UserRole.PortalRole, User.IsPortalEnabled and User.PortalRole) back into a
+// plain Developer org in place. Any other org shape keeps the fields, so they
+// must still be present and are left unchanged. org.Objects must already be a
+// clone owned by the caller.
+func restoreHistoricalPortalFields(t *testing.T, org OrgState) {
+	t.Helper()
+	plain := org.HasFeatureReadOnly(project.PlainDeveloperObjectShape)
+	for _, portal := range []struct{ object, field string }{
+		{"UserRole", "PortalRole"}, {"User", "IsPortalEnabled"}, {"User", "PortalRole"},
+	} {
+		name := portal.object + "." + portal.field
+		state, ok := org.Objects[portal.object]
+		if !ok {
+			continue
+		}
+		_, present := state.Definition.Fields[portal.field]
+		if !plain {
+			if !present {
+				t.Fatalf("%s is missing outside the plain Developer shape", name)
+			}
+			continue
+		}
+		if present {
+			t.Fatalf("plain Developer org still holds %s", name)
+		}
+		catalog := NewOrgState()
+		EnsureStandardObject(&catalog, portal.object)
+		field, ok := catalog.Objects[portal.object].Definition.Fields[portal.field]
+		if !ok {
+			t.Fatalf("unshaped catalog lacks %s", name)
+		}
+		state.Definition.Fields = maps.Clone(state.Definition.Fields)
+		state.Definition.Fields[portal.field] = field
+		org.Objects[portal.object] = state
 	}
 }
 

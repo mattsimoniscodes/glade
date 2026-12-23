@@ -54,6 +54,7 @@ var spreadCoreComparisonOnly = map[string]bool{
 	"ProcessExceptionEvent":                true,
 	"Promotion":                            true, // Availability and permission checks for an already resolved object.
 	"ScorecardAssociation":                 true,
+	"TimeSheetEntry":                       true, // Its unnamed child relationship compares an already resolved name.
 	"ScorecardMetric":                      true,
 	"ScorecardShare":                       true,
 	"WorkType":                             true,

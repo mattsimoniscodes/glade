@@ -171,8 +171,12 @@ type standardFeatureDescribeBundle struct {
 
 // The Salesforce Object Reference gives the introduction versions for these
 // lookups. The standard-lookup-field-membership capture records the older
-// callers that cannot see them. WorkCapacityLimit and WorkCapacityUsage
-// were introduced with their ServiceTerritoryId field in API 59.0.
+// callers that cannot see them. WorkCapacityLimit was introduced with its
+// ServiceTerritoryId field in API 59.0. Saved WorkCapacityUsage tests and
+// anonymous Apex describe ServiceTerritoryId from API 55.0
+// (standard-lookup-field-membership/org.tsv:27 at 54.0;
+// nulls_order_required_lookup/org.tsv:1614 at 55.0;
+// capacity_describe_membership/org.tsv:2-4 anonymous 55.0-58.0).
 var standardFieldIntroductions = map[string]map[string]int{
 	"PermissionSetAssignment": {"ExpirationDate": 52, "IsActive": 52, "IsRevoked": 57},
 	// Saved Profile and PermissionSet describe controls bracket API 65.
@@ -185,7 +189,33 @@ var standardFieldIntroductions = map[string]map[string]int{
 	"ContractLineOutcome": {"RecordsetFilterCriteriaId": 58},
 	"WorkOrderLineItem":   {"ProductServiceCampaignItemId": 51},
 	"WorkCapacityLimit":   {"ServiceTerritoryId": 59},
-	"WorkCapacityUsage":   {"ServiceTerritoryId": 59},
+	"WorkCapacityUsage":   {"ServiceTerritoryId": 55},
+}
+
+// standardSourceFieldIntroductions holds compiled field references whose
+// first API differs from describe and dynamic access. Saved tests and
+// anonymous Apex describe WorkCapacityUsage.ServiceTerritoryId from 55
+// (capacity_describe_membership/org.tsv:2-4), but no native row compiles a
+// typed reference before 59, so source keeps the documented introduction.
+var standardSourceFieldIntroductions = map[string]map[string]int{
+	"WorkCapacityUsage": {"ServiceTerritoryId": 59},
+}
+
+// StandardSourceFieldVersion is StandardFeatureFieldVersion for a typed
+// field reference compiled from Apex source.
+func StandardSourceFieldVersion(object, field, api string) (bool, bool) {
+	for name, fields := range standardSourceFieldIntroductions {
+		if !strings.EqualFold(name, object) {
+			continue
+		}
+		for key, introduced := range fields {
+			if strings.EqualFold(key, field) {
+				major, ok := apexversion.Major(api)
+				return ok && major >= introduced, ok
+			}
+		}
+	}
+	return StandardFeatureFieldVersion(object, field, api)
 }
 
 var standardFeatureDescribeCache struct {
