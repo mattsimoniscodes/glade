@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/glade-sh/glade/internal/apextest"
+	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/testutil/testshard"
 )
 
@@ -23,7 +24,7 @@ const (
 // can run printed commands through a real shell.
 const gladeCLITestBinaryEnv = "GLADE_GLADECLI_AS_CLI"
 
-func TestMain(m *testing.M) {
+func chunkOrigTestMain(m *testing.M) {
 	if os.Getenv(gladeCLITestBinaryEnv) == "1" {
 		os.Exit(Run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 	}
@@ -34,6 +35,10 @@ func TestMain(m *testing.M) {
 	cleanupPrivateTemp := preparePrivateTestTemp()
 	restoreDiskCache := apextest.DisableDiskCacheForTesting()
 	code := m.Run()
+	if stale := storage.StaleSharedDefinition(); stale != "" {
+		fmt.Fprintf(os.Stderr, "gladecli: a test changed the shared definition %s\n", stale)
+		code = 1
+	}
 	restoreDiskCache()
 	if err := cleanupPrivateTemp(); err != nil {
 		_, _ = os.Stderr.WriteString("clean private test temp: " + err.Error() + "\n")

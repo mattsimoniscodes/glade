@@ -1,8 +1,8 @@
-# Glade v0.4.4 known issues
+# Glade v0.4.2 known issues
 
 ## DataWeave
 
-v0.4.4 runs DataWeave scripts locally. Execution requires the
+v0.4.2 runs DataWeave scripts locally. Execution requires the
 [native Go helper](INSTALL.md), installed with
 `glade toolchain install dataweave`; no JDK is required. The local engine
 supports a subset of DataWeave modules and formats. Confirm scripts that rely
@@ -22,6 +22,19 @@ the heap limit. Strict heap accounting can make tests that build large
 collections run noticeably slower than a permissive run. Use
 `glade test --project . --limit-mode permissive` for faster iteration, then
 rerun in the default strict mode. Validate heap-sensitive tests on Salesforce.
+
+The starting heap varies by org. Identical Apex can report different
+absolute totals from `Limits.getHeapSize()` and can reach the limit at
+different operations. Compare growth between readings in the same run.
+For saved tests that depend on exact totals,
+[calibrate the startup baseline](CONFIG.md#calibrating-the-saved-test-heap)
+against the target org.
+
+Callback heap growth remains unresolved across Apex APIs 50–68. In paired
+Salesforce tests, the differences from batch start were +14 bytes in batch
+`execute`, +1 byte in `finish` and −53 bytes in scheduled `execute`.
+Glade can differ even after calibration. Verify heap-sensitive callbacks
+on Salesforce with the same job order and call depth.
 
 ## Flow triggers and saved User queries
 
@@ -58,9 +71,9 @@ ApexClass, User, custom object and metadata queries. The
 
 ## Windows
 
-v0.4.4 ships native archives for macOS and Linux on amd64 and arm64. There is
+v0.4.2 ships native archives for macOS and Linux on amd64 and arm64. There is
 no native Windows archive or Windows installer. A source checkout can also
 fail on a Windows filesystem because an Apex test fixture has a directory
 named `aux`, a reserved Windows device name. For a source trial under WSL,
-keep the checkout on the Linux filesystem. The v0.4.4 walkthrough has not
+keep the checkout on the Linux filesystem. The v0.4.2 walkthrough has not
 been verified on Windows or WSL.

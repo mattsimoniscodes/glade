@@ -136,7 +136,8 @@ func runServerForOrg(ctx context.Context, args []string, w io.Writer, progressW 
 		org, err = orgForProject(root)
 		if err != nil {
 			var rejected *apextest.PersonRecordTypeReferenceError
-			if projectProvided || errors.As(err, &rejected) {
+			var parentMissing *apextest.RecordTypeParentObjectError
+			if projectProvided || errors.As(err, &rejected) || errors.As(err, &parentMissing) {
 				renderer.Finish(cliui.Result{OK: false, Label: "server failed"})
 				return err
 			}
@@ -529,12 +530,6 @@ func runPlayground(ctx context.Context, args []string, w io.Writer, progressW io
 		current, total = 3, 3
 	}
 	renderer.Render(cliui.Event{Kind: cliui.EventPhaseTick, Phase: "playground", Label: "Starting workbench", Current: current, Total: total})
-	if !noDB && !public && dbPath == filepath.Join(".glade", "playground", "org.sqlite") {
-		if err := createPlaygroundDatabaseFolder(filepath.Dir(dbPath)); err != nil {
-			renderer.Finish(cliui.Result{OK: false, Label: "playground failed"})
-			return err
-		}
-	}
 	handler := playground.NewServer(ws, playground.ServerOptions{
 		Version:             Version,
 		DBPath:              dbPath,
@@ -561,10 +556,6 @@ func runPlayground(ctx context.Context, args []string, w io.Writer, progressW io
 	}
 	defer owner.close()
 	url := playgroundURL(actualAddr, exampleID)
-	openTarget, err := owner.signInURL(url)
-	if err != nil {
-		return err
-	}
 	fmt.Fprintln(w, "Glade playground")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Started local browser workbench")
@@ -594,28 +585,9 @@ func runPlayground(ctx context.Context, args []string, w io.Writer, progressW io
 	}
 	renderer.Finish(cliui.Result{OK: true, Label: "playground ready"})
 	if openBrowser {
-		_ = openURL(openTarget)
+		_ = openURL(url)
 	}
 	return serveHTTPWithListener(ctx, listener, playgroundListenerHandler(handler, actualAddr, addr, owner.options))
-}
-
-// createPlaygroundDatabaseFolder makes the folder of the default database,
-// which a project has only after a managed workspace ran in it. A folder that
-// is already there is used as it is. Creating one does not follow a link that
-// leaves the current directory.
-func createPlaygroundDatabaseFolder(dir string) error {
-	if info, err := os.Stat(dir); err == nil && info.IsDir() {
-		return nil
-	}
-	root, err := os.OpenRoot(".")
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	if err := root.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create playground database folder %s: %w", filepath.ToSlash(dir), err)
-	}
-	return nil
 }
 
 // playgroundListenerHandler returns the handler the playground listener serves.
