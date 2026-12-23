@@ -200,6 +200,11 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 			return Null, newExceptionError("QueryException", "use countQuery() for [select count()...] queries")
 		}
 		if len(parsed.Aggregates) > 0 || len(parsed.GroupBy) > 0 {
+			if !cursor && !mapBinds {
+				if err := vm.userModeAggregateLocatorDenial(parsed, accessLevel); err != nil {
+					return Null, err
+				}
+			}
 			if !cursor && !mapBinds && accessLevel.Kind == ValueNull {
 				emptySumConstruction = vm.emptyReferenceSumLocatorConstruction(parsed) || vm.emptyReferenceSumCriteriaConstruction(parsed, query.Text)
 				if !emptySumConstruction {
@@ -264,7 +269,7 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 		return text, err
 	}
 	var querySource queryHandleSource
-	values, err := vm.executeSOQLRowsWithAccountingAndSource(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource)
+	values, err := vm.executeSOQLRowsWithSecurityDetails(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource, soqlExecutionOptions{accessLevelArgument: isDatabaseAccessLevelValue(accessLevel)})
 	if err != nil {
 		if mapBinds && !cursor && strings.EqualFold(mode, "USER_MODE") && vm.locatorScopeBindPrecedesDenial(err) {
 			if scopeErr := vm.userModeLocatorScopeBindError(query.Text); scopeErr != nil {
@@ -313,6 +318,26 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 		return Null, err
 	}
 	return handle, nil
+}
+
+// A locator over an aggregate query in USER_MODE reports the fields the user
+// cannot read before the queryMore() restriction, with WITH USER_MODE in the
+// text and with AccessLevel.USER_MODE (user_mode_access_modes Ag7Loc and
+// Ag7LocA, APIs 50.0 to 68.0).
+func (vm *VM) userModeAggregateLocatorDenial(query soql.Query, accessLevel Value) error {
+	mode := query.SecurityMode
+	if mode == "" && isDatabaseAccessLevelValue(accessLevel) {
+		mode = databaseAccessLevelSecurityMode(accessLevel)
+	}
+	if !strings.EqualFold(mode, "USER_MODE") || accessLevelPermissionSetID(accessLevel) != "" || vm.Org == nil {
+		return nil
+	}
+	objectName, ok := vm.resolveObjectName(query.Object)
+	if !ok || !vm.currentUserObjectPermissionWithScope(objectName, "isAccessible", "") {
+		return nil
+	}
+	err, _ := vm.userModeAccessScanError(query, objectName, false)
+	return err
 }
 
 // This isolated precedence candidate validates one missing scalar string
@@ -584,6 +609,7 @@ func (vm *VM) emptyReferenceSumLocatorConstruction(query soql.Query) bool {
 // R131/R188-R193: positions retain the creation-time IDs, while each retrieval
 // reads current stored fields and omits deleted rows. Returned rows are private.
 func (vm *VM) databaseQueryHandlePage(handle Value, snapshots []Value) (Value, error) {
+	vm.heapQuerySequence++
 	page := List(append([]Value(nil), snapshots...)...)
 	page.Type = "List<SObject>"
 	querySource := vm.Org
@@ -719,8 +745,10 @@ func (vm *VM) callQueryLocatorIterator(receiver Value, method string, args []Val
 		if err := vm.incrementLimit("queryRows", len(page.List)); err != nil {
 			return Null, receiver, false, true, err
 		}
+		written := vm.heapBoundNativeWrite(&receiver)
 		receiver.Fields["__values"] = page
 		receiver.Fields["__loaded"] = Bool(true)
+		written()
 		mutated = true
 	}
 	value, updated, advanced, handled, err := callIteratorMember(receiver, method, args)

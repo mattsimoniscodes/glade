@@ -137,6 +137,10 @@ func (vm *VM) childDescribeRelationshipVisible(parent, child string, relation st
 	if !storage.CustomPlatformChildFieldVisible(parent, child, relation.Field, api) {
 		return false
 	}
+	// A lookup the source version does not have gives its parent no child.
+	if visible, captured := storage.StandardFeatureFieldVersion(child, relation.Field, api); captured && !visible {
+		return false
+	}
 	// CD06A and CD06C establish the content edges on Account and ordinary custom objects.
 	switch strings.ToLower(relation.ChildRelationship) {
 	case "attachedcontentnotes", "contentdeliveries", "contentdocumentcontext", "contentversions", "userrelatedrecordcontents":

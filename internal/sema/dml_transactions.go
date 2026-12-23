@@ -12,6 +12,34 @@ import (
 
 const databaseDMLAsyncCallbackType = "Database.DmlAsyncCallback"
 
+// databaseDeleteFilterType is a type that the reference documents and no API
+// version has. delete_filter/org.tsv rejects each use of it at 50.0 to 68.0.
+const databaseDeleteFilterType = "Database.DeleteFilter"
+
+// absentDatabaseTypeName reports whether name spells a type that the platform
+// Database lacks, and whether System is in front of it.
+func absentDatabaseTypeName(name string) (absent, system bool) {
+	if root, rest, ok := strings.Cut(name, "."); ok && strings.EqualFold(root, "System") {
+		name, system = rest, true
+	}
+	absent = strings.EqualFold(name, databaseDMLAsyncCallbackType) || strings.EqualFold(name, databaseDeleteFilterType)
+	return absent, absent && system
+}
+
+// absentDatabaseType reports a type that the platform Database lacks. A
+// project-owned Database may declare its own nested type.
+func absentDatabaseType(model *semaTypeMemberView, currentType, name string) bool {
+	absent, system := absentDatabaseTypeName(name)
+	if !absent {
+		return false
+	}
+	owner := "Database"
+	if system {
+		owner = "System"
+	}
+	return semaDMLPlatformType(model, resolveNestedTypeName(model, currentType, owner))
+}
+
 // Qualified names can resolve to project-owned nested types. Apply
 // DML platform restrictions only to the symbol selected by normal resolution.
 func semaDMLPlatformType(model *semaTypeMemberView, typeName string) bool {
@@ -164,6 +192,11 @@ func (a *Analyzer) semaDMLCallMessage(receiverType, method string, args []ir.Exp
 		case "update", "delete":
 			if len(argTypes) > 0 && semaGeneratedHistoryType(semaDMLObjectType(argTypes[0]), model) {
 				return "DML operation " + strings.ToUpper(method[:1]) + strings.ToLower(method[1:]) + " not allowed on " + argTypes[0]
+			}
+			// NATIVE a statement with the same operand compiles
+			// knowledge_access_by_user/org.tsv N1K7SDb*, N1K7SDel*, N1K10UnAcc, N1K10UnUpdL istest 50.0-68.0
+			if object := map[string]string{"delete": "Knowledge__kav", "update": "Knowledge__ka"}[methodName]; len(argTypes) > 0 && strings.EqualFold(semaDMLObjectType(argTypes[0]), object) {
+				return "DML operation " + strings.ToUpper(method[:1]) + strings.ToLower(method[1:]) + " not allowed on " + object
 			}
 		case "insert", "insertasync", "insertimmediate":
 			if strings.EqualFold(method, "insertAsync") && scope.anonymous &&

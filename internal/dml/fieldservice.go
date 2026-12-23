@@ -95,9 +95,6 @@ var contractOutcomeFilterRequired = fieldServiceRule{
 }
 
 var fieldServiceInsertRules = map[materializedDMLObject][]fieldServiceRule{
-	"Shift": {
-		{"FIELD_INTEGRITY_EXCEPTION", "The filter criteria isn't available for Shifts. Enter a different filter criteria, or remove it.", []string{"RecordsetFilterCriteriaId"}, shiftHasUnavailableFilter},
-	},
 	"ServiceAppointment": {
 		{"INVALID_FIELD", serviceAppointmentBundleRequiredMessage, []string{"IsBundle"}, serviceAppointmentHasBundleWithoutMembership},
 	},
@@ -144,6 +141,9 @@ func (e *Engine) validateFieldServiceRecord(record storage.Record, inserting boo
 		if err := e.validateFieldServiceRules(record, fieldServiceInsertRules[materializedDMLObject(record.Object)]); err != nil {
 			return err
 		}
+	}
+	if err := e.validateFilterCriteriaUse(record); err != nil {
+		return err
 	}
 	return e.validateFieldServiceRules(record, fieldServiceRules[materializedDMLObject(record.Object)])
 }
@@ -242,17 +242,6 @@ func serviceResourceLocationIsNotMobileInventory(e *Engine, record storage.Recor
 	inventory, _ := location.GetField("IsInventoryLocation")
 	mobile, _ := location.GetField("IsMobile")
 	return found && (!inventory.Boolean || !mobile.Boolean)
-}
-
-func shiftHasUnavailableFilter(e *Engine, record storage.Record) bool {
-	if !e.Options.IsolatedApexTest || !e.Org.MessagingLookupShape() || !(apexversion.Range{Since: 52, Until: 69}).Allows(e.Options.ApexSourceAPIVersion) {
-		return false
-	}
-	field := e.Org.Objects[record.Object].Definition.Fields["RecordsetFilterCriteriaId"]
-	filter, _, found := formulaParentRecord(*e.Org, field, fieldServiceReference(record, "RecordsetFilterCriteriaId"))
-	source, _ := filter.GetField("SourceObject")
-	active, _ := filter.GetField("IsActive")
-	return found && !active.Boolean && !strings.EqualFold(source.String, record.Object)
 }
 
 func shiftEndDoesNotFollowStart(_ *Engine, record storage.Record) bool {

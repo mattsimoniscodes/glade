@@ -261,7 +261,12 @@ func (vm *VM) jsonFromValueForSerialize(value Value, suppressObjectNulls bool) a
 // Public JSON entry points reject circular collections and source objects.
 // The legacy converter also serves display/DTO APIs with separate behavior.
 func (vm *VM) jsonFromValueForJSONSerialize(value Value, suppressObjectNulls bool) any {
-	return vm.jsonFromValueForSerializeWithState(value, suppressObjectNulls, &jsonSerializationState{rejectCycles: true, rejectUnsupportedTypes: true, root: true, rootValue: value})
+	state := &jsonSerializationState{rejectCycles: true, rejectUnsupportedTypes: true, root: true, rootValue: value}
+	document := vm.jsonFromValueForSerializeWithState(value, suppressObjectNulls, state)
+	if state.brokenDecimal {
+		return nil
+	}
+	return document
 }
 
 type jsonSerializationState struct {
@@ -273,6 +278,8 @@ type jsonSerializationState struct {
 	rootKey                string
 	rootIndex              int
 	rejectUnsupportedTypes bool
+	// A broken Decimal anywhere makes the document null (held_numeric.go).
+	brokenDecimal bool
 }
 
 func (vm *VM) jsonFromValueForSerializeWithActive(value Value, suppressObjectNulls bool, active map[jsonSerializationIdentity]bool) any {
@@ -288,6 +295,12 @@ func (vm *VM) jsonFromValueForSerializeWithState(value Value, suppressObjectNull
 	}
 	root := state.root
 	state.root = false
+	if value.numericOrigin == overwrittenNumberOrigin {
+		panic(jsonConversionFailure{err: overwrittenNumberJSONError()})
+	}
+	if brokenDecimal(value) {
+		state.brokenDecimal = true
+	}
 	// List mutation can leave an earlier slice header inside the same logical
 	// list. Track its reference even when that snapshot has no elements.
 	if state.rejectCycles && value.Kind == ValueList && value.Ref != 0 {
@@ -2497,6 +2510,9 @@ func (vm *VM) typedValueFromJSON(typeName string, raw any, strict bool) (Value, 
 		}
 	}
 	vm.hydrateJSONParentLookupFields(obj)
+	if typedObjectIsSObject {
+		vm.restoreJSONLoadedInsertDefaults(&obj)
+	}
 	return obj, nil
 }
 
@@ -2839,6 +2855,7 @@ func (vm *VM) sObjectValueFromJSON(raw any, strict bool) (Value, error) {
 		vm.registerSObjectAliasField(obj, key, obj.Fields[key])
 	}
 	vm.hydrateJSONParentLookupFields(obj)
+	vm.restoreJSONLoadedInsertDefaults(&obj)
 	return obj, nil
 }
 
@@ -4037,7 +4054,7 @@ func (vm *VM) addJSONChildRelationshipDefinition(parentObject, childName string,
 		addMatch(name, childName, childType)
 	}
 	standardChild := !childRelationshipHasCustomObject(parentObject, childName)
-	derived := derivedVMChildRelationshipName(definition)
+	derivedName := derivedVMChildRelationshipName(definition, "")
 	if relations {
 		for _, relation := range definition.Relations {
 			if !relationshipTargetsObject(relation, parentObject) {
@@ -4048,7 +4065,10 @@ func (vm *VM) addJSONChildRelationshipDefinition(parentObject, childName string,
 				addProjectLookup(childRelationshipName, childName)
 			}
 			if childRelationshipName == "" {
-				childRelationshipName = derived
+				childRelationshipName = derivedName
+				if storage.UnnamedStandardChildField(childName, relation.Field) {
+					childRelationshipName = ""
+				}
 			}
 			add(childRelationshipName)
 		}
@@ -4066,6 +4086,10 @@ func (vm *VM) addJSONChildRelationshipDefinition(parentObject, childName string,
 		// EqualFold-equivalent Unicode spellings can have distinct lowercase
 		// keys. The exact-name set above only removes repeated work across
 		// fields; it must not change which aliases each field contributes.
+		derived := derivedName
+		if storage.UnnamedStandardChildField(childName, field.APIName) {
+			derived = ""
+		}
 		explicit := field.ChildRelationshipName
 		stored := storage.ChildRelationshipName(field)
 		if standardChild && hasSuffixFold(field.APIName, "__c") {
@@ -4416,7 +4440,7 @@ func vmFieldChildRelationshipNames(definition storage.ObjectDefinition, field st
 	if childRelationshipName := storage.ChildRelationshipName(field); childRelationshipName != "" {
 		names = appendUniqueStringFold(names, childRelationshipName)
 	}
-	if derived := derivedVMChildRelationshipName(definition); derived != "" {
+	if derived := derivedVMChildRelationshipName(definition, field.APIName); derived != "" {
 		names = appendUniqueStringFold(names, derived)
 	}
 	return names
@@ -4746,6 +4770,9 @@ type jsonChildRelTypeLookupCache struct {
 	parentIndexes   map[string]map[string]jsonRelationshipTypeLookup
 	candidatesOnce  sync.Once
 	childCandidates map[string][]string
+	// complete answers for these orgs with every standard object installed.
+	completeOnce sync.Once
+	complete     *completeChildRelationships
 }
 
 func newJSONChildRelTypeLookupCache() *jsonChildRelTypeLookupCache {

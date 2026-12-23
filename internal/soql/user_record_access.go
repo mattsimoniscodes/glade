@@ -44,6 +44,32 @@ func userRecordAccessSegment(field string) int {
 	return -1
 }
 
+// SavedUserRecordAccessIDError returns the explicit Id diagnostic for a saved
+// Apex SYSTEM_MODE lookup that names both its user and its target records.
+func SavedUserRecordAccessIDError(query Query) string {
+	if query.SecurityMode != "SYSTEM_MODE" || !strings.EqualFold(query.Object, "UserRecordAccess") ||
+		query.ForView || query.ForReference || query.ForUpdate {
+		return ""
+	}
+	var id, recordID bool
+	for _, field := range query.Fields {
+		switch strings.ToLower(field) {
+		case "id":
+			id = true
+		case "recordid":
+			recordID = true
+		default:
+			if _, ok := storage.UserRecordAccessRelationshipField(field); !ok {
+				return ""
+			}
+		}
+	}
+	if id && recordID {
+		return "Can select only RecordId, a Has*Access field, and MaxAccessLevel"
+	}
+	return ""
+}
+
 // UserRecordAccessQueryError rejects clauses unavailable on the pseudo-parent.
 // Direct query filter operands are validated after bind expansion.
 func UserRecordAccessQueryError(query Query) error {

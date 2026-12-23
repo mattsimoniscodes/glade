@@ -54,19 +54,32 @@ func (e *Engine) linkedEmailTask(message storage.Record) storage.ID {
 }
 
 func (e *Engine) cascadeDeleteChildren(objectName string, id storage.ID, seen map[string]bool, ctx *deleteContext) error {
-	relations := e.cascadeDeleteRelations(objectName, ctx)
-	for _, relation := range relations {
-		childrenByParent := e.referenceIndexForRelation(relation, ctx)
-		for _, childID := range childrenByParent[deleteRelationIndexKey(relation, id)] {
-			childObject := e.Org.Objects[relation.childObject]
-			childRecord, ok := childObject.Records[childID]
-			if !ok || childRecord.System.IsDeleted {
-				continue
-			}
-			if e.ownsDeleteReference(objectName, id, childRecord, relation.field) {
-				if err := e.deleteRecord(relation.childObject, childID, seen, ctx, &cascadeDeleteParent{object: objectName, id: id}); err != nil {
-					return err
-				}
+	if objectName == "Knowledge__ka" {
+		// An article takes all its versions with it. The describe result does not
+		// call this a cascade, and the versions are not counted as DML rows.
+		versions := deleteRelation{childObject: "Knowledge__kav", field: "KnowledgeArticleId"}
+		if err := e.cascadeDeleteRelation(objectName, id, versions, e.referenceIndexForRelation(versions, nil), seen, ctx); err != nil {
+			return err
+		}
+	}
+	for _, relation := range e.cascadeDeleteRelations(objectName, ctx) {
+		if err := e.cascadeDeleteRelation(objectName, id, relation, e.referenceIndexForRelation(relation, ctx), seen, ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) cascadeDeleteRelation(objectName string, id storage.ID, relation deleteRelation, childrenByParent map[storage.ID][]storage.ID, seen map[string]bool, ctx *deleteContext) error {
+	for _, childID := range childrenByParent[deleteRelationIndexKey(relation, id)] {
+		childObject := e.Org.Objects[relation.childObject]
+		childRecord, ok := childObject.Records[childID]
+		if !ok || childRecord.System.IsDeleted {
+			continue
+		}
+		if e.ownsDeleteReference(objectName, id, childRecord, relation.field) {
+			if err := e.deleteRecord(relation.childObject, childID, seen, ctx, &cascadeDeleteParent{object: objectName, id: id}); err != nil {
+				return err
 			}
 		}
 	}
@@ -84,6 +97,15 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 	if objectName == "EmailMessage" {
 		relations = append(relations, emailActivity)
 	}
+	// A child of two parents that come back together waits until both are active.
+	for e.restoreCascadeDeletedRelations(objectName, id, relations, emailActivity, seen) {
+	}
+}
+
+// restoreCascadeDeletedRelations restores the children whose parents are all
+// active. It reports whether another pass can restore one that had to wait.
+func (e *Engine) restoreCascadeDeletedRelations(objectName string, id storage.ID, relations []deleteRelation, emailActivity deleteRelation, seen map[string]bool) bool {
+	waiting, restored := false, false
 	for _, relation := range relations {
 		childObject := e.Org.Objects[relation.childObject]
 		candidates := childObject.Records
@@ -109,6 +131,7 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 				}
 			}
 			if e.childHasDeletedCascadeMaster(childObject, child) {
+				waiting = true
 				continue
 			}
 			if _, cloned := storage.EnsureMutableObjectRecords(e.Org, relation.childObject); cloned {
@@ -131,7 +154,7 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 			e.Org.Objects[relation.childObject] = childObject
 			e.addUniqueIndexRecord(relation.childObject, childObject.Definition, child)
 			e.recalculateSummaryFieldsForChildren(relation.childObject, before, child)
-			changed = true
+			changed, restored = true, true
 			e.restoreCascadeDeletedChildren(relation.childObject, childID, seen)
 		}
 		if changed {
@@ -139,6 +162,7 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID,
 			e.Org.Objects[relation.childObject] = childObject
 		}
 	}
+	return waiting && restored
 }
 
 // childHasDeletedCascadeMaster prevents a cascade-deleted junction child from

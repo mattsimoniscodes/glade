@@ -55,6 +55,12 @@ type userModeAccessScan struct {
 	// probe only asks whether any reference is denied. It allocates nothing,
 	// so a clean query costs permission lookups and no scan state.
 	probe, found bool
+	// lookupOnly names the first child relationship whose lookup the user
+	// cannot read at API 68 (api68ChildRelationshipLookupDenied). It decides
+	// the exception only when the query names no other denied reference.
+	// lookupObject and lookupField name that lookup when the query wrote the
+	// exact custom relationship name.
+	lookupOnly, lookupObject, lookupField string
 }
 
 func (s *userModeAccessScan) add(ref userModeAccessRef) {
@@ -76,6 +82,15 @@ func (vm *VM) userModeAccessScanError(query soql.Query, objectName string, rootD
 	probe = userModeAccessScan{vm: vm, rootName: objectName, rootDenied: rootDenied, probe: true}
 	ok := probe.query(query, objectName)
 	if !probe.found {
+		if ok && !rootDenied && probe.lookupOnly != "" {
+			message := soql.MissingRelationshipMessage(probe.lookupOnly, "FROM part of query call")
+			err := newExceptionError("QueryException", message)
+			if probe.lookupField != "" {
+				err = userModeFieldExceptionMessage(probe.lookupObject, []string{probe.lookupField}, message)
+			}
+			vm.api68ChildLookupDenial = err
+			return err, true
+		}
 		return nil, ok
 	}
 	scan := &userModeAccessScan{vm: vm, rootName: objectName, rootDenied: rootDenied}
@@ -187,7 +202,7 @@ func (s *userModeAccessScan) selectField(objectName, expression string, aggregat
 		}
 		return
 	}
-	if argument == "" || strings.ContainsAny(argument, "(),") || strings.Contains(argument, ".") {
+	if argument == "" || strings.ContainsAny(argument, "(),") || strings.Contains(argument, ".") && !userModeValueFunction(name) {
 		return
 	}
 	switch strings.ToUpper(name) {
@@ -197,11 +212,23 @@ func (s *userModeAccessScan) selectField(objectName, expression string, aggregat
 		}
 	case "FORMAT":
 		s.path(objectName, argument, userModeInvalidField, false)
+	default:
+		if userModeValueFunction(name) {
+			s.path(objectName, argument, userModeInvalidField, true)
+		}
+	}
+}
+
+// userModeValueFunction reports an aggregate or date function, whose argument
+// is a field the query reads.
+func userModeValueFunction(name string) bool {
+	switch strings.ToUpper(name) {
 	case "COUNT", "SUM", "MIN", "MAX", "AVG", "COUNT_DISTINCT",
 		"CALENDAR_MONTH", "CALENDAR_QUARTER", "CALENDAR_YEAR", "DAY_IN_MONTH", "DAY_IN_WEEK", "DAY_IN_YEAR", "DAY_ONLY",
 		"FISCAL_MONTH", "FISCAL_QUARTER", "FISCAL_YEAR", "HOUR_IN_DAY", "WEEK_IN_MONTH", "WEEK_IN_YEAR":
-		s.path(objectName, argument, userModeInvalidField, true)
+		return true
 	}
+	return false
 }
 
 // userModeSelectExpression splits a select-list entry into its field or
@@ -264,6 +291,16 @@ func (s *userModeAccessScan) child(parent string, child soql.ChildQuery) bool {
 		s.add(userModeAccessRef{message: soql.MissingRelationshipMessage(child.Relationship, "FROM part of query call")})
 		return true
 	}
+	if s.lookupOnly == "" {
+		if relation, denied := s.vm.api68ChildRelationshipLookupDenied(parent, childObject, child.Relationship); denied {
+			if api68ChildLookupClauseCaptured(child.Query) {
+				s.lookupOnly = child.Relationship
+				if exactCustomChildRelationship(relation.ChildRelationship, child.Relationship) {
+					s.lookupObject, s.lookupField = childObject, relation.Field
+				}
+			}
+		}
+	}
 	if !s.selectList(child.Query, childObject) {
 		return false
 	}
@@ -281,7 +318,9 @@ func (s *userModeAccessScan) filters(query soql.Query, objectName string, root b
 		if function {
 			name = argument
 		}
-		s.path(objectName, name, userModeColumn, true)
+		// A grouped relationship path chooses the message but is not listed
+		// (Ag7Dot dot_grpo).
+		s.path(objectName, name, userModeColumn, !strings.Contains(name, "."))
 	}
 	for _, order := range query.Order {
 		name, argument, function := userModeSelectExpression(order.Field)
@@ -395,7 +434,7 @@ func (s *userModeAccessScan) path(objectName, path string, kind int, listed bool
 		}
 		if lookup, found := s.vm.soqlRelationshipReferenceFieldName(current, relation); found &&
 			!s.vm.currentUserFieldPermissionWithScope(current, lookup, "isAccessible", "") {
-			message := strings.Replace(soql.MissingColumnMessage(part, current), "No such column", "No such relation", 1)
+			message := userModeMissingRelationMessage(part, current)
 			s.add(userModeAccessRef{message: message, object: userModeListedObject(current, listed), field: lookup})
 		}
 		leaf := parts[len(parts)-1]
@@ -414,7 +453,17 @@ func (s *userModeAccessScan) path(objectName, path string, kind int, listed bool
 		}
 		current = target
 	}
+	if kind == userModeInvalidField {
+		// An aggregate query names the whole path (user_mode_access_modes
+		// Ag7Dot dot_par, dot_grp).
+		s.fieldWritten(current, parts[len(parts)-1], path, kind, listed)
+		return
+	}
 	s.field(current, parts[len(parts)-1], kind, listed)
+}
+
+func userModeMissingRelationMessage(relationship, object string) string {
+	return strings.Replace(soql.MissingColumnMessage(relationship, object), "No such column", "No such relation", 1)
 }
 
 func userModeListedObject(objectName string, listed bool) string {
@@ -426,6 +475,11 @@ func userModeListedObject(objectName string, listed bool) string {
 
 // field records a denied field of objectName.
 func (s *userModeAccessScan) field(objectName, field string, kind int, listed bool) {
+	s.fieldWritten(objectName, field, field, kind, listed)
+}
+
+// fieldWritten records a denied field that the query wrote as written.
+func (s *userModeAccessScan) fieldWritten(objectName, field, written string, kind int, listed bool) {
 	field = strings.TrimSpace(field)
 	if field == "" || strings.EqualFold(field, "Id") {
 		return
@@ -442,7 +496,7 @@ func (s *userModeAccessScan) field(objectName, field string, kind int, listed bo
 	}
 	message := soql.MissingColumnMessage(field, objectName)
 	if kind == userModeInvalidField {
-		message = fmt.Sprintf("Invalid field: '%s'", field)
+		message = fmt.Sprintf("Invalid field: '%s'", strings.TrimSpace(written))
 	}
 	s.add(userModeAccessRef{message: message, object: userModeListedObject(objectName, listed), field: name})
 }
@@ -464,16 +518,213 @@ func (vm *VM) childRelationshipLookupDenied(parent, childObject, relationship st
 	if vm.Org == nil || !apexversion.Before(vm.currentSourceExecutionPolicy().APIVersion, 67) {
 		return false
 	}
+	return vm.childRelationshipLookupUnreadable(parent, childObject, relationship)
+}
+
+// api68ChildRelationshipLookupDenied extends the relationship diagnostic to
+// source API 68: a saved test inside System.runAs whose USER_MODE query has a
+// child subquery over a custom lookup the user cannot read. It returns the
+// declared relationship. The caller raises the diagnostic only when the query
+// names no other denied reference. When the query writes the exact custom
+// relationship name, getInaccessibleFields() holds the child lookup.
+//
+//	NATIVE relationship-diagnostic query_projection_child/org.tsv:105 istest 68.0 (message)
+//	NATIVE lookup-map child_lookup_api68_routes/org.tsv:2-12 istest 68.0 (map: inline shapes,
+//	consumers, 0/2 rows, Account parent, nested runAs and runAs of the current user, sharing
+//	keywords, an API 68 trigger, and API 68 helpers called from tests at 50.0, 62.0, 67.0, 68.0)
+//
+// The relationship written without __r keeps the message with no field entry
+// (query_projection_child/org.tsv:209). An inline SOQL for loop raises its own
+// error (inlineSOQLForLoopChildLookupError), or keeps the merge-base rows when
+// it binds nothing (no row). API 67, anonymous Apex and code outside runAs
+// have no row and keep their existing result.
+func (vm *VM) api68ChildRelationshipLookupDenied(parent, childObject, relationship string) (storage.Relationship, bool) {
+	if vm.Org == nil || vm.testContext == nil || vm.testContext.RunAsDepth == 0 || vm.api68ChildLookupUnbound ||
+		!(apexversion.Range{Since: 68, Until: 69}).Allows(vm.currentSourceExecutionPolicy().APIVersion) {
+		return storage.Relationship{}, false
+	}
+	return vm.childRelationshipUnreadableLookup(parent, childObject, relationship)
+}
+
+// api68ChildLookupClauseCaptured decides the API 68 denied child lookup rule
+// by the clauses of the child subquery. It reports false for clauses no
+// native row shows with the diagnostic; the rule then does not apply and the
+// query keeps its merge-base result.
+//
+//	NATIVE lookup-map child_lookup_api68_routes/org.tsv:2 istest 68.0 (inline child WHERE, LIMIT, ORDER BY Name)
+//	NATIVE lookup-map child_lookup_api68_shapes/org.tsv:2 istest 68.0 (dynamic child ORDER BY Name,
+//	WHERE, LIMIT, Name,Id projection, child first)
+//
+// Child GROUP BY and FOR UPDATE never reach the diagnostic: Database.query
+// raises its own clause error first (databaseQueryChildClauseError), and the
+// other routes have no row. OFFSET, HAVING, aggregates, TYPEOF, nested
+// subqueries, FOR VIEW, FOR REFERENCE, ALL ROWS and USING SCOPE in the child
+// have no row either.
+func api68ChildLookupClauseCaptured(child soql.Query) bool {
+	return !(child.HasOffset || child.Having != nil || len(child.Aggregates) != 0 || len(child.HavingAggregates) != 0 ||
+		len(child.Typeofs) != 0 || len(child.ChildQueries) != 0 || child.Count || child.ForView || child.ForReference ||
+		child.AllRows || child.UsingScope != "" || child.GroupMode != "" || len(child.GroupBy) != 0 || child.ForUpdate)
+}
+
+// databaseQueryChildClauseError raises the native query error for a child
+// subquery that uses GROUP BY or FOR UPDATE, before the query runs and before
+// any access check. It applies when all of these hold:
+//
+//   - Database.query, as Database.query(q) with WITH USER_MODE in q, or as
+//     Database.query(q, AccessLevel.USER_MODE) with no security clause in q;
+//   - a saved test inside System.runAs (direct, helper, utility class, inner
+//     with sharing class, nested runAs, after-insert trigger);
+//   - source API 50.0 to 68.0;
+//   - the root query is `SELECT Id, (child) FROM <custom object> WHERE Id =
+//     :bind` with a non-null Id or String bind and no other clause;
+//   - the child subquery names a custom lookup's relationship with its exact
+//     __r name, selects plain fields, and has either GROUP BY over exactly its
+//     selected fields or FOR UPDATE, and no other clause.
+//
+// Whether the user can read the lookup does not matter. GROUP BY raises
+// "only root queries support aggregate expressions"; FOR UPDATE raises
+// "unexpected token: 'FOR'". getInaccessibleFields() is empty.
+//
+//	NATIVE child-clause-error child_subquery_clause/org.tsv:2-4 istest 50.0 61.0 68.0 (direct, helper, utility,
+//	with sharing inner, nested runAs, 2 rows, trigger origin; lookup denied)
+//	NATIVE child-clause-error child_subquery_clause/org.tsv:5-7 istest 61.0 67.0 68.0 (AccessLevel overload,
+//	GROUP BY Name only, readable lookup)
+//	NATIVE child-clause-error child_subquery_clause/org.tsv:8-10 istest 50.0 55.0 62.0 (both overloads, lookup
+//	denied and readable)
+//	NATIVE child-clause-error child_lookup_api68_shapes/org.tsv:2 istest 68.0 (childGroupBy, childForUpdate)
+//
+// Inline SOQL, other Database routes, code outside runAs, anonymous Apex,
+// system mode, APIs below 50.0, standard parents, the relationship without
+// __r, and child clauses combined with WHERE, LIMIT, ORDER BY or OFFSET have
+// no row and keep their merge-base result.
+func (vm *VM) databaseQueryChildClauseError(raw string, accessLevel []Value) error {
+	if vm.Org == nil || vm.testContext == nil || vm.testContext.RunAsDepth == 0 ||
+		!(apexversion.Range{Since: 50, Until: 69}).Allows(vm.currentSourceExecutionPolicy().APIVersion) {
+		return nil
+	}
+	query, err := vm.parseSOQLAt(raw)
+	if err != nil {
+		return nil
+	}
+	switch len(accessLevel) {
+	case 0:
+		if !strings.EqualFold(query.SecurityMode, "USER_MODE") {
+			return nil
+		}
+	case 1:
+		if query.SecurityMode != "" || !isUserModeAccessLevel(accessLevel[0]) || accessLevelPermissionSetID(accessLevel[0]) != "" {
+			return nil
+		}
+	default:
+		return nil
+	}
+	if len(query.Fields) != 1 || !strings.EqualFold(query.Fields[0], "Id") || len(query.ChildQueries) != 1 || len(query.Typeofs) != 0 ||
+		len(query.Aggregates) != 0 || len(query.GroupBy) != 0 || query.Having != nil || len(query.Order) != 0 || query.OrderBy != "" ||
+		query.HasLimit || query.HasOffset || query.Count || query.ForUpdate || query.ForView || query.ForReference || query.AllRows ||
+		query.UsingScope != "" || query.GroupMode != "" || !vm.childClauseIDBind(query.Where) {
+		return nil
+	}
+	child := query.ChildQueries[0]
+	inner := child.Query
+	grouped := len(inner.GroupBy) != 0
+	if child.After != 1 || grouped == inner.ForUpdate || len(inner.Fields) == 0 || inner.Where != nil || inner.Having != nil ||
+		len(inner.Order) != 0 || inner.OrderBy != "" || inner.HasLimit || inner.HasOffset || inner.Count || len(inner.Aggregates) != 0 ||
+		len(inner.HavingAggregates) != 0 || len(inner.Typeofs) != 0 || len(inner.ChildQueries) != 0 || inner.ForView ||
+		inner.ForReference || inner.AllRows || inner.UsingScope != "" || inner.GroupMode != "" || inner.SecurityMode != "" {
+		return nil
+	}
+	for _, field := range inner.Fields {
+		if strings.Contains(field, ".") || strings.Contains(field, "(") {
+			return nil
+		}
+	}
+	if grouped && !sameFieldSet(inner.GroupBy, inner.Fields) {
+		return nil
+	}
+	parent, ok := vm.resolveObjectName(query.Object)
+	if !ok || !isCustomSchemaName(parent) {
+		return nil
+	}
+	childObject, found := vm.soqlChildRelationshipObject(parent, child.Relationship)
+	if !found {
+		return nil
+	}
+	if canonical, resolved := vm.resolveObjectName(childObject); resolved {
+		childObject = canonical
+	}
+	relation, _ := vm.childRelationshipUnreadableLookup(parent, childObject, child.Relationship)
+	if relation.ChildRelationship == "" || !isCustomSchemaName(relation.Field) ||
+		!exactCustomChildRelationship(relation.ChildRelationship, child.Relationship) {
+		return nil
+	}
+	if grouped {
+		return newExceptionError("QueryException", "only root queries support aggregate expressions")
+	}
+	return newExceptionError("QueryException", "unexpected token: 'FOR'")
+}
+
+// childClauseIDBind reports a WHERE clause that is exactly `Id = :bind`, with
+// the bind holding a non-null Id or String.
+func (vm *VM) childClauseIDBind(where *soql.Condition) bool {
+	if where == nil || !strings.EqualFold(where.Field, "Id") || where.Op != "=" || where.Not || where.Range || where.Subquery != nil ||
+		len(where.And) != 0 || len(where.Or) != 0 {
+		return false
+	}
+	name, bound := strings.CutPrefix(string(where.Value.ID), ":")
+	if where.Value.Kind != storage.ValueID || !bound {
+		return false
+	}
+	bind, err := vm.lookupSOQLBind(name)
+	if err != nil {
+		return false
+	}
+	switch bind.Kind {
+	case ValueString:
+		return true
+	case ValueObject:
+		return strings.EqualFold(bind.Type, "Id") || strings.EqualFold(bind.Type, "String")
+	}
+	return false
+}
+
+// sameFieldSet reports two field lists with the same names, ignoring case and
+// order.
+func sameFieldSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[string]int, len(a))
+	for _, name := range a {
+		seen[strings.ToLower(name)]++
+	}
+	for _, name := range b {
+		key := strings.ToLower(name)
+		if seen[key] == 0 {
+			return false
+		}
+		seen[key]--
+	}
+	return true
+}
+
+func (vm *VM) childRelationshipLookupUnreadable(parent, childObject, relationship string) bool {
+	_, denied := vm.childRelationshipUnreadableLookup(parent, childObject, relationship)
+	return denied
+}
+
+// childRelationshipUnreadableLookup returns the custom lookup behind a child
+// relationship when the current user cannot read it.
+func (vm *VM) childRelationshipUnreadableLookup(parent, childObject, relationship string) (storage.Relationship, bool) {
 	state, ok := vm.Org.Objects[childObject]
 	if !ok {
-		return false
+		return storage.Relationship{}, false
 	}
 	for _, relation := range state.Definition.Relations {
 		if !relationshipTargetsObject(relation, parent) || relation.ChildRelationship == "" ||
 			!vmRelationshipNameMatches(vm.Org.Namespace, relation.ChildRelationship, relationship) {
 			continue
 		}
-		return isCustomSchemaName(relation.Field) && !vm.currentUserFieldPermission(childObject, relation.Field, "isAccessible")
+		return relation, isCustomSchemaName(relation.Field) && !vm.currentUserFieldPermission(childObject, relation.Field, "isAccessible")
 	}
-	return false
+	return storage.Relationship{}, false
 }

@@ -45,7 +45,8 @@ func goldenChildDescribe(t *testing.T, machine *VM, name string) []byte {
 	readChildDescribeGolden(t, "testdata/child_describe_unnamed.json.gz", &supplement)
 	withSupplement := slices.Contains(supplement.Keys, key)
 	absent := nativeChildDescribeAbsences(t, name, machine.currentMethod.APIVersion)
-	if !withSupplement && len(absent) == 0 {
+	cascades := nativePartnerCascades(t, name)
+	if !withSupplement && len(absent) == 0 && len(cascades) == 0 {
 		return want
 	}
 	var rows []json.RawMessage
@@ -70,6 +71,9 @@ func goldenChildDescribe(t *testing.T, machine *VM, name string) []byte {
 		if absent[[3]string{value.Fields["relationshipName"].Text, child, field}] {
 			continue
 		}
+		if cascades[child+"."+field+":"+value.Fields["relationshipName"].Text] {
+			raw = bytes.Replace(raw, []byte(`"cascadeDelete":{"kind":"boolean"}`), []byte(`"cascadeDelete":{"kind":"boolean","bool":true}`), 1)
+		}
 		ordered = append(ordered, relationshipRow{raw: raw, child: child, field: field})
 	}
 	if withSupplement {
@@ -86,6 +90,32 @@ func goldenChildDescribe(t *testing.T, machine *VM, name string) []byte {
 		t.Fatal(err)
 	}
 	return want
+}
+
+// nativePartnerCascades names the partner relationships of a parent that delete
+// their rows with it. The golden predates this capture.
+//
+// NATIVE internal/apextest/testdata/conformance/opportunity_partner/org.tsv flags 50.0-68.0
+func nativePartnerCascades(t *testing.T, parent string) map[string]bool {
+	t.Helper()
+	cascades := make(map[string]bool)
+	for _, row := range testutil.ReadCaptureTSV(t, "../apextest/testdata/conformance/opportunity_partner/org.tsv")[1:] {
+		if row[1] != "flags" {
+			continue
+		}
+		for _, line := range strings.Split(row[2], `\n`) {
+			object, children, _ := strings.Cut(line, "=")
+			if object != parent {
+				continue
+			}
+			for _, child := range strings.Fields(children) {
+				if edge, ok := strings.CutSuffix(child, ",cascade=true,restrict=false"); ok {
+					cascades[edge] = true
+				}
+			}
+		}
+	}
+	return cascades
 }
 
 // The parent VM golden predates the versioned standard child describe capture.

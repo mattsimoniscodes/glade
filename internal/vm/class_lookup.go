@@ -57,6 +57,9 @@ type frozenClassLookup struct {
 	// that queries it and then shared by every clone of this generation.
 	namespaceMu      sync.RWMutex
 	namespaceAliases map[string]map[string]namespaceClassAlias
+
+	// staticNames is built by the first clone that needs it.
+	staticNames atomic.Pointer[staticFieldNames]
 }
 
 type namespaceClassAlias struct {
@@ -1414,6 +1417,7 @@ func (vm *VM) FreezeClassLookup() {
 	frozen := &frozenClassLookup{generation: generation, keys: keys, heapStaticClasses: vm.Classes}
 	frozen.enumSuffixKeys = vm.buildFrozenEnumSuffixKeys()
 	vm.frozenClassLookup = frozen
+	vm.resetStaticFieldNames()
 	vm.sharedClassCopyPlan = buildClassCopyPlan(vm.Classes)
 	vm.classMapWritten = false
 	vm.classStructureWritten = false
@@ -1501,7 +1505,7 @@ func (vm *VM) writeRegisteredClass(overlay *classLookupOverlay, alias string, cl
 	// Replacing or adding static fields makes that index stale.
 	previous, previousExists := vm.Classes[alias]
 	vm.releaseReplacedLazy(previous, previousExists, class)
-	vm.heapStaticFlatOK = false
+	vm.staleStaticHeap()
 	vm.noteClassStaticRootsWrite(previous, previousExists, class)
 	if len(previous.StaticFields) != 0 || len(class.StaticFields) != 0 {
 		vm.invalidateStaticValueRefs()
@@ -1509,6 +1513,7 @@ func (vm *VM) writeRegisteredClass(overlay *classLookupOverlay, alias string, cl
 	if overlay != nil {
 		overlay.recordWrite(vm.Classes, alias, class)
 	}
+	vm.noteStaticFieldNames(class)
 	vm.Classes[alias] = class
 }
 
@@ -1566,6 +1571,7 @@ func (vm *VM) storeClassValueChecked(class Class, checkStructure bool) {
 	if checkStructure && !vm.classStructureWritten {
 		if existing, ok := vm.classEntryRaw(class.Name); !ok || !classStructureEqual(existing, class) {
 			vm.classStructureWritten = true
+			vm.noteStaticFieldNames(class)
 		}
 	}
 	if vm.frozenClassLookup != nil && vm.updateExistingClassValue(class) {
@@ -1573,6 +1579,7 @@ func (vm *VM) storeClassValueChecked(class Class, checkStructure bool) {
 		return
 	}
 	vm.prepareClassMapWrite()
+	vm.noteStaticFieldNames(class)
 	vm.unshareClassLookup()
 	if vm.Classes == nil {
 		vm.Classes = make(map[string]Class)
@@ -1592,7 +1599,7 @@ func (vm *VM) writeClassValue(alias string, class Class) {
 	if previous, exists := vm.Classes[alias]; exists && previous.lazy != nil {
 		vm.releaseReplacedLazy(previous, exists, class)
 	}
-	vm.heapStaticFlatOK = false
+	vm.staleStaticHeap()
 	if vm.heapStaticRootsOK {
 		previous, exists := vm.Classes[alias]
 		vm.noteClassStaticRootsWrite(previous, exists, class)
