@@ -34,6 +34,8 @@ const (
 	// earlier versions report no frame cost.
 	heapFrameSize   = 5
 	heapFrameMinAPI = 67
+	// heapDescribeResultSlots are the slots of a held DescribeSObjectResult.
+	heapDescribeResultSlots = 10
 	// Statement checks only identify strings of this length or longer by
 	// their backing. Explicit heap samples track all nonempty strings.
 	heapSharedStringMin = 1024
@@ -51,7 +53,7 @@ const (
 )
 
 func heapLongString(v Value) bool {
-	return v.Kind == ValueString && len(v.Text) >= heapSharedStringMin
+	return v.Kind == ValueString && len(v.Text) >= heapSharedStringMin && !heapIDHandle(v)
 }
 
 // heapFrameCost is the heap one call frame of the given API version holds.
@@ -115,7 +117,18 @@ func (vm *VM) inUnsampledSavedHeapHelper() bool {
 // list insertion, before the new element occupies a slot. Use the latest
 // statement reading to avoid a second root walk away from the boundary.
 func (vm *VM) checkHeapStringAllocation(size int) error {
-	if vm.limitMode != LimitModeStrict || !vm.limitCaps.nativeDefaults || vm.limits.HeapSize+size <= min(anonymousHeapThreshold, vm.heapEnforcementThreshold()) {
+	if vm.limitMode != LimitModeStrict || !vm.limitCaps.nativeDefaults {
+		return nil
+	}
+	edge := min(anonymousHeapThreshold, vm.heapEnforcementThreshold())
+	if vm.hb.pending {
+		// The latest statement was not measured, only bounded.
+		if vm.hb.estimate+size <= edge {
+			return nil
+		}
+		vm.heapBoundSettle()
+	}
+	if vm.limits.HeapSize+size <= edge {
 		return nil
 	}
 	// Scheduled and batch callbacks use the statement check after insertion.
@@ -150,7 +163,7 @@ func (vm *VM) checkSavedClassLoadHeap(class *Class) error {
 		return nil
 	}
 	const loadOverhead = 15
-	vm.limits.HeapSize = retained + loadOverhead
+	vm.limits.HeapSize, vm.hb.pending = retained+loadOverhead, false
 	err := vm.checkLimit("heapSize", vm.limits.HeapSize, vm.limitCaps.HeapSize)
 	if fault, ok := err.(*RuntimeError); ok {
 		// The loader suspends the reading helper as well as its caller.
@@ -172,6 +185,8 @@ func (vm *VM) loadTestHeap() {
 type savedAsyncHeap struct {
 	values                   []Value
 	header, depth, suspended int
+	// frame holds the callback's locals.
+	frame map[string]Value
 }
 
 func (h *savedAsyncHeap) nestedBytes(args []Value) int {
@@ -203,7 +218,7 @@ func sameHeapArgument(v, arg Value) bool {
 		return false
 	}
 	if v.Kind == ValueString {
-		return heapStringKeyOf(v.Text) == heapStringKeyOf(arg.Text)
+		return heapIDHandle(v) == heapIDHandle(arg) && heapStringKeyOf(v.Text) == heapStringKeyOf(arg.Text)
 	}
 	return v.Type == arg.Type && v.Equal(arg)
 }
@@ -261,7 +276,11 @@ func (vm *VM) usesNamedTestHeap(sample bool) bool {
 		return false
 	}
 	if entry.heapClass != "" {
-		return vm.currentAsyncKind == "" || vm.currentAsyncKind == "Future" || vm.currentAsyncKind == "Queueable"
+		switch vm.currentAsyncKind {
+		case "", "Future", "Queueable", "BatchApex", "ScheduledApex":
+			return true
+		}
+		return false
 	}
 	switch vm.currentAsyncKind {
 	case "":
@@ -328,7 +347,7 @@ func (vm *VM) sampleHeapSize() int {
 	// retain the graph so later reads can take the mutation deltas.
 	if (vm.heapAccount != nil || vm.limits.heapSampleCount != 0) && vm.heapMapLiteral == nil && vm.limits.heapPlatformBytes == 0 && vm.limits.heapPlatformObjects == nil &&
 		!vm.limits.heapPageReferenceUsed && vm.limits.heapEnums == nil {
-		if a, _ := vm.accountedHeap(); a != nil {
+		if a, _ := vm.accountedHeap(); a != nil && !(a.records && vm.inSavedCallback()) {
 			total := a.sampled + vm.sampleHeapOverhead(false, caller)
 			if caller != nil {
 				seen := vm.heapSeenScratch()
@@ -338,6 +357,11 @@ func (vm *VM) sampleHeapSize() int {
 			}
 			return total
 		}
+	}
+	if vm.inSavedCallback() {
+		// The static snapshot prices records with Glade's markers.
+		total, _ := vm.sampleHeapSizeFromRoots(caller, false)
+		return total
 	}
 	if !vm.heapStaticFlatOK || !vm.heapStaticRootsOK || vm.heapStaticRootsLen != len(vm.Classes) {
 		vm.buildStaticHeapFlat()
@@ -352,23 +376,23 @@ func (vm *VM) sampleHeapSize() int {
 	return total
 }
 
-// A synchronous instance method entered directly from Apex retains an invocation
-// footprint while it samples the heap. The Queueable and ordinary instance
-// controls distinguish these entries from a delivered callback.
-func (vm *VM) directInstanceSampleBytes() int {
-	if vm.currentAsyncKind != "" || vm.currentTrigger || vm.currentMethod.IsConstructor ||
-		vm.Globals["this"].Kind != ValueObject || !vm.limitCaps.nativeDefaults {
+// instanceSampleBytes is what a heap reading holds for instance calls. A test's
+// first one leaves an invocation footprint in the transaction, which stays after
+// the call returns. Each live constructor whose frame has a cost and that does
+// not start with this(...) holds more of its own.
+//
+// NATIVE instance calls internal/apextest/testdata/conformance/async_callback_heap/instance/org.tsv:2-115 isTest 50.0-68.0
+func (vm *VM) instanceSampleBytes() int {
+	if vm.currentAsyncKind != "" || vm.currentTrigger || !vm.limitCaps.nativeDefaults ||
+		!(apexversion.Range{Since: 50, Until: 69}).Allows(vm.currentMethod.APIVersion) {
 		return 0
 	}
-	switch api := vm.currentMethod.APIVersion; api {
-	case "62.0", "67.0", "68.0":
-		if vm.anonymousHeap.bytes != 0 && len(vm.callStack) == 1 {
-			return 11
-		}
-		if e := vm.testExecutionEntry; e != nil && e.heapClass != "" && len(vm.callStack) == e.depth+1 &&
-			vm.callStack[e.depth-1].APIVersion == api {
-			return 6
-		}
+	constructors := vm.heapConstructorFrames * heapConstructorFrameSize
+	if vm.anonymousHeap.bytes != 0 && vm.heapInstanceFrames != 0 {
+		return heapAnonymousInstanceSize + constructors
+	}
+	if e := vm.testExecutionEntry; e != nil && e.heapClass != "" && e.heapInstanceCalled {
+		return heapTestInstanceSize + constructors
 	}
 	return 0
 }
@@ -383,9 +407,12 @@ func (vm *VM) buildStaticHeapSample() {
 		for _, field := range fields {
 			if field.Static && field.Value.Kind == ValueString && field.Value.Text != "" {
 				text := field.Value.Text
-				key := heapStringKeyOf(text)
+				key, size := heapStringKeyOf(text), len(text)
+				if heapIDHandle(field.Value) {
+					key, size = heapIDKeyOf(text), heapHandleSize
+				}
 				if _, seen := vm.heapStaticStrings[key]; seen {
-					total -= len(text)
+					total -= size
 				} else {
 					if vm.heapStaticStrings == nil {
 						vm.heapStaticStrings = make(map[heapStringKey]struct{})
@@ -408,7 +435,8 @@ func (vm *VM) sampleHeapSizeFromRoots(caller map[string]Value, cached bool) (int
 	// A string can be held by many locals or collection slots without
 	// allocating another copy of its contents.
 	seen.sampleStrings = true
-	total := vm.sampleHeapOverhead(nativeAllocations, caller)
+	seen.callback = vm.inSavedCallback()
+	total := vm.sampleHeapOverhead(nativeAllocations, caller) + vm.batchScopeHeap(seen)
 	if nativeAllocations {
 		seen.nativeSample = true
 		// The saved sample is represented by its Integer root when native
@@ -453,7 +481,7 @@ func (vm *VM) sampleHeapSizeFromRoots(caller map[string]Value, cached bool) (int
 // sampleHeapOverhead applies the same charges to both sampled heap paths.
 func (vm *VM) sampleHeapOverhead(nativeAllocations bool, caller map[string]Value) int {
 	anonymous := vm.anonymousEntryBytes()
-	total := vm.heapRootOverhead(vm.usesNamedTestHeap(true)) + anonymous + vm.directInstanceSampleBytes()
+	total := vm.heapRootOverhead(vm.usesNamedTestHeap(true)) + anonymous + vm.instanceSampleBytes()
 	// Each retained Integer already owns its reading's footprint.
 	retainedSamples := !vm.limitCaps.nativeDefaults && vm.retainsHeapSamples(caller, !vm.samplesSavedTestOperandSizes())
 	if !vm.limitCaps.nativeDefaults && vm.limits.heapSampleCount != 0 && !nativeAllocations && !retainedSamples {
@@ -677,6 +705,10 @@ func heapMapKeySize(key string) int {
 		return heapDecimalSize
 	case "boolean":
 		return heapBooleanSize
+	case "object":
+		if strings.HasPrefix(text, "Id:") {
+			return heapHandleSize
+		}
 	}
 	return len(text)
 }
@@ -702,10 +734,19 @@ type heapLongSig struct {
 }
 
 func (s *heapLongSig) add(text string) {
+	s.n++
+	s.mix += heapLongMix(text)
+}
+
+func (s *heapLongSig) remove(text string) {
+	s.n--
+	s.mix -= heapLongMix(text)
+}
+
+func heapLongMix(text string) uint64 {
 	key := heapStringKeyOf(text)
 	h := (uint64(key.ptr) ^ uint64(key.n)<<48) * 0x9E3779B97F4A7C15
-	s.n++
-	s.mix += h ^ h>>29
+	return h ^ h>>29
 }
 
 // visitString reports whether this string span was already counted.
@@ -716,7 +757,10 @@ func (s *heapVisitSet) visitString(text string) bool {
 	if !s.sampleStrings {
 		s.long = true
 	}
-	key := heapStringKeyOf(text)
+	return s.visitStringKey(heapStringKeyOf(text))
+}
+
+func (s *heapVisitSet) visitStringKey(key heapStringKey) bool {
 	if _, ok := s.staticStrings[key]; ok {
 		return true
 	}
@@ -752,6 +796,14 @@ func approxValueSizeSeen(value Value, seen *heapVisitSet) int {
 	case ValueBool:
 		return heapBooleanSize
 	case ValueString:
+		if heapIDHandle(value) {
+			// Samples find aliases; statement checks charge each slot, as for
+			// short strings.
+			if seen != nil && seen.sampleStrings && seen.visitID(value) {
+				return 0
+			}
+			return heapHandleSize
+		}
 		if seen != nil && ((seen.sampleStrings && len(value.Text) != 0) || len(value.Text) >= heapSharedStringMin) && seen.visitString(value.Text) {
 			return 0
 		}
@@ -804,6 +856,12 @@ func approxHeapContainer(value Value, seen *heapVisitSet) int {
 		}
 		return total
 	case ValueObject:
+		if heapIDHandle(value) {
+			if seen.sampleStrings && seen.visitID(value) {
+				return 0
+			}
+			return heapHandleSize
+		}
 		if seen.visited(value, heapObjectBit) {
 			return 0
 		}
@@ -818,6 +876,16 @@ func approxHeapContainer(value Value, seen *heapVisitSet) int {
 		// A Blob is a handle; its payload is outside the Apex heap.
 		if !value.classInstance && strings.EqualFold(value.Type, "Blob") {
 			return heapHandleSize
+		}
+		if seen.callback && !value.classInstance && sObjectValueType(value.Type) {
+			return heapHandleSize + callbackRecordFields(value, seen)
+		}
+		// So is what a describe result can answer: the field table, record
+		// types and field sets. NATIVE heap_check_timing/org.tsv:47, 94, 141,
+		// 235, 282 (describeFull, 50.0, 62.0, 67.0): 2,000 held results cost
+		// 42 to 47 bytes and their object name each.
+		if !value.classInstance && value.Type == "Schema.DescribeSObjectResult" {
+			return heapHandleSize + heapDescribeResultSlots*heapSlotSize + len(value.Fields["name"].Text)
 		}
 		total := heapHandleSize + heapSlotSize*len(value.Fields)
 		if value.classInstance {
@@ -834,6 +902,7 @@ func approxHeapContainer(value Value, seen *heapVisitSet) int {
 		// Entry frames omit provenance and defaults from constructed records.
 		constructedRecord := (seen.entryRecords || seen.captureStatic) && heapConstructedRecord(value)
 		for key, item := range value.Fields {
+			item = heapFieldValue(value, item)
 			if constructedRecord && (isInternalSObjectField(key) || isDefaultedSObjectField(value, key)) {
 				if seen.captureStatic {
 					seen.staticWalk.byFrame = true

@@ -250,7 +250,7 @@ func semaPlatformEventCallMessage(receiver, method, mode string, args []string, 
 	if !rejected {
 		return ""
 	}
-	return fmt.Sprintf("Method does not exist or incorrect signature: void %s(%s) from the type %s", method, strings.Join(args, ","), display)
+	return fmt.Sprintf("Method does not exist or incorrect signature: void %s(%s) from the type %s", method, semaVisualforceArgumentTypes(args), display)
 }
 
 func semaPlatformEventCallDiagnostics(typ typesys.TypeSymbol, message string, expr ir.Expr, start, bodyOffset int, source string) []diagnostic.Diagnostic {

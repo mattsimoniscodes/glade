@@ -29,7 +29,12 @@ func byteSet(chars string) [256]bool {
 
 // ContractError identifies a parsed query rejected by shared semantic
 // validation. Callers can preserve contract diagnostics without parsing text.
-type ContractError struct{ Err error }
+type ContractError struct {
+	Err error
+	// Query is the whole parsed query when Err is an aggregate or grouping
+	// rule. Native resolves every column before it applies those rules.
+	Query *Query
+}
 
 func (e *ContractError) Error() string { return e.Err.Error() }
 func (e *ContractError) Unwrap() error { return e.Err }
@@ -605,6 +610,7 @@ func BindColumns(input string) (map[int]BindColumn, error) {
 type parser struct {
 	bindColumns           map[int]BindColumn
 	bindObject            string
+	inSemiJoin            bool
 	tokens                []token
 	pos                   int
 	now                   time.Time
@@ -888,6 +894,11 @@ func (p *parser) parseQuery() (Query, error) {
 				if err != nil {
 					return Query{}, err
 				}
+				if p.inSemiJoin {
+					// NATIVE a semi-join ends before any access mode
+					// soql_nested_access_mode/org.tsv EnfSemi, UserSemi, SysSemi 50.0-68.0
+					return Query{}, &QueryError{Message: "unexpected token: '" + p.peek().text + "'", Err: ErrSemiJoinAccessMode}
+				}
 				q.SecurityMode = mode
 			}
 		default:
@@ -901,11 +912,9 @@ func (p *parser) parseQuery() (Query, error) {
 			}
 		}
 	}
-	if err := validateAggregateQuery(q); err != nil {
-		return Query{}, &ContractError{Err: err}
-	}
-	if err := validateDateFunctionGrouping(q, storage.OrgState{}, nil); err != nil {
-		return Query{}, &ContractError{Err: err}
+	contract := validateAggregateQuery(q)
+	if contract == nil {
+		contract = validateDateFunctionGrouping(q, storage.OrgState{}, nil)
 	}
 	// Selected aggregate expressions order by the same stored result as exprN.
 	// Unselected expressions remain subject to the existing reference validator.
@@ -920,6 +929,9 @@ func (p *parser) parseQuery() (Query, error) {
 	}
 	if len(q.Order) > 0 {
 		q.OrderBy = q.Order[0].Field
+	}
+	if contract != nil {
+		return Query{}, &ContractError{Err: contract, Query: &q}
 	}
 	if err := validateSemiAntiQuery(q); err != nil {
 		return Query{}, &ContractError{Err: err}
@@ -955,7 +967,7 @@ func validateSemiAntiQuery(query Query) error {
 			continue
 		}
 		if !semiJoinChildQuerySupported(query, child) {
-			return fmt.Errorf("soql: semi-join and anti-join subqueries are allowed only in the main WHERE clause")
+			return ErrChildSemiJoinShape
 		}
 		// Parsed children have already been validated by the parser. The
 		// executor also accepts constructed Query values, which must apply
@@ -2750,7 +2762,21 @@ func (p *parser) parsePrimaryCondition(allowNot bool) (Condition, error) {
 	return Condition{
 		Field: field, FieldSpan: span, Formula: formula, Op: op, Value: value, Value2: value2, Range: isRange,
 		CurrencyISO: currencyISO, DateLiteralTimeZoneID: p.dateLiteralTimeZoneID, ZeroWeekComparison: zeroWeekComparison,
+		laterThanToday: p.laterThanToday(value, isRange),
 	}, nil
+}
+
+func (p *parser) laterThanToday(value storage.Value, isRange bool) bool {
+	if isRange {
+		return value.Kind == storage.ValueDate && value.String > p.now.Format(time.DateOnly)
+	}
+	if value.Kind != storage.ValueDateTime {
+		return false
+	}
+	bound, ok := parseISODateTime(value.String)
+	// The parser's clock holds the user's local calendar in UTC fields.
+	now := time.Date(p.now.Year(), p.now.Month(), p.now.Day(), p.now.Hour(), p.now.Minute(), p.now.Second(), 0, dateLiteralLocation(p.dateLiteralTimeZoneID))
+	return ok && bound.Sub(now) > 24*time.Hour
 }
 
 func (p *parser) parseConditionField() (string, error) {
@@ -2884,7 +2910,10 @@ func (p *parser) parseInOperand() ([]storage.Value, []storage.Value, []bool, *Qu
 		return []storage.Value{value}, []storage.Value{value2}, []bool{isRange}, nil, nil
 	}
 	if strings.EqualFold(p.peek().text, "SELECT") {
+		outer := p.inSemiJoin
+		p.inSemiJoin = true
 		query, err := p.parseQuery()
+		p.inSemiJoin = outer
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
