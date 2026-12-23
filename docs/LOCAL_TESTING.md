@@ -54,8 +54,7 @@ glade check --project .
 glade test --project .
 ```
 
-`glade check` parses and type-checks the project. Like `glade test`, it fails in
-a folder with no project and no Apex. `glade test` discovers
+`glade check` parses and type-checks the project. `glade test` discovers
 `@IsTest` classes and runs them locally. Add `--json` for machine-readable
 output and `--junit reports/glade-junit.xml` for CI reports. Create the
 `reports/` directory first on a fresh runner. Add `--code-coverage` for Apex
@@ -69,9 +68,8 @@ does not block Apex check or test; packaged releases include it for LWC
 compilation and Lightning runtime routes, including Visualforce Lightning Out.
 
 Doctor reports the project Apex API default. Individual class metadata can set
-a different effective source version. Doctor reports a checked source-version
-window of 50.0 to 68.0. The Salesforce release inventory behind generated
-support reports covers 62.0–68.0. Glade also
+a different effective source version. Doctor distinguishes the accepted local
+range, 50.0–68.0, from the Salesforce release inventory, 62.0–68.0. Glade also
 preserves older whole versions when loading a project. Use Salesforce to validate deployment, org
 permissions, and hosted services.
 
@@ -316,7 +314,7 @@ Visualforce local rendering is a preview feature. It gives useful local
 Start the Visualforce dev server from a Salesforce-shaped project:
 
 ```bash
-glade dev vf --project . --addr 127.0.0.1:8080 --open
+glade dev vf --project . --addr 127.0.0.1:8080
 ```
 
 The `testdata/local-tests/visualforce-rendering` project produces this
@@ -329,13 +327,11 @@ Pages: 1 available
 Watching ... for .page, .component, .cls, aura, lwc, and static resource changes.
 ```
 
-Pages render as the seeded local user. To render as someone else, set
-`GLADE_VISUALFORCE_HTML_USER_ID` to the Id of an existing local `User` row.
-`glade server` and public demos have no default user: without the variable,
-their `/apex` routes return `Visualforce HTML execution user is not configured`.
+Rendering HTML needs an execution user. Set `GLADE_VISUALFORCE_HTML_USER_ID`
+to the Id of an existing local `User` row. Without it, `/apex` routes return
+`Visualforce HTML execution user is not configured`.
 
-Open the sign-in link that the command prints, or add `--open`. It goes to the
-project's page, or to a list at `/apex` when there is more than one.
+Open the listed `/apex/<PageName>` route in a browser and sign in when prompted.
 Render diagnostics use a local HTML overlay with the page file and Visualforce
 expression when Glade can pin the source. The same server exposes the current
 standard-component support rows as local JSON. Use the same credential with the
@@ -607,7 +603,9 @@ GLADE_TEST_TIMEOUT=0 glade test
 
 With a finite memory limit, `--gc-aggressive` sets `GOGC=off`, making garbage
 collection follow Go's soft memory limit instead of a heap-growth percentage.
-Glade uses a 4 GiB default for `glade test` and honors an explicit `GOMEMLIMIT`.
+Without that flag the default limit for `glade test` is half the memory of the
+machine or container, at least 4 GiB and at most 16 GiB. With the flag it is
+4 GiB. An explicit `GOMEMLIMIT` always wins.
 Set a limit appropriate for the host and leave room for other processes:
 
 ```bash
@@ -681,17 +679,9 @@ the full suite runs automatically.
 
 ### Watch mode for editor-style feedback
 
-To watch tests yourself, run `glade dev watch`. It shows each result when the
-run ends, and saves the run files when you stop it with Ctrl-C. A stop between
-runs says where those files are.
-
-```bash
-glade dev watch --project .
-```
-
-For tools that read JSON lines, `glade test --watch` re-runs on save and streams
-newline-delimited JSON (NDJSON) events. The first run covers the full set, or the
-explicit class/method selection; later runs select affected tests.
+Watch mode re-runs on save and streams newline-delimited JSON (NDJSON) events.
+The first run covers the full set, or the explicit class/method selection; later
+runs select affected tests.
 
 ```bash
 glade test --project . --watch          # run continuously

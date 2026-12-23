@@ -28,15 +28,10 @@ import (
 )
 
 func runDevVF(ctx context.Context, args []string, w io.Writer, progressW io.Writer) error {
-	return runDevVFWithOpenURL(ctx, args, w, progressW, openURL)
-}
-
-func runDevVFWithOpenURL(ctx context.Context, args []string, w io.Writer, progressW io.Writer, opener func(string) error) error {
 	addr := "127.0.0.1:8080"
 	publicDemo := false
 	root := "."
 	readyFile := ""
-	open := false
 	progress := false
 	progressJSON := false
 	noProgress := false
@@ -68,8 +63,6 @@ func runDevVFWithOpenURL(ctx context.Context, args []string, w io.Writer, progre
 			}
 			readyFile = args[i+1]
 			i++
-		case "--open":
-			open = true
 		case "--progress":
 			progress = true
 		case "--progress-json":
@@ -104,7 +97,7 @@ func runDevVFWithOpenURL(ctx context.Context, args []string, w io.Writer, progre
 		return err
 	}
 	handler := server.NewWithSource(&org, state.source)
-	configurePreviewServer(handler, publicDemo)
+	handler.PublicDemo = publicDemo
 	defer handler.Close()
 	handler.SetProjectRuntime(state.index, state.runtime, state.runtimeErr)
 	if root, err := gladehome.EnsureRoot(); err != nil {
@@ -126,21 +119,8 @@ func runDevVFWithOpenURL(ctx context.Context, args []string, w io.Writer, progre
 		return err
 	}
 	defer owner.close()
-	openTarget, err := owner.signInURL("http://" + actualAddr + devVFStartRoute(p))
-	if err != nil {
-		_ = listener.Close()
-		renderer.Finish(cliui.Result{OK: false, Label: "dev vf failed"})
-		return err
-	}
 	if readyFile != "" {
 		if err := writeDevVFReadyFile(readyFile, actualAddr, p, owner.file); err != nil {
-			_ = listener.Close()
-			renderer.Finish(cliui.Result{OK: false, Label: "dev vf failed"})
-			return err
-		}
-	}
-	if open {
-		if err := opener(openTarget); err != nil {
 			_ = listener.Close()
 			renderer.Finish(cliui.Result{OK: false, Label: "dev vf failed"})
 			return err
@@ -287,29 +267,29 @@ func devReloadChangedFiles(root string, changes []watch.Change) []string {
 
 func printDevVFStartupSummary(w io.Writer, addr string, p project.Project) {
 	fmt.Fprintf(w, "Visualforce dev server: http://%s\n", addr)
-	pages := server.VisualforcePageRoutes(p)
+	pages := devVFPageRoutes(p)
 	printDevStartupList(w, "Pages", "page", pages, "Use --ready-file for the complete list.")
 	fmt.Fprintf(w, "Watching %s for .page, .component, .cls, aura, lwc, and static resource changes.\n", p.Root)
 }
 
-// devVFStartRoute is the page a browser opens first: the only page, or the
-// list of pages.
-func devVFStartRoute(p project.Project) string {
-	if pages := server.VisualforcePageRoutes(p); len(pages) == 1 {
-		return pages[0]
+func devVFPageRoutes(p project.Project) []string {
+	pages := make([]string, 0, len(p.VisualforcePageFiles))
+	seen := make(map[string]bool, len(p.VisualforcePageFiles))
+	for _, file := range p.VisualforcePageFiles {
+		name := filepath.Base(file)
+		name = strings.TrimSuffix(name, ".page-meta.xml")
+		name = strings.TrimSuffix(name, ".page")
+		if strings.TrimSpace(name) == "" {
+			continue
+		}
+		route := "/apex/" + name
+		if !seen[route] {
+			pages = append(pages, route)
+			seen[route] = true
+		}
 	}
-	return "/apex"
-}
-
-// configurePreviewServer sets up the server that a local preview command owns.
-// A private preview renders Visualforce as the seeded user unless
-// GLADE_VISUALFORCE_HTML_USER_ID names another one. A public demo must name its
-// user.
-func configurePreviewServer(handler *server.Server, publicDemo bool) {
-	handler.PublicDemo = publicDemo
-	if !publicDemo && handler.VisualforceHTMLUserID == "" {
-		handler.VisualforceHTMLUserID = storage.ID(storage.DefaultUserID)
-	}
+	sort.Strings(pages)
+	return pages
 }
 
 type devVFReadyFile struct {
@@ -323,7 +303,7 @@ func writeDevVFReadyFile(path, addr string, p project.Project, credentialsFile s
 	ready := devVFReadyFile{
 		URL:             "http://" + addr,
 		Addr:            addr,
-		Pages:           server.VisualforcePageRoutes(p),
+		Pages:           devVFPageRoutes(p),
 		CredentialsFile: credentialsFile,
 	}
 	data, err := json.MarshalIndent(ready, "", "  ")
@@ -533,7 +513,7 @@ func printDevVFHelp(w io.Writer) {
 Start a local Visualforce preview development server with hot reload.
 
 Usage:
-  glade dev vf [--project <root>] [--port <port>|--addr <host:port>] [--ready-file <path>] [--open]
+  glade dev vf [--project <root>] [--port <port>|--addr <host:port>] [--ready-file <path>]
 
 
 Listener and progress flags:
@@ -541,7 +521,6 @@ Listener and progress flags:
   --port <port>             Port on 127.0.0.1.
   --addr <host:port>        Bind address. Network-reachable binds require GLADE_SERVER_PUBLIC=1.
   --ready-file <path>       Write listener readiness details as JSON.
-  --open                    Open the page in your browser, already signed in.
   --allow-public-demo       Allow access to a network-exposed disposable demo without a capability or issued credential.
   --progress                Show progress on stderr.
   --progress-json           Print NDJSON progress events to stderr.
@@ -550,11 +529,9 @@ Listener and progress flags:
 Preview feature:
   Useful local /apex rendering for development. Not full hosted Salesforce
   chrome, lifecycle, component-edge, getContent*, or PDF parity.
-  Pages render as the seeded local user. Set GLADE_VISUALFORCE_HTML_USER_ID to
-  use another User Id.
 
 Examples:
-  glade dev vf --project . --open
+  glade dev vf --project .
   glade dev vf --port 8080
   glade dev vf --addr 127.0.0.1:0 --ready-file /tmp/glade-vf-ready.json
 `)+"\n")
