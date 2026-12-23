@@ -43,16 +43,29 @@ func (a *Analyzer) missingNamespacedInnerLiteral(typ typesys.TypeSymbol, literal
 		return diagnostic.Diagnostic{}, false
 	}
 	name := literal[:len(literal)-len(".class")]
-	// Native resolves Flow.Interview.<Name>.class to a Type whether or not the
-	// flow exists; only the declaration and constructor forms are rejected.
-	if len(name) > len("Flow.Interview.") && strings.EqualFold(name[:len("Flow.Interview.")], "Flow.Interview.") {
+	if semaFlowInterviewLiteral(name) {
 		return diagnostic.Diagnostic{}, false
 	}
-	if strings.Count(name, ".") < 2 || strings.Contains(name, "<") || !a.qualifiedTypeMissRejected(typ.Name, name, model, false) {
+	if strings.Contains(name, "<") {
 		return diagnostic.Diagnostic{}, false
 	}
-	if prefix, _ := semaClassLiteralPrefix(model, typ.Name, name); prefix != "" {
+	switch strings.Count(name, ".") {
+	case 0:
 		return diagnostic.Diagnostic{}, false
+	case 1:
+		// ns.Outer.class over an unnamespaced source class, where ns names no
+		// namespace, project source or type, is rejected on the @IsTest and
+		// anonymous routes at 50.0-68.0 (absent_namespace_type_positions/org.tsv).
+		if !unboundQualifiedSourceLiteral(a, model, name) {
+			return diagnostic.Diagnostic{}, false
+		}
+	default:
+		if !a.qualifiedTypeMissRejected(typ.Name, name, model, false) {
+			return diagnostic.Diagnostic{}, false
+		}
+		if prefix, _ := semaClassLiteralPrefix(model, typ.Name, name); prefix != "" {
+			return diagnostic.Diagnostic{}, false
+		}
 	}
 	at, end, found := semaIRNameSpan(source, start, literal)
 	if !found {
@@ -63,6 +76,15 @@ func (a *Analyzer) missingNamespacedInnerLiteral(typ typesys.TypeSymbol, literal
 		Severity: diagnostic.Error, Code: "GLADESEMA006", Message: message, NativeMessage: message,
 		File: typ.File, Range: semaRange(source, at, end), HasNativeTokenRange: found,
 	}, true
+}
+
+// semaFlowInterviewLiteral reports whether target is Flow.Interview.<Name>.
+// Native resolves the class literal of such a name to a Type whether or not
+// the flow exists; only the declaration and constructor forms are rejected
+// (flow_interview_missing/org.tsv).
+func semaFlowInterviewLiteral(target string) bool {
+	const prefix = "Flow.Interview."
+	return len(target) > len(prefix) && strings.EqualFold(target[:len(prefix)], prefix)
 }
 
 // An unknown qualifier cannot name an unnamespaced saved class merely because
