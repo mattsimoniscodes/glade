@@ -1,0 +1,32 @@
+Native capture, 2026-12-22, campaign scratch orgs (Developer edition, one new org per run).
+Request: the classes, objects and permission set under project/, plus one anonymous block.
+Route istest (System.runAs as a Minimum Access user holding the V35IaReader permission set)
+and route anonymous. API versions 50.0 56.0 60.0 61.0 62.0 67.0 68.0. Each class and each
+version reported its own ApiVersion. Every run was repeated in a second org; every row in
+org.tsv is equal in both. org.tsv holds the istest observations; "apis" lists the versions
+that gave the observation.
+
+Ag7Text: the 104 query shapes of user_mode_inaccessible_shapes, as Database.query or
+  Database.countQuery with WITH USER_MODE in the text. One answer at every version.
+Ag7Agg: COUNT(), COUNT(f), SUM, AVG, MIN, MAX, COUNT_DISTINCT, grouped and ungrouped, with
+  and without alias; static, text WITH USER_MODE, AccessLevel.USER_MODE, countQuery.
+  One answer at every version. COUNT() without a filter succeeds.
+Ag7Mode: one query per clause position with WITH SYSTEM_MODE, no clause,
+  WITH SECURITY_ENFORCED in Database.query text and AccessLevel.SYSTEM_MODE.
+  Open gaps, skipped by name in the test (API 50.0 to 62.0): under SECURITY_ENFORCED Glade
+  returns SUM and MAX of a denied field (sum_seq, max_seq), words a denied relationship field
+  differently (rel_seq) and refuses an ORDER BY that Salesforce answers (ord_seq).
+Ag7Binds, Ag7Loc, Ag7LocA (System.runAs): Database.queryWithBinds and getQueryLocator, text and
+  AccessLevel.USER_MODE, aggregates, HAVING, GROUP BY, FORMAT, relationship, semi-join,
+  at 50.0 57.0 60.0 61.0 62.0. Ag7Admin, Ag7AdminPs (no System.runAs): static, Database.query
+  and AccessLevel.USER_MODE, and WITH SECURITY_ENFORCED. Two orgs agree on every row.
+  The test running user has no grant on the deployed fields. Ag7AdminPs assigns the permission
+  set to that user in @TestSetup and gets the same answers; the assignment is not asserted.
+  Open gaps, skipped by name in the test: the SECURITY_ENFORCED cases of Ag7Admin and Ag7AdminPs
+  listed in openEnforcedGap.
+Ag7Loc and Ag7LocA were captured again at 62.0 63.0 67.0 68.0 in two orgs: the same answers.
+Ag7Dot: aggregates over a relationship path, at 50.0 61.0 62.0 68.0, in two orgs. Open gap,
+  skipped by name in the test: its WITH SECURITY_ENFORCED cases.
+Anonymous Apex, run by the scratch administrator, who holds no grant on the deployed fields:
+  every aggregate and field query of the block raised "Invalid field" or "No such column" in
+  every mode, WITH SYSTEM_MODE included, at every version. No test reads these rows.

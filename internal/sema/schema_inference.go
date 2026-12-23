@@ -27,6 +27,7 @@ func enrichIndexWithProjectReferencedSchemaFieldsWithSources(index typesys.Index
 	objects = slices.DeleteFunc(objects, func(object schema.Object) bool { return object.WithheldFieldsOnly })
 	ctx := newSemaProjectReferencedSchemaContext(objects, index.Project.Namespace)
 	ctx.orgShapeFeatures = index.OrgShapeFeatures
+	ctx.customSchemaClosed = index.CustomSchemaClosed
 	seenSources := make(map[string]bool)
 	for _, typ := range index.Types {
 		if skipProjectDiagnosticType(typ) || typ.File == "" {
@@ -259,6 +260,10 @@ type semaProjectReferencedSchemaContext struct {
 	childRelationshipTargetSet map[string]map[string]struct{}
 	inferObjectReferences      bool
 	orgShapeFeatures           []string
+	customSchemaClosed         bool
+	// lookups remembers what a name found, until an object is added. The
+	// variable scan asks for the word in front of every variable.
+	lookups map[string]semaProjectReferencedSchemaLookup
 	// ownedFields marks objects whose Fields slice this context has copied.
 	// The incoming index is shared, so the first write to an object clones it.
 	ownedFields map[int]bool
@@ -335,6 +340,26 @@ func (ctx *semaProjectReferencedSchemaContext) indexChildRelationships() {
 	}
 }
 
+// semaProjectReferencedSchemaLookup is the answer to a name while the context
+// held that many objects.
+type semaProjectReferencedSchemaLookup struct {
+	index, objects int
+	found          bool
+}
+
+// knownSchemaObjectIndex is schemaObjectIndex without creating an object.
+func (ctx *semaProjectReferencedSchemaContext) knownSchemaObjectIndex(name string) (int, bool) {
+	if known, ok := ctx.lookups[name]; ok && known.objects == len(ctx.objects) {
+		return known.index, known.found
+	}
+	index, found := ctx.schemaObjectIndex(name, false)
+	if ctx.lookups == nil {
+		ctx.lookups = make(map[string]semaProjectReferencedSchemaLookup)
+	}
+	ctx.lookups[name] = semaProjectReferencedSchemaLookup{index: index, objects: len(ctx.objects), found: found}
+	return index, found
+}
+
 func (ctx *semaProjectReferencedSchemaContext) schemaObjectIndex(name string, create bool) (int, bool) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -361,6 +386,9 @@ func (ctx *semaProjectReferencedSchemaContext) schemaObjectIndex(name string, cr
 	}
 	// Local custom metadata types must come from metadata, not Apex references.
 	if semaHasAPISuffixFold(name, "__mdt") && !semaIsExternalManagedPackageAPIName(ctx.namespace, name) {
+		return 0, false
+	}
+	if ctx.customSchemaClosed && strings.Contains(name, "__") {
 		return 0, false
 	}
 	ctx.objects = append(ctx.objects, schema.Object{Name: name, Partial: true})
@@ -611,7 +639,7 @@ func semaProjectReferencedSchemaVariableTypes(ctx *semaProjectReferencedSchemaCo
 			i = end
 			continue
 		}
-		if idx, ok := ctx.schemaObjectIndex(typeName, false); ok {
+		if idx, ok := ctx.knownSchemaObjectIndex(typeName); ok {
 			varTypes[normalizeName(scanSource[varStart:varEnd])] = ctx.objects[idx].Name
 			i = varEnd
 			continue
@@ -934,18 +962,20 @@ func semaRecordProjectReferencedSchemaFieldWithType(ctx *semaProjectReferencedSc
 	if ctx.unsuppliedFieldRejects(ctx.objects[idx].Name, fieldName) {
 		return
 	}
+	guessed := true
 	if semaProjectReferencedSchemaAPINamesMatch(ctx.namespace, fieldName, "Name") {
 		fieldType = "Text"
+		guessed = false
 	}
 	for _, field := range ctx.objects[idx].Fields {
 		if semaProjectReferencedSchemaAPINamesMatch(ctx.namespace, field.Name, fieldName) || semaProjectReferencedSchemaAPINamesMatch(ctx.namespace, field.RelationshipName, fieldName) {
 			if fieldType != "" {
-				ctx.objects[idx].Fields = semaProjectReferencedUpsertSchemaField(ctx.ownFields(idx), schema.Field{Name: fieldName, Type: fieldType})
+				ctx.objects[idx].Fields = semaProjectReferencedUpsertSchemaField(ctx.ownFields(idx), schema.Field{Name: fieldName, Type: fieldType, TypeGuessed: guessed})
 			}
 			return
 		}
 	}
-	if !ctx.allowsFieldInference(ctx.objects[idx].Name) {
+	if !ctx.allowsFieldInference(ctx.objects[idx].Name) || ctx.customSchemaClosed && semaCustomFieldName(fieldName) {
 		return
 	}
 	if fieldType == "" {
@@ -954,7 +984,7 @@ func semaRecordProjectReferencedSchemaFieldWithType(ctx *semaProjectReferencedSc
 	if fieldType == "" {
 		fieldType = "Any"
 	}
-	ctx.objects[idx].Fields = semaProjectReferencedUpsertSchemaField(ctx.ownFields(idx), schema.Field{Name: fieldName, Type: fieldType})
+	ctx.objects[idx].Fields = semaProjectReferencedUpsertSchemaField(ctx.ownFields(idx), schema.Field{Name: fieldName, Type: fieldType, TypeGuessed: guessed})
 }
 
 func semaRecordProjectReferencedLookupSchemaField(ctx *semaProjectReferencedSchemaContext, objectName, fieldName, parentObjectName string) {
@@ -970,6 +1000,8 @@ func semaRecordProjectReferencedLookupSchemaField(ctx *semaProjectReferencedSche
 	parentIdx, parentOK := ctx.schemaObjectIndex(parentObjectName, semaProjectReferencedSchemaObjectLikeName(parentObjectName))
 	if parentOK {
 		parentObjectName = ctx.objects[parentIdx].Name
+	} else if ctx.customSchemaClosed {
+		return
 	}
 	if ctx.schemaNameIsChildRelationship(ctx.objects[idx].Name, fieldName) {
 		return
@@ -987,7 +1019,7 @@ func semaRecordProjectReferencedLookupSchemaField(ctx *semaProjectReferencedSche
 			return
 		}
 	}
-	if !ctx.allowsFieldInference(ctx.objects[idx].Name) {
+	if !ctx.allowsFieldInference(ctx.objects[idx].Name) || ctx.customSchemaClosed && semaCustomFieldName(fieldName) {
 		return
 	}
 	ctx.objects[idx].Fields = semaProjectReferencedUpsertSchemaField(ctx.ownFields(idx), schema.Field{
@@ -995,6 +1027,7 @@ func semaRecordProjectReferencedLookupSchemaField(ctx *semaProjectReferencedSche
 		Type:             "Lookup",
 		ReferenceTo:      []string{parentObjectName},
 		RelationshipName: relationshipName,
+		TypeGuessed:      true,
 	})
 }
 
@@ -1005,9 +1038,11 @@ func semaProjectReferencedUpsertSchemaField(fields []schema.Field, incoming sche
 		}
 		if incoming.Type != "" && (fields[i].Type == "" || strings.EqualFold(fields[i].Type, "Any") || strings.EqualFold(fields[i].Type, "Object")) {
 			fields[i].Type = incoming.Type
+			fields[i].TypeGuessed = incoming.TypeGuessed
 		}
 		if len(fields[i].ReferenceTo) == 0 && len(incoming.ReferenceTo) > 0 {
 			fields[i].ReferenceTo = append([]string(nil), incoming.ReferenceTo...)
+			fields[i].TypeGuessed = fields[i].TypeGuessed || incoming.TypeGuessed
 		}
 		if fields[i].RelationshipName == "" {
 			fields[i].RelationshipName = incoming.RelationshipName

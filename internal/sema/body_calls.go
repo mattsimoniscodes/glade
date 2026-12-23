@@ -105,6 +105,16 @@ func (a *Analyzer) checkBodyCalls(typ typesys.TypeSymbol, member typesys.MemberS
 		if checkArgs(args, false) {
 			continue
 		}
+		if missingReceiverReported(diagnostics, callee, source, bodyOffset+match[2]) {
+			continue
+		}
+		if receiver, method, ok := splitSemaMethodPath(callee); ok && haveArgs {
+			root, _, _ := strings.Cut(receiver, ".")
+			if d, handled := a.missingStaticMethod(typ, member, receiver, method, semaArgTypes(args, scope, model), scope[normalizeName(root)] != "", model, bodyOffset+match[2], source); handled {
+				diagnostics = append(diagnostics, d...)
+				continue
+			}
+		}
 		if receiverType, method, ok := semaChainedCallReceiver(body, match[0], scope, model, typ.Name); ok && semaChainedMethodMatchesCallee(callee, method) {
 			if enumDiagnostics, handled := checkSemaEnumCall(typ, member, receiverType, method, args, bodyOffset+match[2], bodyOffset+match[3], source, scope, model); handled {
 				diagnostics = append(diagnostics, enumDiagnostics...)
@@ -885,7 +895,11 @@ func (a *Analyzer) diagnoseMethodCall(typ typesys.TypeSymbol, member typesys.Mem
 			if platformDiagnostics, handled := checkSemaPlatformCall(typ, member, receiverExpr, method, args, start, end, source, scope, model, receiverMode); handled {
 				return platformDiagnostics
 			}
-			return []diagnostic.Diagnostic{unknownCallDiagnostic(typ, member, callee, start, end, source)}
+			d := unknownCallDiagnostic(typ, member, callee, start, end, source)
+			if name := savedPlatformReceiverText(model, receiverExpr); name != "" && !model.anonymous && savedApexType(typ) && haveArgs && !semaArgTypesContainUnknown(argTypes) {
+				d.NativeMessage = missingMethodPrefix + method + "(" + savedArgumentTexts(model, argTypes) + ") from the type " + name
+			}
+			return []diagnostic.Diagnostic{d}
 		}
 		if receiverExpr, method, ok := strings.Cut(callee, "."); ok && receiverExpr != "" && method != "" {
 			if lastDot := strings.LastIndex(callee, "."); lastDot > 0 && lastDot < len(callee)-1 {
@@ -2632,7 +2646,7 @@ func semaBatchableIterableScopeCaptured(itemType, scopeType string) bool {
 	return false
 }
 
-// Render the captured start contract and Batchable<Object> execute diagnostics.
+// Render the captured start, execute and finish contract diagnostics.
 func semaBatchableContractNativeMessage(className, itemType, methodName string) string {
 	if strings.EqualFold(methodName, "finish") {
 		return "Class " + className + " must implement the method: void Database.Batchable<" + itemType + ">.finish(Database.BatchableContext)"
@@ -2640,10 +2654,10 @@ func semaBatchableContractNativeMessage(className, itemType, methodName string) 
 	if strings.EqualFold(methodName, "start") {
 		return "Class " + className + " must implement the method: System.Iterable<" + itemType + "> Database.Batchable<" + itemType + ">.start(Database.BatchableContext)"
 	}
-	if !strings.EqualFold(methodName, "execute") || !sameSemaSignatureType(itemType, "Object") {
+	if !strings.EqualFold(methodName, "execute") {
 		return ""
 	}
-	return "Class " + className + " must implement the method: void Database.Batchable<Object>.execute(Database.BatchableContext, List<Object>)"
+	return "Class " + className + " must implement the method: void Database.Batchable<" + itemType + ">.execute(Database.BatchableContext, List<" + itemType + ">)"
 }
 
 // Database.QueryLocator converts to Iterable<Object> as a return (PB04, and
@@ -3888,19 +3902,37 @@ func semaShadowEnumReceiverType(receiver ir.Expr, scope irSemaScope, model *sema
 
 // semaEnclosingStaticMethods resolves Outer.Inner.staticMethod(): when a class
 // receiver's own chain lacks the method, Apex binds a static method declared on
-// an enclosing class.
+// an enclosing class of it or of one of its superclasses.
 func semaEnclosingStaticMethods(model *semaTypeMemberView, receiverType, method, receiverMode string) []resolvedMember {
 	if receiverMode == "instance" || receiverMode == "implicit" {
 		return nil
 	}
-	members, ok := model.lookupName(receiverType)
-	if !ok || members.nestingDepth <= 0 {
-		return nil
-	}
 	var out []resolvedMember
 	seen := make(map[string]bool)
+	for class := receiverType; class != "" && !seen[normalizeName(class)]; {
+		members, ok := model.lookupName(class)
+		if !ok {
+			break
+		}
+		seen[normalizeName(class)] = true
+		out = append(out, semaAroundStaticMethods(model, members, method, seen)...)
+		if class = members.superClass; class != "" {
+			class = resolveNestedTypeName(model, members.name, class)
+		}
+	}
+	return out
+}
+
+// semaAroundStaticMethods returns the static methods of the types around one
+// class that seen does not hold yet.
+func semaAroundStaticMethods(model *semaTypeMemberView, members typeMembers, method string, seen map[string]bool) []resolvedMember {
+	var out []resolvedMember
 	owner := members.name
-	for depth := 0; depth < members.nestingDepth; depth++ {
+	levels := members.nestingDepth
+	if members.kind == apexast.DeclarationEnum && !members.platform && !members.dependency {
+		levels = max(levels, 1) // An enum is nested at most once and has no depth.
+	}
+	for depth := 0; depth < levels; depth++ {
 		dot := strings.LastIndexByte(owner, '.')
 		if dot <= 0 {
 			break

@@ -533,6 +533,7 @@ func (s *Server) serveHTTPLocked(w http.ResponseWriter, r *http.Request, parts [
 			switch {
 			case capturedCompositeLimitsRequest(r, requested), historicalRecordWriteRoute(r, parts, requested),
 				historicalToolingQueryRoute(r, parts, requested), s.capturedRESTWindowRequest(r, parts, requested),
+				refusedRESTQueryRoute(r, parts, requested),
 				s.bulkQueryJobRESTVersion(r, parts, requested):
 				version, err = strings.TrimPrefix(requested, "v"), nil
 			case capturedRESTDateWindowRequest(r, parts, requested):

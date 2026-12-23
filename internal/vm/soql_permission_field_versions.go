@@ -4,7 +4,9 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/glade-sh/glade/internal/apexversion"
 	"github.com/glade-sh/glade/internal/soql"
@@ -15,23 +17,29 @@ const bundlingPermissionField = "PermissionsAcceptInboundBundling"
 
 // Supply missing fields from native dynamic-query observations for this
 // source API, including the versioned Profile and PermissionSet inventories.
-func (vm *VM) orgWithVersionedQueryFields(org *storage.OrgState, query *soql.Query, accessMode bool) (*storage.OrgState, error) {
-	saved, err := vm.orgWithSavedInventoryQueryFields(org, query, accessMode)
-	if err != nil || saved != org {
-		return saved, err
+func (vm *VM) orgWithVersionedQueryFields(org *storage.OrgState, query *soql.Query, accessMode bool) *storage.OrgState {
+	org = vm.orgWithSavedUserQueryFields(org, query)
+	if org != nil && permissionQueryObject(query.Object) {
+		return vm.orgWithVersionedPermissionQueryFields(org, query)
 	}
 	if org == nil || vm.dynamicSOQLBindRoute != "Database.query" {
-		return org, nil
-	}
-	if strings.EqualFold(query.Object, "Profile") || strings.EqualFold(query.Object, "PermissionSet") {
-		return vm.orgWithVersionedPermissionQueryFields(org, query), nil
+		return org
 	}
 	// A captured lookup may be queryable before it enters the base catalog.
 	// Add only measured dynamic-query fields to this query's schema view.
 	observations := vm.capturedApexSchemaFields(query.Object)
 	object, ok := org.Objects[query.Object]
+	// Leave inline and explicit access queries on their original inventory.
+	if ok && !accessMode && materializedDMLObject(query.Object) == requestInfoObject &&
+		savedReferenceQuery(*query, requestParentField, vm.currentMethod.APIVersion) {
+		if field, found := vm.savedReferenceInput(query.Object, requestParentField); found {
+			query.ExplicitOnlyFields = []string{field.APIName}
+			return orgWithQueryFieldOverlay(org, query.Object, object, map[string]storage.Field{field.APIName: field})
+		}
+	}
+
 	if !ok || len(observations) == 0 {
-		return org, nil
+		return org
 	}
 	var overlay map[string]storage.Field
 	for name, observed := range observations {
@@ -48,60 +56,116 @@ func (vm *VM) orgWithVersionedQueryFields(org *storage.OrgState, query *soql.Que
 		overlay[observed.Field.APIName] = *observed.Field
 	}
 	if len(overlay) == 0 {
-		return org, nil
+		return org
 	}
-	return orgWithQueryFieldOverlay(org, query.Object, object, overlay), nil
+	return orgWithQueryFieldOverlay(org, query.Object, object, overlay)
 }
 
-// NATIVE saved_user_field_soql_{dynamic,static}/org.tsv:2-5. The only
-// supplemental User column selected by the probes is the prospecting
-// checkbox. The relationship projection is a dynamic Opportunity query.
-func (vm *VM) orgWithSavedInventoryQueryFields(org *storage.OrgState, query *soql.Query, accessMode bool) (*storage.OrgState, error) {
-	if org == nil || vm.testContext == nil || len(query.Fields) != 1 || query.Where != nil || len(query.Order) != 0 {
-		return org, nil
+// The saved readback selects the reference and may order by it. At API 67
+// the Id-only query also uses the reference as a sort key without selecting it.
+func savedReferenceQuery(query soql.Query, name, api string) bool {
+	matches := func(field string) bool { return strings.EqualFold(field, name) }
+	if slices.ContainsFunc(query.Fields, matches) {
+		query.Fields, query.Order, query.OrderBy = nil, nil, ""
+		return !query.ReferencesStandardField(matches)
 	}
-	const name = "UserPermissionsJigsawProspectingUser"
-	dynamic := vm.dynamicSOQLBindRoute == "Database.query"
-	inline := vm.staticSOQLQuery && vm.dynamicSOQLBindRoute == ""
-	direct := (inline || dynamic) && strings.EqualFold(query.Object, "User") && strings.EqualFold(query.Fields[0], name)
-	related := dynamic && strings.EqualFold(query.Object, "Opportunity") && strings.EqualFold(query.Fields[0], "CreatedBy."+name)
-	if !direct && !related {
-		return org, nil
+	if api != "67.0" || len(query.Fields) != 1 || !strings.EqualFold(query.Fields[0], "Id") ||
+		len(query.Order) != 1 || !matches(query.Order[0].Field) || query.AllRows || query.Count ||
+		len(query.Aggregates) != 0 || len(query.GroupBy) != 0 || len(query.ChildQueries) != 0 || len(query.Typeofs) != 0 ||
+		query.ForUpdate || query.ForView || query.ForReference || query.UsingScope != "" ||
+		query.HasLimit || query.HasOffset || query.HasFromRelationships() {
+		return false
+	}
+	// The sort key must not make a predicate or a relationship readable.
+	query.Order, query.OrderBy = nil, ""
+	return !query.ReferencesFieldPath(func(path string) bool { return !strings.EqualFold(path, "Id") })
+}
+
+// savedUserQueryFields lists the User fields that a saved test describes in
+// some source version although the User schema lacks them.
+var savedUserQueryFields = sync.OnceValue(func() []string {
+	definition, _ := storage.StandardObjectDefinition("User")
+	var missing []string
+	for version := 50; version <= 68; version++ {
+		names, _ := storage.PlainDeveloperApexFieldInventory("User", strconv.Itoa(version)+".0")
+		for _, name := range names {
+			if _, ok := storage.ResolveFieldName(definition, "", name); !ok && !slices.Contains(missing, name) {
+				missing = append(missing, name)
+			}
+		}
+	}
+	return missing
+})
+
+// Every User field that a saved test describes is an ordinary column: a query
+// can select it with other fields, through a parent path and in a child query,
+// filter by it and read it in user mode. FIELDS(STANDARD) contains it.
+//
+// NATIVE described_user_field_queries internal/apextest/testdata/conformance/described_user_field_queries/org.tsv:2-20 istest 50.0-68.0
+// NATIVE saved_user_field_soql_static internal/apextest/testdata/conformance/saved_user_field_soql_static/org.tsv:2-5 istest 50.0,62.0,67.0,68.0
+func (vm *VM) orgWithSavedUserQueryFields(org *storage.OrgState, query *soql.Query) *storage.OrgState {
+	if org == nil || vm.testContext == nil {
+		return org
+	}
+	var used []string
+	query.ReferencesFieldPath(func(path string) bool {
+		if path == "*" && strings.EqualFold(query.Object, "User") {
+			used = savedUserQueryFields()
+			return true
+		}
+		name := path[strings.LastIndexByte(path, '.')+1:]
+		for _, field := range savedUserQueryFields() {
+			if strings.EqualFold(field, name) && !slices.Contains(used, field) {
+				used = append(used, field)
+			}
+		}
+		return false
+	})
+	if len(used) == 0 {
+		return org
 	}
 	object, ok := org.Objects["User"]
 	if !ok {
-		return org, nil
+		return org
 	}
-	if _, exists := storage.ResolveFieldName(object.Definition, org.Namespace, name); exists {
-		return org, nil
+	overlay := make(map[string]storage.Field, len(used))
+	for _, name := range used {
+		if _, exists := storage.ResolveFieldName(object.Definition, org.Namespace, name); exists {
+			continue
+		}
+		if field, described := vm.savedUserQueryField(name); described {
+			overlay[field.APIName] = field
+		}
+	}
+	if len(overlay) == 0 {
+		return org
+	}
+	return orgWithQueryFieldOverlay(org, "User", object, overlay)
+}
+
+// savedUserQueryField returns a User field that the running saved test
+// describes although the schema lacks it.
+func (vm *VM) savedUserQueryField(name string) (storage.Field, bool) {
+	if !slices.ContainsFunc(savedUserQueryFields(), func(field string) bool { return strings.EqualFold(field, name) }) {
+		return storage.Field{}, false
 	}
 	names, api := vm.savedTestFieldInventory("User")
-	switch api {
-	case "50.0", "62.0", "67.0", "68.0":
-	default:
-		return org, nil
+	if api == "" || !slices.ContainsFunc(names, func(field string) bool { return strings.EqualFold(field, name) }) {
+		return storage.Field{}, false
 	}
-	field, measured := savedCheckboxField("User", name, api)
-	if !measured || !slices.Contains(names, name) {
-		return org, nil
-	}
-	// Only the plain single-column projection has a native capture. Child
-	// queries, explicit security or access modes (accessMode, computed before
-	// the default mode is applied) and other clauses do not.
-	if accessMode || len(query.ChildQueries) != 0 || len(query.Typeofs) != 0 || query.Count || query.ForUpdate ||
-		query.ForView || query.ForReference || query.AllRows || query.UsingScope != "" || len(query.Aggregates) != 0 || len(query.GroupBy) != 0 {
-		return nil, unsupportedCallError("SOQL " + name + " projection variant without a native capture")
-	}
-	return orgWithQueryFieldOverlay(org, "User", object, map[string]storage.Field{name: field}), nil
+	return savedUserField(name, api)
 }
 
 // The API 68 Apex inventory can select the Profile and PermissionSet fields
-// observed in describe. Before API 56 the subscriber permission can also be
-// queried explicitly, even though describe and FIELDS(STANDARD) omit it.
-func (vm *VM) versionedPermissionQueryFields(org *storage.OrgState, query soql.Query) (string, map[string]storage.Field, string) {
+// observed in describe. Before API 56 a permission field of a later version
+// can also be queried explicitly, even though describe and FIELDS(STANDARD)
+// omit it.
+// NATIVE permission-token-versions internal/apextest/testdata/conformance/permission_fields_by_shape/tokens.tsv anonymous 50.0-55.0
+func (vm *VM) versionedPermissionQueryFields(org *storage.OrgState, query soql.Query) (string, map[string]storage.Field, []string) {
 	const subscriber = "PermissionsAccessSubscriber"
-	if org == nil || vm.dynamicSOQLBindRoute != "Database.query" {
-		return "", nil, ""
+	inline := vm.staticSOQLQuery && vm.dynamicSOQLBindRoute == ""
+	if org == nil || !inline && vm.dynamicSOQLBindRoute != "Database.query" {
+		return "", nil, nil
 	}
 	var objectName string
 	switch {
@@ -110,11 +174,12 @@ func (vm *VM) versionedPermissionQueryFields(org *storage.OrgState, query soql.Q
 	case strings.EqualFold(query.Object, "PermissionSet"):
 		objectName = "PermissionSet"
 	default:
-		return "", nil, ""
+		return "", nil, nil
 	}
 	object, ok := org.Objects[objectName]
 	profile, major, named, known := vm.standardAPI68Context()
-	permissionInventory := vm.standardAPI68PermissionInventory(profile, objectName)
+	permissions, _ := vm.permissionProfile()
+	permissionInventory := known && storage.HasPermissionInventory(permissions, objectName)
 	developerAPI := vm.developerApexPermissionInventoryAPI(objectName)
 	matchesBundling := func(name string) bool { return strings.EqualFold(name, bundlingPermissionField) }
 	standalone := permissionInventory && (major == 67 || major == 68) && query.ReferencesStandardField(matchesBundling)
@@ -133,46 +198,53 @@ func (vm *VM) versionedPermissionQueryFields(org *storage.OrgState, query soql.Q
 	if !ok || !query.ReferencesStandardField(needsProjection) {
 		// Reuse the original records, indexes and execution cache when
 		// the query can run against the live schema.
-		return "", nil, ""
+		return "", nil, nil
 	}
 	var overlay map[string]storage.Field
 	if known && major == 68 && (named || permissionInventory) {
 		overlay = storage.StandardAPI68DescribeFields(profile, objectName, named)
 		if permissionInventory {
-			storage.AddStandardAPI68PermissionFields(overlay, profile, objectName)
+			storage.AddStandardAPI68PermissionFields(overlay, permissions, objectName)
 		}
 	} else if developerAPI != 0 {
-		captured := storage.DeveloperApexPermissionFields(objectName, developerAPI)
+		captured := vm.apexPermissionFields(objectName, developerAPI)
 		overlay = make(map[string]storage.Field, len(captured))
 		for _, field := range captured {
 			overlay[field.APIName] = field
 		}
 	}
 	if standalone {
-		field, _, _ := storage.DeveloperPermissionToken(objectName, bundlingPermissionField, max(major, developerAPI))
+		field, _, _ := vm.permissionToken(objectName, bundlingPermissionField, max(major, developerAPI))
 		overlay[field.APIName] = field
 	}
-	var explicitOnlyField string
-	shape, _ := vm.standardAPI68Profile()
-	if (objectName == "Profile" || developerAPI != 0 || shape == "P11") &&
-		(apexversion.Range{Since: 50, Until: 56}).Allows(vm.currentSourceExecutionPolicy().APIVersion) {
-		if field, ok := storage.StandardAPI68DescribeFields("P0", objectName, true)[subscriber]; ok {
-			if overlay == nil {
-				overlay = make(map[string]storage.Field, 1)
+	var explicitOnly []string
+	if version := vm.currentSourceExecutionPolicy().APIVersion; (apexversion.Range{Since: 50, Until: 56}).Allows(version) {
+		sourceAPI, _ := apexversion.Major(version)
+		shape, captured := vm.permissionProfile()
+		query.ReferencesFieldPath(func(name string) bool {
+			if name == "*" {
+				return false // go on to the fields named beside FIELDS()
 			}
-			overlay[subscriber] = field
-			explicitOnlyField = subscriber
-		}
-	}
-	// On a plain Enterprise org, anonymous and trigger queries can also
-	// select the API 68 subscriber field from the describe delta.
-	if known && major == 68 && profile == "P11" && !named {
-		if field, ok := storage.StandardAPI68DescribeFields(profile, objectName, named)[subscriber]; ok {
-			if overlay == nil {
-				overlay = make(map[string]storage.Field, 1)
+			name = name[strings.LastIndexByte(name, '.')+1:]
+			// An org shape without a captured inventory keeps the one field
+			// that every captured shape has.
+			if !captured && objectName == "Profile" && strings.EqualFold(name, subscriber) {
+				shape = "P0"
+			} else if !captured {
+				return false
 			}
-			overlay[subscriber] = field
-		}
+			field, present, _ := storage.PermissionToken(shape, objectName, name, sourceAPI)
+			if present && !storage.FieldFlagValue(field.Accessible, true) {
+				if overlay == nil {
+					overlay = make(map[string]storage.Field, 1)
+				}
+				if _, supplied := overlay[field.APIName]; !supplied {
+					overlay[field.APIName] = field
+				}
+				explicitOnly = append(explicitOnly, field.APIName)
+			}
+			return false
+		})
 	}
 	for name := range overlay {
 		if !needsProjection(name) {
@@ -183,9 +255,9 @@ func (vm *VM) versionedPermissionQueryFields(org *storage.OrgState, query soql.Q
 		canonical, _, ok := storage.ResolveFieldDefinition(storage.ObjectDefinition{Fields: overlay}, "", name)
 		return ok && strings.EqualFold(canonical, name)
 	}) {
-		return "", nil, ""
+		return "", nil, nil
 	}
-	return objectName, overlay, explicitOnlyField
+	return objectName, overlay, explicitOnly
 }
 
 // A declared legacy facet that differs from the stock checkbox identifies an override.
@@ -223,13 +295,15 @@ func isInferredPermissionQueryField(definition storage.ObjectDefinition, name st
 }
 
 func (vm *VM) orgWithVersionedPermissionQueryFields(org *storage.OrgState, query *soql.Query) *storage.OrgState {
-	objectName, overlay, explicitOnlyField := vm.versionedPermissionQueryFields(org, *query)
+	objectName, overlay, explicitOnly := vm.versionedPermissionQueryFields(org, *query)
 	if len(overlay) == 0 {
 		return org
 	}
 
-	if _, added := overlay[explicitOnlyField]; added {
-		query.ExplicitOnlyField = explicitOnlyField
+	for _, name := range explicitOnly {
+		if _, added := overlay[name]; added {
+			query.ExplicitOnlyFields = append(query.ExplicitOnlyFields, name)
+		}
 	}
 
 	return orgWithQueryFieldOverlay(org, objectName, org.Objects[objectName], overlay)

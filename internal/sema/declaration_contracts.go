@@ -27,7 +27,7 @@ func (a *Analyzer) checkDeclarationContracts(index typesys.Index, state *semaTyp
 		}
 		diagnostics = append(diagnostics, memberIdentityDiagnostics(typ, a.sources)...)
 	}
-	return diagnostics
+	return append(diagnostics, classFileNameDiagnostics(index)...)
 }
 
 func declarationFromParsedSource(typ typesys.TypeSymbol) bool {
@@ -57,6 +57,9 @@ func declarationIdentityDiagnostics(typ typesys.TypeSymbol) []diagnostic.Diagnos
 }
 
 func declarationModifierDiagnostics(index typesys.Index, typ typesys.TypeSymbol, sources *semaSources) []diagnostic.Diagnostic {
+	if nestedInInnerType(typ) {
+		return innerTypeNestedDiagnostics(typ, sources)
+	}
 	var diagnostics []diagnostic.Diagnostic
 	mods := typ.Modifiers
 	if typ.Kind == apexast.DeclarationClass && typ.NestingDepth > 0 && hasModifier(mods, "protected") {
@@ -86,10 +89,6 @@ func declarationModifierDiagnostics(index typesys.Index, typ typesys.TypeSymbol,
 			}
 			diagnostics = append(diagnostics, d)
 		}
-	}
-	if typ.NestingDepth > 1 && (typ.Kind == apexast.DeclarationClass || typ.Kind == apexast.DeclarationInterface || typ.Kind == apexast.DeclarationEnum) {
-		diagnostics = append(diagnostics, declarationContractDiagnostic(typ, typ.Range,
-			fmt.Sprintf("type %q nests deeper than one inner level", typ.Name)))
 	}
 	if typ.Kind == apexast.DeclarationClass {
 		if hasModifier(mods, "transient") {
@@ -218,6 +217,7 @@ func methodContractDiagnostics(views *semaLazyView, typ typesys.TypeSymbol, memb
 		diagnostics = append(diagnostics, declarationContractDiagnostic(typ, member.Range,
 			fmt.Sprintf("inner type %q cannot declare a static method %q", typ.Name, member.Name)))
 	}
+	diagnostics = append(diagnostics, savedMethodModifierDiagnostics(typ, member)...)
 	if static && hasModifier(mods, "protected") {
 		diagnostics = append(diagnostics, remoteActionProtectedMethodDiagnostics(typ, member)...)
 	}

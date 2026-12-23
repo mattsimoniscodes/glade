@@ -190,36 +190,17 @@ func (vm *VM) ensureUserRoleGroupType(record storage.Record, groupType string) {
 	vm.Org.Objects["Group"] = state
 }
 
-func (vm *VM) profileOwnedPermissionSetID(profileID string) string {
-	if vm == nil || vm.Org == nil || strings.TrimSpace(profileID) == "" {
-		return ""
-	}
-	state, ok := vm.Org.Objects["PermissionSet"]
-	if !ok {
-		return ""
-	}
-	for id, record := range state.Records {
-		ownedByProfile, ok := record.Fields["IsOwnedByProfile"]
-		if !ok || ownedByProfile.Kind != storage.ValueBoolean || !ownedByProfile.Boolean {
-			continue
-		}
-		if storage.IDsEqual(storage.ID(storageValueIDText(record.Fields["ProfileId"])), storage.ID(profileID)) {
-			if record.ID != "" {
-				return string(record.ID)
-			}
-			return string(id)
-		}
-	}
-	return ""
-}
-
 // undeletableFollowsDeletable reports whether describe isUndeletable tracks the
 // profile's delete permission. The owned standard_profile_object_crud rows show
-// isUndeletable equal to isDeletable for Standard User and Standard Platform User.
+// isUndeletable equal to isDeletable for Standard User and Standard Platform
+// User, custom_profile_access for Minimum Access and the deployed profiles.
 func (vm *VM) undeletableFollowsDeletable(user Value) bool {
-	switch vm.currentUserProfileName(user) {
+	name := vm.currentUserProfileName(user)
+	switch name {
 	case "Standard User", "Standard Platform User":
 		return true
+	case "Minimum Access - Salesforce":
+		return vm.grantRuleCaptured()
 	}
-	return false
+	return vm.grantBasedProfile(name, stringField(user, "ProfileId"))
 }

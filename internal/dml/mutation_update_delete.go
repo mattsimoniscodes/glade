@@ -129,6 +129,9 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	if err := validateFields(object.Definition, e.Org.Namespace, record, existing); err != nil {
 		return err
 	}
+	if err := validatePermissionSetAPIName(objectName, record); err != nil {
+		return err
+	}
 	if err := e.validateUpdateReferences(object.Definition, record); err != nil {
 		return err
 	}
@@ -164,6 +167,10 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	if err := validateOrderAndSellerClear(object.Definition, record, existing, finalRecord); err != nil {
 		return err
 	}
+	if err := e.validateRelatedRecordsUpdate(record, existing, finalRecord); err != nil {
+		return err
+	}
+	e.applyRelatedRecordValues(&finalRecord)
 	if err := e.validateRequiredUpdate(object.Definition, record, finalRecord); err != nil {
 		return err
 	}
@@ -255,6 +262,7 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	e.applyActivityAccountFromWhat(&existing)
 	e.applyContractStatusCode(&existing)
 	applyOrderStatusCode(object.Definition, &existing)
+	e.applyRelatedRecordValues(&existing)
 	stripStoredCalculatedFields(object.Definition, &existing)
 	e.applyOrderItemDerivedFields(&existing)
 	e.applyWorkOrderLineProduct(&existing, &oldRecord)
@@ -290,6 +298,15 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	e.addUniqueIndexRecord(objectName, object.Definition, existing)
 	e.recalculateSummaryFieldsForChildren(objectName, oldRecord, finalRecord)
 	e.refreshActivityAccounts(objectName, object.Definition, storedID, oldRecord, existing)
+	if objectName == "Contract" {
+		e.moveContractOrders(oldRecord, existing)
+	}
+	if err := e.deleteMovedOpportunityPartners(oldRecord, existing); err != nil {
+		if rollbackErr := e.restoreRollbackPoint(rollback); rollbackErr != nil {
+			return rollbackErr
+		}
+		return err
+	}
 	if !storage.IDsEqual(oldRecord.System.OwnerID, existing.System.OwnerID) {
 		e.removeManualSharesOnTransfer(object.Definition, storedID, existing.System.OwnerID)
 		if err := e.reconcilePrivateOwnerShares(objectName, storedID); err != nil {
@@ -449,6 +466,13 @@ func (e *Engine) deleteOneWithContext(record storage.Record, ctx *deleteContext)
 		return err
 	}
 	storedID, stored, ok := storage.LookupRecordByID(object.Records, record.ID)
+	if !ok && materializedDMLObject(objectName) == accountPartnerObject {
+		reverse, found := e.reversePartnerOf(record.ID)
+		if !found {
+			return missingPartnerDeleteError()
+		}
+		storedID, stored, ok = storage.LookupRecordByID(object.Records, reverse)
+	}
 	if !ok {
 		return fmt.Errorf("dml: record %s does not exist", record.ID)
 	}
@@ -543,6 +567,15 @@ func (e *Engine) deleteRecord(objectName string, id storage.ID, seen map[string]
 		stored.System.CascadeDeletedByObject = cascadeParent.object
 		stored.System.CascadeDeletedByID = cascadeParent.id
 	}
+	// Both halves of a partner pair refer to the deleted parent, so its own
+	// cascade reaches each of them. They stay in the recycle bin with it, and
+	// come back without the reference to each other.
+	partner := materializedDMLObject(objectName) == accountPartnerObject
+	withParent := cascadeParent != nil && materializedDMLObject(cascadeParent.object) != accountPartnerObject
+	if partner && withParent {
+		stored = stored.Clone()
+		delete(stored.Fields, "ReversePartnerId")
+	}
 	stored.System.LastModifiedDate = stamp
 	stored.System.SystemModstamp = stamp
 	stored.System.LastModifiedByID = e.systemUserID()
@@ -563,6 +596,15 @@ func (e *Engine) deleteRecord(objectName string, id storage.ID, seen map[string]
 		if err := e.deleteRecord("Task", task, seen, ctx, &cascadeDeleteParent{object: objectName, id: storedID}); err != nil {
 			return err
 		}
+	}
+	if partner && !withParent {
+		reverse := fieldServiceReference(stored, "ReversePartnerId")
+		if _, other, found := storage.LookupRecordByID(e.Org.Objects[objectName].Records, reverse); found && !other.System.IsDeleted {
+			if err := e.deleteRecord(objectName, reverse, seen, ctx, &cascadeDeleteParent{object: objectName, id: storedID}); err != nil {
+				return err
+			}
+		}
+		e.purgePartner(storedID)
 	}
 	if objectName == "PermissionSetGroupComponent" {
 		e.markPermissionSetGroupComponentChanged(stored)
