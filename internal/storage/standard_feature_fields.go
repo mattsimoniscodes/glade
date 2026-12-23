@@ -35,6 +35,23 @@ func standardOptionalFieldEnabled(object, field, signature string) bool {
 	return !absent
 }
 
+// StandardFieldAbsentFromPlainDeveloperShape reports a standard field that the
+// policy lists as plain_developer_absent when the declared org shape is the
+// plain Developer definition. The shaped storage definition drops the same
+// field, so static checks and the runtime agree. Any other shape, including
+// an unspecified one, cannot establish absence.
+func StandardFieldAbsentFromPlainDeveloperShape(object, field string, features []string) bool {
+	if !slices.Contains(features, project.PlainDeveloperObjectShape) {
+		return false
+	}
+	policy := standardFieldPolicyFor(object)
+	if policy == nil {
+		return false
+	}
+	absent, _ := standardPolicyLookup(policy.plainDeveloperAbsent, field)
+	return absent
+}
+
 func standardOptionalFieldsNeedRepair(definition ObjectDefinition, signature string) bool {
 	policy := standardFieldPolicyFor(definition.APIName)
 	if policy == nil {
@@ -48,13 +65,14 @@ func standardOptionalFieldsNeedRepair(definition ObjectDefinition, signature str
 			return true
 		}
 	}
+	var lookup standardFieldLookup
 	for _, field := range policy.Present {
-		if _, exists := ResolveFieldName(definition, "", field); !exists {
+		if _, exists := lookup.resolve(&definition, field); !exists {
 			return true
 		}
 	}
 	for _, field := range policy.picklistFields {
-		if name, exists := ResolveFieldName(definition, "", field.APIName); exists {
+		if name, exists := lookup.resolve(&definition, field.APIName); exists {
 			existing := definition.Fields[name]
 			if !existing.PicklistValuesConfigured && len(existing.PicklistValues) == 0 {
 				return true
@@ -70,19 +88,23 @@ func standardOptionalFieldsNeedRepair(definition ObjectDefinition, signature str
 		}
 		exists := gatePresence.has(gate.Field.Name)
 		if !indexed {
-			_, exists = ResolveFieldName(definition, "", gate.Field.Name)
+			_, exists = lookup.resolve(&definition, gate.Field.Name)
 		}
 		enabled := standardFieldPolicyGateEnabledForDefinition(gate, definition, signature) || standardFieldPolicyPreservesConfiguredField(definition, gate.Field.Name)
 		if exists != enabled {
 			return true
 		}
 		if exists && gate.OverrideStubType && standardFieldPolicyGateEnabledForDefinition(gate, definition, signature) {
-			if name, ok := ResolveFieldName(definition, "", gate.Field.Name); ok && standardPolicyStubFieldNeedsRepair(definition, gate, name, definition.Fields[name]) {
+			if name, ok := lookup.resolve(&definition, gate.Field.Name); ok && standardPolicyStubFieldNeedsRepair(definition, gate, name, definition.Fields[name]) {
 				return true
 			}
 		}
 	}
+	present := policy.presentFeatureNames(definition.Fields)
 	for name, groups := range policy.featureEnabledFields {
+		if policy.has(&present, name) {
+			continue
+		}
 		if _, add := standardFeatureEnabledFieldToAdd(definition, name, groups, signature); add {
 			return true
 		}

@@ -11,34 +11,7 @@ import (
 
 func secureDiscoveryParentPath(path string) bool { return secureDiscoveryAncestry(path) }
 
-func secureDiscoveryPath(path string) bool { return checkDiscoveryPath(path, false) }
-
-// discoveryOnlyOwnGroupWrite reports whether dir, or the nearest existing
-// ancestor when dir is absent, would pass if group write were allowed on the
-// directories this user owns. It explains a refusal and never grants trust.
-func discoveryOnlyOwnGroupWrite(dir string) bool {
-	for candidate := dir; ; candidate = filepath.Dir(candidate) {
-		if _, err := os.Lstat(candidate); err == nil {
-			if candidate == dir {
-				return checkDiscoveryPath(candidate, true)
-			}
-			return checkDiscoveryAncestry(candidate, true)
-		}
-		if filepath.Dir(candidate) == candidate {
-			return false
-		}
-	}
-}
-
-// writableBits is the set of mode bits that make a directory untrusted.
-func writableBits(uid uint32, allowOwnGroupWrite bool) os.FileMode {
-	if allowOwnGroupWrite && uid == uint32(os.Geteuid()) {
-		return 0002
-	}
-	return 0022
-}
-
-func checkDiscoveryPath(path string, allowOwnGroupWrite bool) bool {
+func secureDiscoveryPath(path string) bool {
 	if socketHasDotDot(path) {
 		return false
 	}
@@ -47,20 +20,18 @@ func checkDiscoveryPath(path string, allowOwnGroupWrite bool) bool {
 		return false
 	}
 	info, err := os.Lstat(absolute)
-	if err != nil || !info.IsDir() {
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0022 != 0 {
 		return false
 	}
 	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Uid != uint32(os.Geteuid()) || info.Mode().Perm()&writableBits(stat.Uid, allowOwnGroupWrite) != 0 {
+	if !ok || stat.Uid != uint32(os.Geteuid()) {
 		return false
 	}
-	return checkDiscoveryAncestry(absolute, allowOwnGroupWrite)
+	return secureDiscoveryAncestry(absolute)
 }
 
 // Walk every symlink target, including intermediate paths, before trusting it.
-func secureDiscoveryAncestry(path string) bool { return checkDiscoveryAncestry(path, false) }
-
-func checkDiscoveryAncestry(path string, allowOwnGroupWrite bool) bool {
+func secureDiscoveryAncestry(path string) bool {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
 		return false
@@ -110,7 +81,7 @@ func checkDiscoveryAncestry(path string, allowOwnGroupWrite bool) bool {
 			parts = append(strings.Split(target, string(filepath.Separator)), parts...)
 			continue
 		}
-		if !info.IsDir() || (info.Mode().Perm()&writableBits(stat.Uid, allowOwnGroupWrite) != 0 && info.Mode()&os.ModeSticky == 0) {
+		if !info.IsDir() || (info.Mode().Perm()&0022 != 0 && info.Mode()&os.ModeSticky == 0) {
 			return false
 		}
 		current = candidate

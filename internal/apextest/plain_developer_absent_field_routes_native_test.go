@@ -1,0 +1,204 @@
+package apextest
+
+import (
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/glade-sh/glade/internal/diagnostic"
+)
+
+// More routes to a standard field the plain Developer shape lacks
+// (plain_developer_absent in the storage field policy): UserRole.PortalRole
+// and PermissionSet.PermissionsViewProductLimits, captured in the plain
+// Developer scratch definition (edition Developer, no features, no settings)
+// at APIs 50.0, 66.0, 67.0 and 68.0.
+//
+// Each route names the field as Salesforce does:
+//   - a SOQL field reference (ORDER BY, a semi-join WHERE, WITH USER_MODE, a
+//     lower-case name, a parent path through ParentRole or PermissionSet,
+//     toLabel(), a SOSL RETURNING list) fails with "No such column";
+//   - a grouped aggregate query that selects the field fails with
+//     "Invalid field: '<Field>'" at the select-list column;
+//   - Apex member access (cast, list element, inline query, relationship
+//     chain, assignment target, SObjectField token, describe token) fails
+//     with "Variable does not exist: <Field>";
+//   - a constructor name-value pair fails with
+//     "Field does not exist: <Field> on <Object>".
+const plainDeveloperAbsentFieldRoutes = "plain_developer_absent_field_routes"
+
+func plainDeveloperAbsentFieldRouteAPIs() []string {
+	return []string{"50.0", "66.0", "67.0", "68.0"}
+}
+
+// Every anonymous row of the capture: message and caret at each API.
+//
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:2-5 anonymous 50.0-68.0 (cast dot: Variable does not exist, 2:27)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:6-9 anonymous 50.0-68.0 (constructor pair: Field does not exist, 1:14)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:10-13 anonymous 50.0-68.0 (GROUP BY: Invalid field, Column:8)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:14-17 anonymous 50.0-68.0 (list element dot: Variable does not exist)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:18-21 anonymous 50.0-68.0 (lower-case name: No such column, Column:12)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:22-25 anonymous 50.0-68.0 (ORDER BY: No such column, Column:34)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:26-29 anonymous 50.0-68.0 (semi-join WHERE: No such column, Column:72)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:30-33 anonymous 50.0-68.0 (SOSL RETURNING: No such column, Column:49)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:34-37 anonymous 50.0-68.0 (WITH USER_MODE: No such column, Column:12)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:38-41 anonymous 50.0-68.0 (PermissionSet ORDER BY: No such column, Column:39)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:42-45 anonymous 50.0-68.0 (PermissionSet parent path: No such column, Column:12)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:46-49 anonymous 50.0-68.0 (PermissionSet field token: Variable does not exist)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:50-53 anonymous 50.0-68.0 (u.UserRole.PortalRole: Variable does not exist)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:54-57 anonymous 50.0-68.0 (describe token: Variable does not exist)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:58-61 anonymous 50.0-68.0 (inline query dot: Variable does not exist)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:62-65 anonymous 50.0-68.0 (ParentRole.PortalRole: No such column, Column:12)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:66-69 anonymous 50.0-68.0 (UserRole.PortalRole token: Variable does not exist)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:70-73 anonymous 50.0-68.0 (toLabel(PortalRole): No such column, Column:20)
+// NATIVE plain_developer_absent_field_routes internal/apextest/testdata/conformance/plain_developer_absent_field_routes/org.tsv:74-77 anonymous 50.0-68.0 (assignment target: Variable does not exist, 2:3)
+func TestPlainDeveloperAbsentFieldRoutesNativeConformance(t *testing.T) {
+	dir := filepath.Join("testdata", "conformance", plainDeveloperAbsentFieldRoutes)
+	cases := readNativeTSV(t, filepath.Join(dir, "cases.tsv"))
+	rows := readRouteRows(t, dir)
+	positions := routeRowsPositions(t, dir)
+	for _, api := range plainDeveloperAbsentFieldRouteAPIs() {
+		t.Run(api, func(t *testing.T) {
+			f := newRouteRowsFixture(t, dir, api)
+			for _, c := range cases {
+				row := routeRowFor(t, rows, c["id"], api)
+				cite := row.cite(plainDeveloperAbsentFieldRoutes, dir)
+				want := strings.TrimPrefix(row.fields["outcome"], "\n")
+				compiled, got := userRolePortalAnonymous(f, c["file"], "OBS ")
+				got = strings.TrimPrefix(got, "\n")
+				if compiled || got != want {
+					t.Errorf("%s\nGlade  compiled=%v %q\nnative compiled=false %q", cite, compiled, got, want)
+					continue
+				}
+				if carets := positions[c["id"]+"/"+api]; len(carets) > 0 {
+					if got := routeRowsDiagnosticPosition(f.anonymousDiagnostics(f.anonymousSource(c["file"]))[0]); got != carets[0] {
+						t.Errorf("%s (positions.tsv)\nGlade caret %s\nnative caret %s", cite, got, carets[0])
+					}
+				}
+			}
+		})
+	}
+}
+
+// The saved routes: one trigger and eleven @IsTest classes deployed together
+// in the plain Developer shape. Native rejects every component; deploy.tsv
+// holds each component's first problem with its line and column (the org.tsv
+// rows only repeat the first failure of the whole deploy).
+//
+// NATIVE plain_developer_absent_field_saved_routes internal/apextest/testdata/conformance/plain_developer_absent_field_saved_routes/org.tsv:2-45 istest 50.0-68.0 (deploy rejected)
+// NATIVE plain_developer_absent_field_saved_routes internal/apextest/testdata/conformance/plain_developer_absent_field_saved_routes/deploy.tsv:2-49 deploy 50.0-68.0 (per-component problem and caret)
+func TestPlainDeveloperAbsentFieldSavedRoutesNativeConformance(t *testing.T) {
+	const behavior = "plain_developer_absent_field_saved_routes"
+	dir := filepath.Join("testdata", "conformance", behavior)
+	deploy := readNativeTSV(t, filepath.Join(dir, "deploy.tsv"))
+	for _, api := range plainDeveloperAbsentFieldRouteAPIs() {
+		t.Run(api, func(t *testing.T) {
+			f := newRouteRowsFixture(t, dir, api)
+			first := map[string]diagnostic.Diagnostic{}
+			errs := f.projectErrors()
+			sort.SliceStable(errs, func(i, j int) bool {
+				return plainDeveloperAbsentFieldDiagnosticLine(errs[i]) < plainDeveloperAbsentFieldDiagnosticLine(errs[j])
+			})
+			for _, d := range errs {
+				component := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(d.File), ".cls"), ".trigger")
+				if _, seen := first[component]; !seen {
+					first[component] = d
+				}
+			}
+			for i, row := range deploy {
+				if row["source_api"] != api {
+					continue
+				}
+				cite := "NATIVE " + behavior + " " + filepath.ToSlash(filepath.Join(dir, "deploy.tsv")) + ":" + strconv.Itoa(i+2) + " deploy " + api
+				want := strings.ReplaceAll(row["diagnostic"], `\n`, "\n")
+				d, ok := first[row["component"]]
+				if !ok {
+					t.Errorf("%s\nGlade saved %s; native %q", cite, row["component"], want)
+					continue
+				}
+				if got := strings.TrimPrefix(routeRowsDiagnosticText(d), "\n"); got != want {
+					t.Errorf("%s %s\nGlade  %q\nnative %q", cite, row["component"], got, want)
+				}
+				if got, caret := routeRowsDiagnosticPosition(d), row["line"]+":"+row["column"]; got != caret {
+					t.Errorf("%s %s\nGlade caret %s\nnative caret %s", cite, row["component"], got, caret)
+				}
+			}
+		})
+	}
+}
+
+func plainDeveloperAbsentFieldDiagnosticLine(d diagnostic.Diagnostic) int {
+	line, _, _ := strings.Cut(routeRowsDiagnosticPosition(d), ":")
+	n, _ := strconv.Atoi(line)
+	return n
+}
+
+// Boundaries no row covers keep merge-base behavior when the project has no
+// scratch definition (unknown org shape) or a Developer definition that
+// enables a feature (Communities): every captured probe and saved component
+// compiles except the merge-base rejections pinned below, which keep their
+// merge-base message.
+func TestPlainDeveloperAbsentFieldRoutesMergeBaseBoundaries(t *testing.T) {
+	routes := filepath.Join("testdata", "conformance", plainDeveloperAbsentFieldRoutes)
+	saved := filepath.Join("testdata", "conformance", "plain_developer_absent_field_saved_routes")
+	cases := readNativeTSV(t, filepath.Join(routes, "cases.tsv"))
+	const notWriteable = "Field is not writeable: UserRole.PortalRole"
+	mergeBase := map[string]string{
+		"s_write":                 notWriteable,
+		"ZqRoleWriteTest.cls":     notWriteable,
+		"unknown-shape/p_orderby": "SOQL field PermissionSet.PermissionsViewProductLimits is not sortable according to describe metadata",
+	}
+	want := func(shape, id string) string {
+		if message, ok := mergeBase[shape+"/"+id]; ok {
+			return message
+		}
+		return mergeBase[id]
+	}
+	for _, api := range plainDeveloperAbsentFieldRouteAPIs() {
+		for _, shape := range []struct{ name, definition string }{
+			{"unknown-shape", ""},
+			{"developer-communities", `{"edition":"Developer","features":["Communities"]}`},
+		} {
+			configure := func(root string) {
+				path := filepath.Join(root, "config/project-scratch-def.json")
+				if shape.definition == "" {
+					if err := os.Remove(path); err != nil {
+						t.Fatal(err)
+					}
+					return
+				}
+				writeFile(t, path, shape.definition)
+			}
+			t.Run(api+"/"+shape.name, func(t *testing.T) {
+				f := newRouteRowsFixture(t, routes, api, configure)
+				for _, c := range cases {
+					got := ""
+					if errs := f.anonymousDiagnostics(f.anonymousSource(c["file"])); len(errs) > 0 {
+						got = routeRowsDiagnosticText(errs[0])
+					}
+					if expected := want(shape.name, c["id"]); got != expected {
+						t.Errorf("%s: merge base %q; Glade %q", c["id"], expected, got)
+					}
+				}
+				g := newRouteRowsFixture(t, saved, api, configure)
+				got := map[string]string{}
+				for _, d := range g.projectErrors() {
+					if component := filepath.Base(d.File); got[component] == "" {
+						got[component] = routeRowsDiagnosticText(d)
+					}
+				}
+				for component, message := range got {
+					if expected := want(shape.name, component); message != expected {
+						t.Errorf("%s: merge base %q; Glade %q", component, expected, message)
+					}
+				}
+				if got["ZqRoleWriteTest.cls"] != notWriteable {
+					t.Errorf("ZqRoleWriteTest.cls: merge base %q; Glade %q", notWriteable, got["ZqRoleWriteTest.cls"])
+				}
+			})
+		}
+	}
+}
