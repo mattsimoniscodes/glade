@@ -129,6 +129,9 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	if err := validateFields(object.Definition, e.Org.Namespace, record, existing); err != nil {
 		return err
 	}
+	if err := validatePermissionSetAPIName(objectName, record); err != nil {
+		return err
+	}
 	if err := e.validateUpdateReferences(object.Definition, record); err != nil {
 		return err
 	}
@@ -164,6 +167,10 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	if err := validateOrderAndSellerClear(object.Definition, record, existing, finalRecord); err != nil {
 		return err
 	}
+	if err := e.validateRelatedRecordsUpdate(record, existing, finalRecord); err != nil {
+		return err
+	}
+	e.applyRelatedRecordValues(&finalRecord)
 	if err := e.validateRequiredUpdate(object.Definition, record, finalRecord); err != nil {
 		return err
 	}
@@ -255,6 +262,7 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	e.applyActivityAccountFromWhat(&existing)
 	e.applyContractStatusCode(&existing)
 	applyOrderStatusCode(object.Definition, &existing)
+	e.applyRelatedRecordValues(&existing)
 	stripStoredCalculatedFields(object.Definition, &existing)
 	e.applyOrderItemDerivedFields(&existing)
 	e.applyWorkOrderLineProduct(&existing, &oldRecord)
@@ -290,6 +298,9 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	e.addUniqueIndexRecord(objectName, object.Definition, existing)
 	e.recalculateSummaryFieldsForChildren(objectName, oldRecord, finalRecord)
 	e.refreshActivityAccounts(objectName, object.Definition, storedID, oldRecord, existing)
+	if objectName == "Contract" {
+		e.moveContractOrders(oldRecord, existing)
+	}
 	if !storage.IDsEqual(oldRecord.System.OwnerID, existing.System.OwnerID) {
 		e.removeManualSharesOnTransfer(object.Definition, storedID, existing.System.OwnerID)
 		if err := e.reconcilePrivateOwnerShares(objectName, storedID); err != nil {
@@ -449,6 +460,9 @@ func (e *Engine) deleteOneWithContext(record storage.Record, ctx *deleteContext)
 		return err
 	}
 	storedID, stored, ok := storage.LookupRecordByID(object.Records, record.ID)
+	if !ok && materializedDMLObject(objectName) == accountPartnerObject {
+		return missingPartnerDeleteError()
+	}
 	if !ok {
 		return fmt.Errorf("dml: record %s does not exist", record.ID)
 	}
@@ -562,6 +576,17 @@ func (e *Engine) deleteRecord(objectName string, id storage.ID, seen map[string]
 	if task := e.linkedEmailTask(stored); task != "" {
 		if err := e.deleteRecord("Task", task, seen, ctx, &cascadeDeleteParent{object: objectName, id: storedID}); err != nil {
 			return err
+		}
+	}
+	if materializedDMLObject(objectName) == accountPartnerObject {
+		reverse := fieldServiceReference(stored, "ReversePartnerId")
+		if _, other, found := storage.LookupRecordByID(e.Org.Objects[objectName].Records, reverse); found && !other.System.IsDeleted {
+			if err := e.deleteRecord(objectName, reverse, seen, ctx, &cascadeDeleteParent{object: objectName, id: storedID}); err != nil {
+				return err
+			}
+		}
+		if cascadeParent == nil || materializedDMLObject(cascadeParent.object) == accountPartnerObject {
+			e.purgePartner(storedID)
 		}
 	}
 	if objectName == "PermissionSetGroupComponent" {

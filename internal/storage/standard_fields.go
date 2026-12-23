@@ -536,7 +536,7 @@ func canonicalFeatureSignature(features []string) string {
 	}
 	normalized := make([]string, 0, len(features))
 	for _, feature := range features {
-		feature = canonicalFeatureName(feature)
+		feature = rememberedFeatureName(feature)
 		if feature != "" {
 			normalized = append(normalized, feature)
 		}
@@ -1009,15 +1009,26 @@ func ensureCanonicalStandardObjectWithProfile(org *OrgState, objectName string, 
 		features = profile
 	}
 	featureSignature := canonicalFeatureSignature(features)
-	var fieldsNeedWrite, definitionNeedsWrite bool
+	var fieldsNeedWrite, definitionNeedsWrite, refreshed bool
 	if existed {
-		fieldsNeedWrite = standardObjectFieldsNeedWrite(state.Definition, featureSignature)
+		known := false
+		if org.StandardSpread != "" && profile != nil {
+			// A definition that is still a shared template takes the refresh
+			// every org with these features takes.
+			shared := sharedDefinitionRefreshFor(features, featureSignature)
+			if definition, changed, ok := shared.refreshed(objectName, state.Definition); ok {
+				state.Definition, refreshed, known = definition, changed, true
+			}
+		}
+		if !known {
+			fieldsNeedWrite = standardObjectFieldsNeedWrite(state.Definition, featureSignature)
+		}
 		definitionNeedsWrite = standardObjectDefinitionNeedsWrite(state.Definition, objectName, featureSignature)
 	}
 	// A prepared definition and complete record-type seed need no schema writes.
 	// Keep their shared generation and avoid replacing its proof with a private
 	// clone's field map. Unprepared or changed seeds take the repair path below.
-	definitionNoop := existed && (len(state.Definition.RecordTypes) == 0 || standardRecordTypeEnsureProven(org, state.Definition)) &&
+	definitionNoop := existed && !refreshed && (len(state.Definition.RecordTypes) == 0 || standardRecordTypeEnsureProven(org, state.Definition)) &&
 		!definitionNeedsWrite &&
 		!fieldsNeedWrite
 	if definitionNoop {
@@ -1755,7 +1766,7 @@ func standardStubReferenceFieldEnabledForSignature(objectName, fieldName, featur
 func featureSignatureHas(signature, want string) bool {
 	for signature != "" {
 		feature, rest, found := strings.Cut(signature, ",")
-		if canonicalFeatureName(feature) == want {
+		if rememberedFeatureName(feature) == want {
 			return true
 		}
 		if !found {
@@ -3153,6 +3164,31 @@ func cloneIntFlag(flag *int) *int {
 	return &value
 }
 
+// canonicalFeatureNames remembers canonicalFeatureName by spelling. Installing
+// the standard objects asks for the same few features thousands of times. The
+// spellings come from project files, so their number is limited.
+var canonicalFeatureNames struct {
+	names sync.Map
+	count atomic.Int64
+}
+
+const canonicalFeatureNamesLimit = 4096
+
+// rememberedFeatureName is canonicalFeatureName for the paths that ask for
+// every object.
+func rememberedFeatureName(feature string) string {
+	if name, ok := canonicalFeatureNames.names.Load(feature); ok {
+		return name.(string)
+	}
+	name := canonicalFeatureName(feature)
+	if canonicalFeatureNames.count.Load() < canonicalFeatureNamesLimit {
+		if _, loaded := canonicalFeatureNames.names.LoadOrStore(strings.Clone(feature), strings.Clone(name)); !loaded {
+			canonicalFeatureNames.count.Add(1)
+		}
+	}
+	return name
+}
+
 func canonicalFeatureName(feature string) string {
 	if idx := strings.IndexByte(feature, ':'); idx >= 0 {
 		feature = feature[:idx]
@@ -3164,6 +3200,8 @@ func canonicalFeatureName(feature string) string {
 		return "MultiCurrency"
 	case stringsEqualFold(feature, "Quotes"):
 		return "Quotes"
+	case stringsEqualFold(feature, "OrdersEnabled"):
+		return "OrdersEnabled"
 	case stringsEqualFold(feature, "OrderManagement"):
 		return "OrderManagement"
 	case stringsEqualFold(feature, "FieldService"):
@@ -3245,7 +3283,7 @@ func hasPrefixFoldASCII(value, prefix string) bool {
 
 func hasCanonicalFeature(features []string, want string) bool {
 	for _, feature := range features {
-		if canonicalFeatureName(feature) == want {
+		if rememberedFeatureName(feature) == want {
 			return true
 		}
 	}
