@@ -1,6 +1,7 @@
 package soql
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -19,6 +20,10 @@ func semiJoinCountRejection(joins []Condition) error {
 	}
 	return fmt.Errorf("soql: a WHERE clause can contain at most two semi-join or anti-join subqueries")
 }
+
+// ErrChildSemiJoinShape rejects a child query semi-join of a shape without
+// native evidence. It is a limit of this parser, not a native problem.
+var ErrChildSemiJoinShape = errors.New("soql: semi-join and anti-join subqueries are allowed only in the main WHERE clause")
 
 // Captured direct child semi-joins accept both ID-to-reference matching and
 // the earlier reference-to-parent-ID form. Other shapes retain their boundary.

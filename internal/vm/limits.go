@@ -258,6 +258,7 @@ func (vm *VM) SetLimitCaps(caps LimitCaps) {
 
 func (vm *VM) ResetLimits() {
 	vm.heapUntrack()
+	vm.hb.hold, vm.hb.backoff, vm.hb.pending = 0, 0, false
 	vm.limits = Limits{}
 	vm.limitViolations = nil
 	vm.cpuBudgetUsed = 0
@@ -288,6 +289,12 @@ func (vm *VM) incrementLimit(name string, delta int) error {
 		vm.limits.DMLStatements += delta
 		return vm.checkLimit(name, vm.limits.DMLStatements, vm.limitCaps.DMLStatements)
 	case "dmlRows":
+		if delta > 0 {
+			// Each DML statement that submits rows uses at least a millisecond
+			// of native CPU time (dml_cpu_time/org.tsv). A reading rounds a
+			// started first millisecond up, so finish that one first.
+			vm.cpuBudgetUsed = max(vm.cpuBudgetUsed, cpuBudgetUnitsPerMillisecond) + cpuBudgetUnitsPerMillisecond
+		}
 		return vm.incrementRowLimit(name, &vm.limits.DMLRows, delta, vm.limitCaps.DMLRows)
 	case "heapSize":
 		vm.limits.HeapSize += delta
@@ -413,7 +420,8 @@ func (vm *VM) queueableJobLimit() int {
 
 // CPU samples use a deterministic estimate of Apex work, rather than host
 // elapsed or interpreter CPU time. Each instruction, loop iteration and
-// existing SOQL/DML row charge contributes one microsecond. This preserves
+// existing SOQL/DML row charge contributes one microsecond, and each DML
+// statement that submits rows one millisecond. This preserves
 // work-based progress without charging host waits, unrelated goroutines or
 // differences in interpreter speed. Native CPU milliseconds are not emulated.
 // Sampling and governor enforcement both use the resulting milliseconds.
@@ -422,6 +430,7 @@ const cpuBudgetUnitsPerMillisecond = 1000
 // ProfilingLimits snapshots governor usage at the end of a code unit.
 // CPU profiling reports completed milliseconds, including zero for short runs.
 func (vm *VM) ProfilingLimits() (Limits, LimitCaps) {
+	vm.heapBoundSettle()
 	usage := vm.limits
 	usage.CPUTimeMS = vm.cpuBudgetUsed / cpuBudgetUnitsPerMillisecond
 	caps := vm.limitCaps
@@ -593,6 +602,7 @@ func (vm *VM) limitValue(name string) (Value, bool) {
 		if vm.limits.heapSampleCount < maxTrackedHeapSamples+1 {
 			vm.limits.heapSampleCount++
 		}
+		vm.heapBoundProbed()
 		value := Int(int64(vm.limits.HeapSize))
 		if vm.limits.heapSampleCount <= maxTrackedHeapSamples && (entry || vm.samplesSavedTestOperandSizes()) {
 			value.numericOrigin = heapSampleOrigin + numericValueOrigin(vm.limits.heapSampleCount-1)
@@ -839,7 +849,7 @@ func (vm *VM) versionedOrgLimitVisible(name string) bool {
 }
 
 func (vm *VM) orgLimitValues() []Value {
-	vm.limits.HeapSize = vm.currentHeapSize()
+	vm.limits.HeapSize, vm.hb.pending = vm.currentHeapSize(), false
 	values := make([]Value, 0, len(scratchDeveloperOrgLimitSpecs))
 	major, _ := apexversion.Major(vm.currentMethod.APIVersion)
 	for _, spec := range scratchDeveloperOrgLimitSpecs {

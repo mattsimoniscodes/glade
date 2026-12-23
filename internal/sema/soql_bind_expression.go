@@ -1,26 +1,23 @@
 package sema
 
 import (
-	"fmt"
 	"github.com/glade-sh/glade/internal/diagnostic"
 	"github.com/glade-sh/glade/internal/ir"
 	"github.com/glade-sh/glade/internal/soql"
-	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/vm"
 	"strings"
 )
 
 // Complex inline operands use the same lowered expressions as ordinary Apex.
-// Bare variable binds retain their existing type/window diagnostics.
-func (c querySemanticsChecker) soqlBindExpressionDiagnostics(query soql.Query, ctx queryTextContext, bindings map[string]string) []diagnostic.Diagnostic {
+// queryBindTypeDiagnostics compares their types.
+func (c querySemanticsChecker) soqlBindExpressionDiagnostics(ctx queryTextContext, bindings map[string]string) []diagnostic.Diagnostic {
 	operands, err := soql.BindExpressions(ctx.queryText)
 	if err != nil {
 		return nil
 	}
-	types := make(map[string]string)
 	var diagnostics []diagnostic.Diagnostic
 	for _, operand := range operands {
-		if semaBindName(operand.Text) {
+		if semaBindName(operand.Text) || c.hiddenBind(ctx, operand) {
 			continue
 		}
 		expr, err := vm.CompileSOQLBindExpression(operand.Text)
@@ -30,53 +27,7 @@ func (c querySemanticsChecker) soqlBindExpressionDiagnostics(query soql.Query, c
 		message := c.soqlBindExpressionProblem(expr, bindings)
 		if message != "" {
 			diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_BIND", message, ":"+operand.Text, operand.Offset))
-			continue
 		}
-		types[operand.Text] = c.soqlBindExpressionType(expr, bindings)
-	}
-	var check func(soql.Condition)
-	check = func(condition soql.Condition) {
-		for _, child := range condition.And {
-			check(child)
-		}
-		for _, child := range condition.Or {
-			check(child)
-		}
-		if condition.Subquery != nil {
-			return
-		}
-		field, ok := c.field(query.Object, condition.Field)
-		if !ok {
-			return
-		}
-		values := append([]storage.Value{condition.Value, condition.Value2}, condition.Values...)
-		for _, value := range values {
-			if value.Kind != storage.ValueID {
-				continue
-			}
-			text := strings.TrimPrefix(string(value.ID), ":")
-			typ := types[text]
-			if element, ok := queryBindCollectionElementType(typ); ok {
-				typ = element
-			}
-			if typ == "" || queryFieldAcceptsBindType(field.Type, typ) {
-				continue
-			}
-			columnType := field.Type
-			switch strings.ToLower(field.Type) {
-			case "text", "string", "textarea", "email", "phone", "url", "picklist", "multipicklist":
-				columnType = "String"
-			case "number", "currency", "percent", "double", "decimal":
-				columnType = "Decimal"
-			case "checkbox", "boolean":
-				columnType = "Boolean"
-			}
-			message := fmt.Sprintf("Invalid bind expression type of %s for column of type %s", typ, columnType)
-			diagnostics = append(diagnostics, ctx.diagnostic("GLADESEMA_QUERY_BIND", message, ":"+text, findQueryIdentifier(ctx.queryText, ":"+text, 0)))
-		}
-	}
-	if query.Where != nil {
-		check(*query.Where)
 	}
 	return diagnostics
 }
@@ -134,7 +85,10 @@ func (c querySemanticsChecker) soqlBindExpressionType(expr ir.Expr, bindings map
 			return typ
 		}
 		if root, field, ok := strings.Cut(expr.Name, "."); ok {
-			return c.soqlBindMemberType(bindings[strings.ToLower(root)], field)
+			if typ, bound := bindings[strings.ToLower(root)]; bound {
+				return c.soqlBindMemberType(typ, field)
+			}
+			return c.soqlBindStaticType(root, field, false, 0)
 		}
 	case ir.ExprUnary:
 		if expr.Left != nil {
@@ -181,7 +135,10 @@ func (c querySemanticsChecker) soqlBindExpressionType(expr ir.Expr, bindings map
 				return "String"
 			}
 		} else if receiver, method, ok := strings.Cut(expr.Callee, "."); ok {
-			typ := bindings[strings.ToLower(receiver)]
+			typ, bound := bindings[strings.ToLower(receiver)]
+			if !bound {
+				return c.soqlBindStaticType(receiver, method, true, len(expr.Args))
+			}
 			if sig, ok := semaCollectionMethodSignature(typ, method); ok {
 				return sig.returnTypeForArity(len(expr.Args))
 			}
