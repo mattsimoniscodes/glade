@@ -7,10 +7,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/vm"
 )
 
-func TestMain(m *testing.M) {
+func chunkOrigTestMain(m *testing.M) {
 	// Tests use unique t.TempDir() roots, so disk cache only adds gob I/O with
 	// no hit rate. In-memory runtimeCache still applies.
 	disableDiskCache.Store(true)
@@ -24,6 +25,10 @@ func TestMain(m *testing.M) {
 		os.Exit(2)
 	}
 	code := m.Run()
+	if stale := storage.StaleSharedDefinition(); stale != "" {
+		fmt.Fprintf(os.Stderr, "apextest: a test changed the shared definition %s\n", stale)
+		code = 1
+	}
 	removeSharedDiskRuntimeIsolation()
 	os.Exit(code)
 }

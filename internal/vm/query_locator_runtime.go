@@ -719,8 +719,10 @@ func (vm *VM) callQueryLocatorIterator(receiver Value, method string, args []Val
 		if err := vm.incrementLimit("queryRows", len(page.List)); err != nil {
 			return Null, receiver, false, true, err
 		}
+		written := vm.heapBoundNativeWrite(&receiver)
 		receiver.Fields["__values"] = page
 		receiver.Fields["__loaded"] = Bool(true)
+		written()
 		mutated = true
 	}
 	value, updated, advanced, handled, err := callIteratorMember(receiver, method, args)

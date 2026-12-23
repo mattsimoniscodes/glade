@@ -872,6 +872,7 @@ func (vm *VM) discardMetadataCaches() {
 	vm.describeDefCache = make(map[string]storage.ObjectDefinition)
 	vm.describeShare = nil
 	vm.describeShareDefinitions = nil
+	vm.fieldPermissions, vm.fieldPermissionShare = nil, nil
 	vm.globalDescribeCache = nil
 	vm.globalDescribeVersionCaches = nil
 	vm.globalDescribeOmission = nil
@@ -888,6 +889,7 @@ func (vm *VM) discardMetadataCaches() {
 	vm.childRelCandidates = nil
 	vm.childRelCache = newChildRelationshipCache()
 	vm.childRelationshipLookupCache = newChildRelationshipLookupCache()
+	vm.childRelationshipFields = nil
 	vm.jsonChildRelTypeCache = newJSONChildRelTypeLookupCache()
 	vm.sObjectFieldAliasCache = newSObjectFieldAliasLookupCache()
 	vm.fieldResolveCache = newFieldResolveLookupCache()

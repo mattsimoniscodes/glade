@@ -13,6 +13,7 @@ import (
 	"github.com/glade-sh/glade/internal/apexversion"
 	"github.com/glade-sh/glade/internal/dml"
 	"github.com/glade-sh/glade/internal/ir"
+	"github.com/glade-sh/glade/internal/soql"
 	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/trace"
 )
@@ -58,7 +59,7 @@ func apexConditionBool(value Value, context string) (bool, error) {
 	return false, fmt.Errorf("%s requires Boolean, got %s", context, value.Kind)
 }
 
-func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome, err error) {
+func (vm *VM) executeProgram(program ir.Program, result *Result) (outcome execOutcome, err error) {
 	// Native calls can re-enter Apex. Their interpreted frame has its own
 	// accounting window, which ends before control returns to host code.
 	if !vm.heapWindow {
@@ -93,6 +94,11 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 			vm.currentTrigger = callerTrigger
 		}()
 	}
+	// Settle the figure while this program's API version is still in force.
+	if vm.limitMode == LimitModeStrict && heapBoundMaySkip() {
+		vm.heapBoundEnter()
+		defer func() { vm.heapBoundExit(outcome.signal, err != nil) }()
+	}
 	for seq, inst := range program.Instructions {
 		vm.work.instructions++
 		if err := vm.incrementCPUBudget(1); err != nil {
@@ -121,29 +127,27 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 		heapPlan := vm.planHeapStatement(inst)
 		switch inst.Op {
 		case ir.OpDeclare:
-			value, rawReceiver := vm.mapFieldIncrementReceiver(inst, result)
-			if !rawReceiver {
-				if inst.Expr.Kind != "" {
-					evaluated, err := vm.evalForType(inst.Expr, inst.Type, inst.Op, result)
-					if err != nil {
-						return execOutcome{}, err
-					}
-					value = plainNull(evaluated)
-				}
-				coerced, err := vm.coerceLiteralDeclaration(inst.Type, value, inst.Expr.Kind == ir.ExprLiteral)
-				if err != nil && inst.Expr.Kind == ir.ExprVariable &&
-					(strings.EqualFold(inst.Type, "commercepayments.GatewayResponse") ||
-						strings.EqualFold(inst.Type, "commercepayments.PaymentGatewayRequest") && !strings.Contains(inst.Expr.Name, ".")) &&
-					strings.EqualFold(vm.paymentFlowCapturedInterface(value.Type), inst.Type) {
-					if class, found := vm.lookupClassRaw(inst.Type); !found || class.PlatformType {
-						coerced, err = value, nil
-					}
-				}
+			value := Null
+			if inst.Expr.Kind != "" {
+				evaluated, err := vm.evalForType(inst.Expr, inst.Type, inst.Op, result)
 				if err != nil {
-					return execOutcome{}, fmt.Errorf("%s %s: %w", inst.Type, inst.Name, err)
+					return execOutcome{}, err
 				}
-				value = coerced
+				value = plainNull(evaluated)
 			}
+			coerced, err := vm.coerceLiteralDeclaration(inst.Type, value, inst.Expr.Kind == ir.ExprLiteral)
+			if err != nil && inst.Expr.Kind == ir.ExprVariable &&
+				(strings.EqualFold(inst.Type, "commercepayments.GatewayResponse") ||
+					strings.EqualFold(inst.Type, "commercepayments.PaymentGatewayRequest") && !strings.Contains(inst.Expr.Name, ".")) &&
+				strings.EqualFold(vm.paymentFlowCapturedInterface(value.Type), inst.Type) {
+				if class, found := vm.lookupClassRaw(inst.Type); !found || class.PlatformType {
+					coerced, err = value, nil
+				}
+			}
+			if err != nil {
+				return execOutcome{}, fmt.Errorf("%s %s: %w", inst.Type, inst.Name, err)
+			}
+			value = coerced
 			value.Static = inst.Type
 			vm.storeHeapLocal(inst.Name, value)
 			vm.VarTypes[inst.Name] = inst.Type
@@ -159,6 +163,9 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 				delete(vm.finalLocals, inst.Name)
 			}
 		case ir.OpAssign:
+			if err := vm.localConstantIncrementFault(inst); err != nil {
+				return execOutcome{}, err
+			}
 			previousReads := vm.limits.heapSampleCount
 			value, err := vm.evalForAssignment(inst.Name, inst.Expr, result)
 			if err != nil {
@@ -270,6 +277,7 @@ func (vm *VM) executeProgram(program ir.Program, result *Result) (_ execOutcome,
 				}
 				vm.heapUntrack()
 				thrown = annotateException(value, stack)
+				vm.heapBoundOwn(thrown)
 			} else {
 				if len(vm.activeExceptions) == 0 {
 					return execOutcome{}, fmt.Errorf("rethrow outside catch block")
@@ -322,6 +330,19 @@ func (vm *VM) updateHeapLimitAfter(plan heapStatementPlan) error {
 	if vm.limitMode != LimitModeStrict {
 		return nil
 	}
+	bound := vm.heapBoundSetting()
+	if bound == heapBoundVerify && heapBoundMaySkip() {
+		// The first checks of a machine are compared, then one in 64. The
+		// others run as they do outside of tests.
+		vm.hb.checks++
+		vm.hb.compare = vm.hb.checks <= heapVerifyFullBudget || vm.hb.checks%heapVerifyThinEvery == 0
+		if !vm.hb.compare {
+			bound = heapBoundFast
+		}
+	}
+	if bound == heapBoundFast && vm.heapBoundFastCheck() {
+		return nil
+	}
 	total, ok := vm.heapSizeFromPlan(plan)
 	if ok {
 		if heapVerifyAgainstFullWalk {
@@ -347,6 +368,10 @@ func (vm *VM) updateHeapLimitAfter(plan heapStatementPlan) error {
 		total = vm.heapSizeAndArm()
 	}
 	vm.limits.HeapSize = total
+	if bound == heapBoundVerify {
+		vm.hb.compare = false
+		vm.heapBoundVerifyCheck(total)
+	}
 	return vm.checkLimit("heapSize", vm.limits.HeapSize, vm.limitCaps.HeapSize)
 }
 
@@ -360,7 +385,7 @@ const (
 
 func (vm *VM) verifyHeapSize(total int) {
 	vm.heapVerified++
-	if heapVerifySampled && vm.heapVerified > heapVerifyFullBudget && vm.heapVerified%heapVerifyThinEvery != 0 {
+	if heapVerifySampled && !vm.hb.compare && vm.heapVerified > heapVerifyFullBudget && vm.heapVerified%heapVerifyThinEvery != 0 {
 		return
 	}
 	if want := vm.currentHeapSizeFullWalk(); want != total {
@@ -456,7 +481,7 @@ func (vm *VM) staticHeapContainerSize(seen *heapVisitSet) (int, bool) {
 	for _, ref := range vm.heapStaticContainers {
 		field, ok := ref.fields[ref.name]
 		if !ok || !field.Static || !heapContainerKind(field.Value.Kind) {
-			vm.heapStaticFlatOK = false
+			vm.staleStaticHeap()
 			return 0, false
 		}
 		total += approxValueSizeSeen(field.Value, seen)
@@ -469,9 +494,15 @@ func (vm *VM) buildStaticHeapFlat() {
 		vm.heapAccount.staticsDirty = true
 	}
 	vm.heapCheck.statics = nil
+	vm.heapStaticSampleOK = false
+	if vm.heapStaticListKept && vm.heapStaticRootsOK && vm.heapStaticRootsLen == len(vm.Classes) {
+		// Every write since then was entered in the list as it happened.
+		vm.heapStaticFlatOK, vm.heapStaticListKept = true, false
+		return
+	}
+	heapBoundStats.note("statics-listed")
 	roots := vm.heapStaticRootMaps()
 	vm.heapStaticScalarTotal = 0
-	vm.heapStaticSampleOK = false
 	vm.heapStaticLongs = vm.heapStaticLongs[:0]
 	vm.heapStaticLongSig = heapLongSig{}
 	vm.heapStaticContainers = vm.heapStaticContainers[:0]
@@ -491,7 +522,8 @@ func (vm *VM) buildStaticHeapFlat() {
 			vm.heapStaticScalarTotal += approxValueSizeSeen(field.Value, nil)
 		}
 	}
-	vm.heapStaticFlatOK = true
+	vm.heapStaticFlatOK, vm.heapStaticListKept = true, false
+	vm.heapStaticFlatGen++
 }
 
 // currentHeapSizeFullWalk is the uncached reference for currentHeapSize. It
@@ -545,8 +577,8 @@ func (vm *VM) heapStaticRootMaps() []map[string]Field {
 		vm.heapStaticRoots = vm.buildHeapStaticRootMaps()
 	}
 	vm.heapStaticRootsLen = len(vm.Classes)
-	vm.heapStaticRootsOK = true
-	vm.heapStaticFlatOK = false
+	vm.heapStaticRootsOK, vm.heapStaticRootsOwned = true, false
+	vm.staleStaticHeap()
 	return vm.heapStaticRoots
 }
 
@@ -619,17 +651,150 @@ func (vm *VM) collectHeapStaticRootMaps(aliases map[string]map[string]Field) ([]
 	return roots, true
 }
 
-// noteClassStaticRootsWrite drops the cached heap roots when a class write
-// changes which StaticFields map an owner contributes.
+// noteClassStaticRootsWrite keeps the cached heap roots in step with a class
+// write that changes which StaticFields map an owner contributes. The first
+// static write of a class gives this VM a map of its own. A test does that for
+// each class it initializes, so the new map takes the place of the old one and
+// the list is not collected again from every class of the project.
 func (vm *VM) noteClassStaticRootsWrite(previous Class, existed bool, next Class) {
 	if !vm.heapStaticRootsOK {
 		return
 	}
-	if !existed || previous.PlatformType != next.PlatformType || !sameMap(previous.StaticFields, next.StaticFields) ||
-		previous.Name != next.Name || previous.Namespace != next.Namespace {
-		vm.heapStaticRootsOK = false
-		vm.heapStaticRoots = nil
+	if existed && previous.PlatformType == next.PlatformType && previous.Name == next.Name && previous.Namespace == next.Namespace {
+		if sameMap(previous.StaticFields, next.StaticFields) {
+			return
+		}
+		if previous.lazy == nil && next.lazy == nil && vm.replaceHeapStaticRoot(previous.StaticFields, next.StaticFields) {
+			return
+		}
 	}
+	vm.heapStaticRootsOK = false
+	vm.heapStaticRoots, vm.heapStaticRootsOwned = nil, false
+}
+
+// replaceHeapStaticRoot exchanges one StaticFields map in the cached roots. It
+// returns false when the list holds neither map.
+func (vm *VM) replaceHeapStaticRoot(previous, next map[string]Field) bool {
+	if previous == nil || next == nil {
+		return false
+	}
+	at, from, to := -1, heapFieldsAddr(previous), heapFieldsAddr(next)
+	for i, fields := range vm.heapStaticRoots {
+		switch heapFieldsAddr(fields) {
+		case to:
+			return true // Another alias of the class was stored first.
+		case from:
+			at = i
+		}
+	}
+	if at < 0 {
+		return false
+	}
+	if !vm.heapStaticRootsOwned {
+		// The list can belong to the frozen generation or to another clone.
+		vm.heapStaticRoots, vm.heapStaticRootsOwned = slices.Clone(vm.heapStaticRoots), true
+	}
+	vm.heapStaticRoots[at] = next
+	vm.staleStaticHeap()
+	return true
+}
+
+// staleStaticHeap says that a static field changed since the last check. The
+// writers that know what changed enter it in the list and set
+// heapStaticListKept; after any other write the list is built again.
+func (vm *VM) staleStaticHeap() { vm.heapStaticFlatOK, vm.heapStaticListKept = false, false }
+
+// staticHeapListed reports that the list of static fields is up to date, though
+// a check may still have to look at the statics again.
+func (vm *VM) staticHeapListed() bool { return vm.heapStaticFlatOK || vm.heapStaticListKept }
+
+// staticHeapFieldsListed reports that fields is the StaticFields map of exactly
+// one class in the roots.
+func (vm *VM) staticHeapFieldsListed(fields map[string]Field) bool {
+	if !vm.heapStaticRootsOK || vm.heapStaticRootsLen != len(vm.Classes) {
+		return false
+	}
+	listed, addr := 0, heapFieldsAddr(fields)
+	for _, root := range vm.heapStaticRoots {
+		if heapFieldsAddr(root) == addr {
+			listed++
+		}
+	}
+	return listed == 1
+}
+
+// moveStaticHeapFields enters a class's first static write in this VM, which
+// gave it a copy of its StaticFields map. Copied collections and records have
+// new identities, so the bound prices them. It returns false when the copy
+// differs from what the list holds.
+func (vm *VM) moveStaticHeapFields(from, to map[string]Field) bool {
+	if len(from) != len(to) || !vm.staticHeapFieldsListed(to) {
+		return false
+	}
+	for name, field := range to {
+		original := from[name]
+		if field.Static != original.Static || field.Value.Kind != original.Value.Kind {
+			return false
+		}
+		if !field.Static || heapContainerKind(field.Value.Kind) {
+			continue
+		}
+		if approxValueSizeSeen(field.Value, nil) != approxValueSizeSeen(original.Value, nil) ||
+			heapLongString(field.Value) && heapStringKeyOf(field.Value.Text) != heapStringKeyOf(original.Value.Text) {
+			return false
+		}
+	}
+	addr := heapFieldsAddr(from)
+	for i := range vm.heapStaticContainers {
+		if ref := &vm.heapStaticContainers[i]; heapFieldsAddr(ref.fields) == addr {
+			ref.fields = to
+			vm.heapBoundStatic(to[ref.name].Value)
+		}
+	}
+	return true
+}
+
+// relistStaticHeapField enters a write to one static field. It returns false
+// when the list does not hold what the field had.
+func (vm *VM) relistStaticHeapField(fields map[string]Field, name string, previous, next Value) bool {
+	if !vm.staticHeapFieldsListed(fields) {
+		return false
+	}
+	if heapLongString(previous) {
+		at := slices.IndexFunc(vm.heapStaticLongs, func(text string) bool { return heapStringKeyOf(text) == heapStringKeyOf(previous.Text) })
+		if at < 0 {
+			return false
+		}
+		vm.heapStaticLongs = slices.Delete(vm.heapStaticLongs, at, at+1)
+		vm.heapStaticLongSig.remove(previous.Text)
+	}
+	if heapLongString(next) {
+		vm.heapStaticLongs = append(vm.heapStaticLongs, next.Text)
+		vm.heapStaticLongSig.add(next.Text)
+	}
+	was, is := heapContainerKind(previous.Kind), heapContainerKind(next.Kind)
+	switch {
+	case !was && is:
+		vm.heapStaticContainers = append(vm.heapStaticContainers, heapStaticContainerRef{fields: fields, name: name})
+	case was && !is:
+		addr := heapFieldsAddr(fields)
+		at := slices.IndexFunc(vm.heapStaticContainers, func(ref heapStaticContainerRef) bool {
+			return ref.name == name && heapFieldsAddr(ref.fields) == addr
+		})
+		if at < 0 {
+			return false
+		}
+		vm.heapStaticContainers = slices.Delete(vm.heapStaticContainers, at, at+1)
+	}
+	if !was {
+		vm.heapStaticScalarTotal -= approxValueSizeSeen(previous, nil)
+	}
+	if is {
+		vm.heapBoundStatic(next)
+	} else {
+		vm.heapStaticScalarTotal += approxValueSizeSeen(next, nil)
+	}
+	return true
 }
 
 type statementTraceOp struct {
@@ -1173,7 +1338,7 @@ func (vm *VM) setCurrentStatement(inst ir.Instruction, source string) {
 		symbol = vm.cachedApexMethodFrameSymbol(vm.currentMethod)
 		file = vm.currentMethod.File
 	}
-	vm.currentStatement = callFrame{Symbol: symbol, File: file, Line: line, Column: column, statement: true}
+	vm.currentStatement = callFrame{Symbol: symbol, File: file, Line: line, Column: column, trimmedLines: vm.currentMethod.Program.TrimmedLines, statement: true}
 	vm.currentSource = source
 	vm.hasStatement = true
 	if vm.coverage != nil {
@@ -1626,10 +1791,16 @@ func (vm *VM) executeForEach(source string, inst ir.Instruction, result *Result)
 	// The SOQL for-loop iterable has its own grouping exception route.
 	ordered := vm.OrderedGroupFields
 	vm.OrderedGroupFields = false
-	iterable, err := vm.evalHeapNeutralCollection(inst.Expr, result)
+	unbound := vm.api68ChildLookupUnbound
+	vm.api68ChildLookupUnbound = inlineSOQLWithoutBinds(inst.Expr)
+	iterable, err := vm.evalHeapNeutralCollection(inst.Expr, inst.Type, result)
+	vm.api68ChildLookupUnbound = unbound
 	vm.OrderedGroupFields = ordered
 	if err != nil {
-		return execOutcome{}, dynamicSOQLForLoopError(inst.Expr, err)
+		if inlineErr := vm.inlineSOQLForLoopChildLookupError(inst.Expr, err); inlineErr != nil {
+			return execOutcome{}, inlineErr
+		}
+		return execOutcome{}, vm.staticSOQLForLoopBindDenial(inst.Expr, dynamicSOQLForLoopError(inst.Expr, err))
 	}
 	if iterable.Kind == ValueObject {
 		return vm.executeObjectForEach(source, inst, result, iterable)
@@ -2113,7 +2284,12 @@ func (vm *VM) executeRunAs(source string, inst ir.Instruction, result *Result) (
 				}
 			}
 		}
-		if err := vm.ensureRunAsUserRecord(&user); err != nil {
+		// The implicit insert writes the Id into the caller's record, which a
+		// static can hold.
+		end := vm.enterHeapOpaque(true, user)
+		err := vm.ensureRunAsUserRecord(&user)
+		end()
+		if err != nil {
 			return execOutcome{}, err
 		}
 	}
@@ -2366,6 +2542,37 @@ func (vm *VM) ensureRunAsUserRecord(user *Value) error {
 	vm.ensureUserProfilePermissionSetAssignment(record)
 	vm.ensureUserRoleGroup(record)
 	return nil
+}
+
+// inlineSOQLForLoopChildLookupError: an inline SOQL for loop whose query
+// raises the API 68 denied child lookup diagnostic
+// (api68ChildRelationshipLookupDenied) and binds an Apex value fails with
+// "Variable does not exist: tmpVar1" and no field entry.
+//
+//	NATIVE for-loop-bind child_lookup_api68_routes/org.tsv:3 istest 68.0 (forLoop)
+//
+// The same query assigned to a list or a scalar, and Database.query used as
+// the iterable, raise the diagnostic (org.tsv:2-3,
+// child_lookup_denied_variants/org.tsv:13). An inline for loop with no bind
+// has no row; it keeps the merge-base result (rows) through
+// api68ChildLookupUnbound. Every other error is unchanged.
+func (vm *VM) inlineSOQLForLoopChildLookupError(expr ir.Expr, err error) error {
+	denial := vm.api68ChildLookupDenial
+	if denial == nil || expr.Kind != ir.ExprSOQL || !errors.Is(err, denial) {
+		return nil
+	}
+	vm.api68ChildLookupDenial = nil
+	return newExceptionError("QueryException", "Variable does not exist: tmpVar1")
+}
+
+// inlineSOQLWithoutBinds reports an inline SOQL expression that binds no Apex
+// value. Running it evaluates no Apex code, so no other query runs meanwhile.
+func inlineSOQLWithoutBinds(expr ir.Expr) bool {
+	if expr.Kind != ir.ExprSOQL {
+		return false
+	}
+	binds, err := soql.BindExpressions(expr.Value)
+	return err == nil && len(binds) == 0
 }
 
 // dynamicSOQLForLoopError: a dynamic query used as a for-loop iterable runs as a

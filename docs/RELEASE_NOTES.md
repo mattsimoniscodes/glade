@@ -2,76 +2,1248 @@
 
 ## Unreleased
 
-### Improvements
+- Building the local org for a run asks for the fields that org features switch
+  on in one pass over each object. It took a pass for each name.
+- Every run prepares about 400 standard objects for the features of its org.
+  Orgs with the same features now share the result, and so do the checks before
+  each run. Small projects start faster in a process that runs more than one.
+- Orgs list the four standard permission sets that Salesforce has added
+  (`HeadlessToolkitManage`, `AxlServiceC2CPermSet`, `C2CScsPermSet` and
+  `IdentityWasmRefAppC2CPermSet`), with their object permission rows.
+- `TimeSheetEntry` has `Category` from API 61.0 and `ReferenceRecordId` from
+  API 66.0.
+- At APIs 50.0–68.0, inserts compare a record with its related records as
+  Salesforce does: `WorkOrder`, `WorkOrderLineItem` and related objects need an
+  active service territory, a parent line must belong to the same work order,
+  an `Order` takes its account from the contract, an `AccountPartner` stores the
+  reverse row, and Live Agent and Salesforce Optimizer records fail with the
+  Salesforce error in an org without those features.
+- Changing the account of a `Contract` moves its orders to the new account. A
+  deleted `AccountPartner` pair leaves the recycle bin empty, cannot be undeleted,
+  and deleting its second row in the same list reports
+  `INVALID_CROSS_REFERENCE_KEY`.
+- Field describe reports the required picklists of 50.0–68.0 as required, and
+  shows which of them have a default.
+- At APIs 50.0–68.0, records built with `newSObject(null, true)` for
+  `EmailMessage`, `EmailTemplate`, `FeedComment`, `FeedItem`, `Group`,
+  `PayGroup`, `ServiceResource`, `Shipment`, `User`, `WorkDemographic` and
+  `Workload` carry the values Salesforce loads, and an insert that includes
+  one the running user cannot set fails as Salesforce does. `FeedComment`
+  inserts check the edit fields and the parent post on every route,
+  `OutgoingEmail` and `OutgoingEmailRelation` inserts fail with the Salesforce
+  error, and `getReferenceTo` leaves out the objects Salesforce hides.
+- `Profile` queries without `ORDER BY` return the standard profiles in the
+  order a current Developer scratch org does (System Administrator first).
+- Under `System.runAs` a user whose profile grants no access to an object or
+  field now sees none: describe flags, user-mode queries and DML, and
+  `Security.stripInaccessible` follow the profile, permission sets and groups.
+  View All Data opens every object to read and Modify All Data to every
+  operation, but neither grants a field, a custom setting or a custom metadata
+  type; Customize Application grants those two.
+- In Apex tests at APIs 50.0–68.0, an administrator needs a field grant to see
+  an optional custom field on a standard object in describe, outside
+  `System.runAs` too.
+- A permission set or group with `hasActivationRequired` grants nothing until
+  its session is activated.
 
-- `glade dev lwc`, `glade dev vf`, `glade playground` and `glade db ui` print a
-  one-time sign-in link, and `--open` uses it, so the browser no longer asks
-  for a user name and password. The link works once, on this computer only, and
-  the owner credentials file still works. Other local programs and websites
-  still have no access.
-- `glade dev vf --open` opens the project's page, or a list when the project
-  has more than one. The list is at `/apex`.
-- `glade dev vf` and `glade dev lwc` render Visualforce pages as the seeded
-  local user. Set `GLADE_VISUALFORCE_HTML_USER_ID` only to use another user.
-- `glade dev lwc` says at startup when Node.js is missing and how to fix it. It
-  no longer calls the shell ready, and the browser shows the same words instead
-  of a JSON error.
-- The installer ends by saying how to put `glade` on your PATH, when your
-  terminal cannot find it, and what to run first.
-- `glade test` and `glade dev watch` now fail with exit code 1 in a folder that
-  has no Salesforce project and no Apex, instead of passing with no tests.
-- `glade dev watch` shows each test result when the run ends, and shows watch
-  errors, instead of one report after Ctrl-C.
-- `glade check` now fails with exit code 1 in a folder that has no Salesforce
-  project and no Apex, instead of reporting no diagnostics.
-- `glade playground --project` now loads in a project that never ran the
-  playground. It creates `.glade/playground` for its database.
-- Ctrl-C on a `glade dev watch` that is waiting says where the run files are,
-  instead of repeating the report and printing an error.
-- `glade dev` and `glade dev watch` no longer say they rerun the last failures.
-  They do not. `glade test failed` does.
-- On Linux, the first install, test run and preview print less noise when your
-  project folder is group-writable, as many systems make it.
-- Test reports and help suggest `glade dev watch` to people. `glade test
-  --watch` stays for tools that read JSON lines.
-- The supported Salesforce API window is now 50.0-68.0 for Apex, LWC and
-  Visualforce. LWC bundles below 58.0 are compiled with 58.0 semantics.
-  `glade doctor` follows the new window and no longer warns for an Apex default
-  of 50.0-61.0.
+- A test that describes many objects builds the field map of an object when
+  something reads its fields. Reading only labels, prefixes or permissions of
+  every object built all maps before.
+- Tests that write static fields run faster in a large project. The strict heap
+  check listed the static fields of every class again after such a write.
+- A collection stored in two places of one static collection, such as a list
+  under two keys of a static map, is updated in both when either is changed.
+  Only the first copy had changed.
+- Filling a large static map or list, parsing a long document with
+  `XmlStreamReader` into a collection, and copying `Schema.getGlobalDescribe()`
+  into a project's own map no longer slow down with every element. Tests that
+  ran for many minutes now take seconds.
+- Strict limit mode no longer measures the whole heap after every statement.
+  Glade counts heap growth as it happens and measures the live heap only when
+  that count could have reached the cap. Heap figures, the statement a heap
+  `LimitException` lands on and its message are unchanged. Loops beside a large
+  heap, which could take minutes under the strict default since v0.4.1, take
+  about as long as with `--limit-mode permissive`. In test runs this also
+  covers heaps between the 10,000,000 bytes `Limits.getLimitHeapSize()` reports
+  and the 50 MiB where Salesforce throws.
+- Strict heap accounting counts two writes it had missed when a static holds
+  the object: a platform call through an implicit field, a property with a
+  getter or `RestContext.request`, and the Id that `System.runAs` writes into
+  an unsaved `User`. The reported heap was too low, and a heap
+  `LimitException` could be missed.
+- A `Schema.DescribeSObjectResult` an Apex variable or collection holds costs
+  about 45 bytes and its object name on the heap, as native heap readings show.
+  It was charged with the object's whole field table, some 5,400 bytes, so a
+  class that keeps describe results could hit a heap `LimitException` that
+  Salesforce does not raise.
+- `glade test` keeps its shared class index when a variable or type of the
+  project has the simple name of a ConnectApi or Slack type. Each test method
+  copied the class table before.
+- Field describes and field-level security checks look up the user's
+  FieldPermissions rows in an index. Each check read all rows of the org.
+- The first query that uses a child relationship name no longer decodes the
+  whole standard object catalog, and other test workers no longer wait for it.
+- Starting a test run in a project with many Visualforce pages on custom
+  objects is faster. The project's object metadata is read once for all pages
+  instead of once for each.
+- A test run that ends with failures returns to the prompt sooner in a large
+  project. The scan behind the `glade.yml` hint now uses all processors.
+- SOQL queries and Datetime methods no longer read the user's time zone file
+  from disk each time.
+- Building the local org for a test run takes less time in large projects. The
+  scan for referenced standard fields no longer uses regular expressions.
+- The startup cache of `glade test` also works for projects with a string
+  concatenation of more than about 250 parts, such as a JSON body in a test
+  class. Such a project wrote the cache on every run and never used it.
+- A SOSL search on `EntityDefinition` no longer copies every record and object
+  definition of the org.
+- A test run in a project with Visualforce pages and a class that does not
+  compile no longer checks the whole project a second time.
+- Tests in a project with a namespace, or with an org feature Glade has no data
+  for, no longer install all standard objects when they read a field that is
+  not set on a record.
+- `glade` samples its own memory use only when `--mem-profile` asks for a
+  profile. The samples cost large test runs about 3 percent of their time.
+- Converting records with child lists no longer looks at every object of the org
+  for each list, and lookups that need only the API version of the running code
+  no longer work out its sharing mode.
+- The default soft memory limit of `glade test` is half the memory of the
+  machine or container, between 4 and 16 GiB. It was 4 GiB everywhere, and
+  suites with a large live heap spent their time collecting garbage.
+- `glade test` keeps the line sizes of test classes, which the heap model
+  needs, between runs. Each start parsed every test class for them.
+- Checking Visualforce pages parses only the Apex classes the pages name. Each
+  start parsed every class of the project for it.
+- `glade test` starts sooner in large projects. Two steps that parsed all Apex
+  classes one after the other now use all processors.
+- The semantic check of a large project that changed in one class needs less
+  than half the time it did. The query check now uses all processors.
+- After an edit inside a method body, `glade test` and `glade check` check only
+  the classes that edit can affect, also in a new process. They checked every
+  class of the project again. `--no-cache` still checks everything.
+- `glade test` for one method or up to eight classes starts from the compiled
+  project of an earlier run, from the third run without a change to the
+  sources. In a project of 2,900 classes the first test begins after 1 s
+  instead of 6 s. `GLADE_TEST_RESTORED_RUNTIME=0` turns it off.
+- Saved Apex deployment checks report the opening bracket for the captured
+  child relationship subqueries rejected for a semi-join under OR at APIs
+  50.0 through 68.0.
 
-<a name="v043"></a>
+- In saved Apex tests on a Developer org, records built with
+  `newSObject(null, true)` for `ContentWorkspace`, `ContentWorkspacePermission`,
+  `DevopsEnvDeployment`, `LiveChatTranscript`, `MaintenancePlan`,
+  `ProductTransfer`, `Recommendation`, `Swarm`, `WorkforceCapacity`,
+  `WorkforceCapacityUnit` and `Workload` now carry the values Salesforce loads,
+  and an insert at API 67–68 fails with `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY`
+  on those fields as Salesforce does. `CampaignMember` and `Event` records do
+  the same for an untouched single-record `insert`, and for an `insert` of a
+  `List<SObject>` of such records that are otherwise complete for insert
+  (two or three `Event` rows; three `CampaignMember` rows whose first row
+  sets `LeadId` to null).
+  `insert as user` of a one-record list fails the same way at the captured
+  APIs (from 58, `DevopsEnvDeployment` from 65), as do two-record
+  `ProductTransfer` lists in user mode from 50; `insert as user` of a
+  one-record list of a loaded `ProductItem` fails on `IsProduct2Serialized` at
+  58–66. Other user-mode inserts of these objects and other shapes, inserts
+  from `@TestSetup` or `Database.insert`, and objects with a project trigger
+  or flow are unchanged.
+- `++` and `--` in class code compile on every assignable `Integer`, `Long`,
+  `Double` and `Decimal` operand, as in Salesforce (API 50–68): parameters and
+  their fields, properties, list elements, and fields reached through an index
+  or a call, in any method, constructor, accessor, initializer block or loop
+  header. `Decimal changed = ++r.Count__c;` was one of the rejected forms.
+  Other operands get the Salesforce compile message.
+- Reading the value of `++` or `--` on a field reached through an index or a
+  call (`l[0].count++`, `m.get(k).inner.count++`) now fails, or yields the
+  containing object, as Salesforce does for that field position. The
+  statement form still updates the field, and evaluates its receiver once.
+- `String.valueOf`, concatenation, `String.format` and `toString()` print class
+  objects as Salesforce does: static fields beside instance fields, inherited
+  fields first with the name of their class, `null` for a property that has
+  only a getter, and `(already output)` for an object or collection met again.
+  Records print without their parent and child records, and a queried parent
+  path prints its lookup field in the path's place.
+- `String.join` prints class objects, enum values, types, records, dates and
+  exceptions as Salesforce does.
+- A second write to a final field, local or parameter compiles where Salesforce
+  compiles it and fails with an uncatchable `System.FinalException`. An
+  initializer that uses a field declared further down in its class is rejected
+  with `Illegal forward reference`.
+- On a top-level class whose only modifier is `public`,
+  `@AuraEnabled(cacheable=true scope='global')` on a public static,
+  parameterless String method again reports that `scope` requires API 55.0
+  at APIs 50.0–54.0, instead of the generic supported-values message, at the
+  same position. Other class modifiers, inner classes, other method
+  signatures and other argument spellings keep their current result.
+- A public static method on a top-level `public with sharing` class compiles
+  again when it declares a `Decimal` from `++`, `--` (prefix or postfix)
+  applied to a custom Number(18,0) field of a custom-object parameter, as in
+  `Decimal changed = ++r.Count__c;` (API 50–68). Glade had rejected it with
+  GLADESEMA023 since v0.4.0. Other field types, class modifiers, methods and
+  parameters keep their current result.
+- An annotation on a property accessor, such as `@TestVisible private set;`,
+  is a compile error, and comments are allowed between annotation arguments,
+  as in Salesforce (API 50–68).
+- `@AuraEnabled` properties are checked as in Salesforce (API 50–68), whatever
+  the class, method signature, spelling or order: `scope` needs API 55.0, the
+  value `'global'` and a true `cacheable`, and is a method property only.
+  `continuation` is accepted on methods, a repeated `cacheable` or one with a
+  string value compiles, and a method that is not `global`, `public` or
+  `webservice` is rejected.
+- On a Developer org without Work Capacity, a multi-row insert of
+  `WorkCapacityLimit` (API 55–68) or `WorkCapacityAvailability` (API 58–68)
+  rows built with `newSObject(null, true)` now fails as Salesforce does. In an
+  isolated test it ends the test with an uncatchable
+  `Internal Salesforce Error`. In anonymous Apex it fails the whole request
+  with `UNKNOWN_EXCEPTION`. This covers the captured combinations only: two
+  to four rows whose `ServiceTerritoryId` is null, omitted or a live
+  `ServiceTerritory`, inserted by a without-sharing class; for
+  `WorkCapacityLimit` also from a with-sharing class, inside `System.runAs`
+  for the running user, from a trigger, and with `insert as user` at API
+  58–68. At APIs 55–58, isolated tests and anonymous Apex can now read, write
+  and sort by `WorkCapacityLimit.ServiceTerritoryId`; a class that anonymous
+  Apex calls gets this only when the class and the anonymous block share one
+  API. Typed construction, call chains that mix API versions, orgs with Work
+  Capacity and other combinations are unchanged.
+- In saved Apex tests, a loaded `EnhancedLetterhead` needs header or footer
+  content. Inserting a cleared record can raise an Internal Salesforce Error.
+  On a default list insert, the first copy of a cleared record takes
+  precedence and raises `System.UnexpectedException`, also through a relay
+  or factory at the same API. A deep copy made before `clear()` keeps
+  `FIELD_INTEGRITY_EXCEPTION`. In an API 68 Flow action, `List.deepClone`
+  can fail with a catchable `System.FlowException` at `Flow.Interview.start()`.
 
-## v0.4.3 - 2026-12-15
+- At APIs 50–68, `ObjectPermissions` and `FieldPermissions` queries on
+  Account and Contact now list the rows of the standard permission sets
+  and the field rows of every shipped profile-owned set, as a plain
+  Developer org does. The seed no longer adds an Account object row and an
+  Account.Name field row parented by a profile ID. Users of shipped
+  profiles such as Contract Manager and Marketing User now get Standard
+  User's Account and Contact field-level security under `System.runAs`.
+  A deployed shipped profile (other than System Administrator) that lists
+  one of these fields replaces the seeded row of its profile-owned set: a
+  readable field takes the deployed flags, and a field neither readable nor
+  editable loses its row. A System Administrator entry neither readable nor
+  editable keeps its row at read and edit, and an administrator's describe
+  in a test, typed or dynamic and also under `System.runAs`, reads the field
+  as not accessible. Standard User rows of the built-in field seed stay
+  removed when the test runner seeds the org again, and describe under
+  `System.runAs` reads them as not accessible even when no seeded row of the
+  object is left. When the class that
+  runs the query is saved at API 63 or later, the 82 Account and Contact
+  `ObjectPermissions` rows whose parent is a permission set license or a
+  user license are listed too, with a null `Parent`. Ten permission set
+  licenses those rows name (for example `FieldServiceStandard`) are now
+  seeded. These rows grant no access.
+- A deployed source custom object with sharing model ReadWrite or
+  ControlledByParent now lists a Read and View All `ObjectPermissions` row
+  for the Analytics Cloud Integration User profile's set, beside the
+  administrator's row, as a Developer org does at APIs 50–68.
+- Strict heap pricing keeps a frame's incremental account across scalar
+  casts, ternaries, `contains` and `containsKey`, reads of static
+  collections, `getSObject`, and Apex helper calls that write nothing the
+  caller holds. A loop over many query rows no longer re-walks every local
+  after each such read. Reported heap sizes are unchanged.
+- `glade check` now prints "Inner types are not allowed to have inner types"
+  for a class, interface or enum declared inside an inner type of a saved
+  class, when that is the only kind of error in the file and the class has
+  a captured shape: one inner type with no fields, properties or methods
+  inside it, no extends or implements, no sharing modifier above depth 2,
+  one access modifier per type, at API 50–68 (or 45, 49, 50, 58, 66–68 for
+  an `@IsTest` class). Before, it printed `type "X.Inner.Deeper" nests
+  deeper than one inner level`. Other shapes and APIs, triggers, files with
+  other errors, and the server and LSP diagnostics keep the Glade text.
+- At APIs 50–68, an autolaunched flow started from Apex can assign a null record variable to a Get Records element. The interview completes and the element reads as null; a later run of the same Get Records stores its result again. This used to fail with a "targets unknown or read-only field" error.
+- At APIs 50–68, an autolaunched flow started from Apex that assigns a null record variable (passed as null, omitted, or never set) to another record variable now leaves that variable null. `Flow.Interview` and `Invocable.Action` used to return a record copied into it earlier, and `Invocable.Action` failed with an "unsupported value" error when the input was omitted. `Invocable.Action` also accepts, around a cleared Get Records element, an Is Null decision on it or on one of its fields, a read of one of its fields, a literal assignment, and a copy of it to a record variable. A record variable copied from a cleared Get Records element reads null instead of an empty record.
+- At APIs 50–68, in a plain Developer scratch org shape with no namespace
+  and no package, `glade check` reports `Cannot create a new component with
+  the namespace: <ns>` for a custom object named `<ns>__Name__c`, alone or
+  with one `<ns>__Name__c` field on Contact. When the project has exactly
+  that object and that Contact field, `glade test` fails every selected test
+  with those errors, as the deploy fails before any test runs. Other
+  component sets and Execute Anonymous are unchanged.
+- In saved Apex tests, inside `System.runAs` of a user on a deployed custom profile (Salesforce or Salesforce Platform license, no permission set group), describe calls on an unnamespaced custom object now return `false` for `isAccessible`, `isCreateable`, `isUpdateable` and `isDeletable` when the profile, its owned set and every assigned set have no object or field row for it. The flags on `Name` and on a master-detail field are `false` as well. When the only object grant is read, `isCreateable`, `isUpdateable` and `isDeletable` are `false`, on the object and on `Name`. When the object is ungranted, read only, or a set grants full CRUD without Modify All, an optional Checkbox, Text, Number or Date field that no set lists reports `false` for `isAccessible`, `isCreateable` and `isUpdateable`. This applies at every API from 50 to 68. Query and DML enforcement are unchanged.
+- `Schema.describeTabs()` now hides an Aura or LWC component tab unless the
+  running user holds both the app grant and the tab grant. This applies in
+  saved Apex tests from any caller, sharing keyword, `System.runAs` user,
+  trigger, Flow or async origin, and in synchronous anonymous Apex, when every
+  Apex frame is saved at one API from 50 to 68 in a Developer org with no
+  namespace and an en_US user. Call chains that mix API versions, async jobs
+  started from anonymous Apex, and Visualforce and Lightning requests are
+  unchanged.
+- In a project without a namespace whose scratch definition is the plain Developer org shape, `isNamePointing()` on ThreatDetectionFeedback.UserId now returns true at every API from 50 to 68, in anonymous Apex and in saved tests, when every class on the call stack has the same API. A call chain that mixes APIs, an API outside 50 to 68, a namespaced project, or an org with other features keeps the previous value, false.
+- In an Apex test run, a default-mode insert of a WorkOrder built with
+  `newSObject(null, true)` now fails with `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY`
+  on `IsGeneratedFromMaintenancePlan`, `StatusCategory` and `IsClosed`, as in
+  Salesforce, when the class or trigger that runs the insert is saved at API
+  67 or 68. In a test method the test class's own API does not matter. This
+  holds in helpers, triggers, and in `System.runAs` of the running user;
+  `@TestSetup` and an `@future` or Queueable job also need a test saved at
+  67 or 68.
+  `insert as system` and anonymous Apex still accept the row. Code saved at
+  66 or earlier accepts it unless the insert uses `USER_MODE`.
+- At APIs 50–68, a static SOQL for-loop that runs in user mode and binds an
+  Apex variable in WHERE now reports a denied root field as
+  `QueryException: Variable does not exist: tmpVar1` with an empty
+  `getInaccessibleFields()` map. User mode means `WITH USER_MODE`, or the
+  default mode at 67 and 68. Before, it reported the missing-column error.
+  List assignment, loops without a bind, `Database.query` and call chains
+  that mix API versions are unchanged.
+- At APIs 63–68, in an undeclared or Developer org shape,
+  `Database.query` on `OutboundEngagementTmplView` with `Id` only now
+  returns the 15 stock engagement templates in a `SeeAllData=true` test and
+  in Execute Anonymous, and no rows in an isolated test. LIMIT and OFFSET
+  are ignored; `WHERE` and `ORDER BY` on `Id` apply. Sharing keywords,
+  `runAs`, triggers, same-API helpers, `WITH USER_MODE` and an
+  `AccessLevel` argument do not change the result. The rows work as
+  SObjects in helpers, their ids start with `1z9` and `Id.getSObjectType()`
+  names the view, and the captured partial, `SYSTEM_MODE` and `insert`
+  statement routes can reference their ids. `Database.countQuery` throws
+  `ExternalObjectException` in a `SeeAllData` test and returns 0 in an
+  isolated test. In Execute Anonymous it throws `ExternalObjectException`,
+  also with `AccessLevel.USER_MODE` or `WITH USER_MODE`, and
+  `SecurityException` with `AccessLevel.SYSTEM_MODE` or `WITH SYSTEM_MODE`.
+  In Execute Anonymous and in a `SeeAllData` test method,
+  `Id.getSObjectType()` names the view for any Id with the `1z9` prefix.
+  At API 62 and on other shapes the query still throws `QueryException`.
+- A saved `@IsTest` class whose one query, `SELECT <field>, (<child subquery>) FROM <object>` assigned to a local variable, nests a semi-join inside a child relationship subquery's semi-join now fails at the opening bracket with the native query excerpt, caret and `ERROR at Row:1:Column:<n>` line (APIs 50–68). Other shapes keep the plain "Nesting of semi join sub-selects is not supported" message at the query start.
+- A SOQL query with one ORDER BY key on a text field (no WHERE clause, or one `Id IN` list) now returns rows whose values differ only by case, or are equal, in Salesforce's tie order instead of in Id order. LIMIT and OFFSET keep Salesforce's order for the rows they return. Phone and URL fields, other WHERE clauses, more than one ORDER BY key and non-English collations keep the previous order.
+- In saved Apex tests, territory member list inserts check the end date range, latitude and longitude bounds, lookup id types and restricted picklist values before checking whether the territory is active. An inactive territory takes precedence over a missing resource. At every API from 50 to 68 the same order applies inside System.runAs and when a non-test class at the test's API runs the insert. At every API from 50 to 66 it also applies inside System.runAs of a Standard User.
+- A saved class that declares a class, interface or enum inside an inner
+  type now reports "Inner types are not allowed to have inner types" once per
+  such declaration, at the declaration keyword (columns counted with block
+  comments removed). Types nested deeper report nothing more, and the nested
+  type's own modifiers (protected, static, final, transient, abstract
+  virtual, with and without sharing) raise no separate error.
+- At APIs 50–68, inserting or updating a PermissionSet whose Name has a
+  space or hyphen, starts with a non-letter, ends with an underscore or has
+  two consecutive underscores, or has any character other than an ASCII
+  letter, digit or underscore, fails with `FIELD_INTEGRITY_EXCEPTION` on
+  `Name`, in saved tests and Execute Anonymous. In saved tests,
+  `PermissionSetGroup.SObjectType.newSObject(null, true)` loads `Language`
+  and `Status` (and `HasActivationRequired` from 54). At 67 and 68,
+  inserting a PermissionSetAssignment or PermissionSetGroup built with
+  `newSObject(null, true)` fails on its loaded read-only fields
+  (`IsRevoked,IsActive` or `Status`), also inside a `System.runAs` of a
+  System Administrator and in a trigger body the test fires.
+- Calling `SObject.put` twice, or `put` then `clear()`, on a record built
+  with `newSObject(null, true)` in a helper method no longer stops the test
+  with an internal heap-size error.
+- A user-mode `Database.query` child subquery, run directly in a saved test method, whose child lookup the reader cannot read reports that lookup in `QueryException.getInaccessibleFields()` at APIs 50–61 and 68 as well as 62–67. At API 68, inside `System.runAs`, a user-mode child subquery over an unreadable custom lookup (inline SOQL, or the relationship written without `__r`) raises "Didn't understand relationship" instead of returning rows; with the exact `__r` relationship, `getInaccessibleFields()` lists the lookup, and an inline SOQL for loop with a bind raises "Variable does not exist: tmpVar1". At APIs 50–68, inside `System.runAs` in a test, a user-mode `Database.query` (`WITH USER_MODE` or `AccessLevel.USER_MODE`) whose child subquery over a custom lookup uses `GROUP BY` or `FOR UPDATE` raises "only root queries support aggregate expressions" or "unexpected token: 'FOR'" with an empty field map, whether or not the reader can read the lookup. A custom record bound to the `Id` predicate of such a `Database.query` raises "Invalid bind expression type of <object> for column of type Id" at APIs 50–61 and 68.
+- In a saved test on a plain Developer org, a `ReturnOrder` built with
+  `newSObject(null, true)` now loads `StatusCategory = Activated`. At APIs 67
+  and 68 its insert fails with `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY` on
+  `StatusCategory`, also in a same-user `runAs` block and a `SeeAllData` test;
+  an explicit `USER_MODE` insert fails at APIs 50–68. At APIs 67 and 68 the
+  same loaded insert of a `ProductItem` fails on `IsProduct2Serialized`, and
+  of a `ProductServiceCampaignItem` on `StatusCategory`, before required-field
+  and field-integrity checks. For all three objects the API of the class that
+  runs the insert decides, so a record loaded at a lower API and inserted by
+  an API 67 or 68 class fails too.
+- At APIs 50–68, in a class, a reference `ns.Type` or `ns.Outer.Inner`
+  whose qualifier names no known namespace, where the rest names a source
+  type, now reports its errors where a Salesforce deploy does. A static call
+  `ns.Type.m()` reports `Variable does not exist: ns.Type` at `ns`, and
+  `new ns.Outer.Inner()` reports `Invalid type` at `new`. A local declared
+  with such a type reports nothing for its initializer. Later `v.m()`
+  reports `Variable does not exist: v`, `String.valueOf(e)` on an enum local
+  reports the unresolved `valueOf` signature, and `Outer.Inner w = v`
+  reports `Illegal assignment`.
+- At APIs 50–66, `Database.countQuery` on Lead by a Customer Community
+  Login or Customer Community Plus user under `System.runAs` in a test, with
+  Lead and Case on the Read sharing model, no longer throws. Code that
+  enforces sharing counts 0. A `without sharing` class, or a Queueable or
+  `@future` job with no sharing keyword, counts every Lead.
+- At APIs 50–68, a semi-join or anti-join under OR inside a parenthesized
+  AND or OR group of a WHERE now reports `Semi join sub-selects are only
+  allowed at the top level WHERE expressions and not in nested WHERE
+  expressions.` in static and dynamic SOQL. Before, it reported `Semi join
+  sub-selects are not allowed with the 'OR' operator`. A join in its own
+  parentheses directly under OR keeps the OR message.
+- At APIs 49–68, `glade check`, `glade test` and `glade exec` reject a class
+  file whose one top-level type is named differently from the file, with
+  `File name mismatch with class name: <name>`, as a Salesforce deploy
+  does. A file that already has another compile error reports only that
+  error. For a file name mismatch, `glade check --json` now omits `line` and
+  `column` to match the deploy result. It keeps `range` for editors.
+- Isolated Apex tests at APIs 62, 67 and 68 report cross-reference access failures when a helper without sharing inserts a list of untouched metrics or scan summaries constructed with defaults. Inserting such a scan summary after assigning its parent and clearing it ends the test with an Internal Salesforce Error, and inserting a `List.deepClone()` copy of it raises `System.UnexpectedException`.
+- At APIs 50–68, a class literal `ns.Outer.class` whose qualifier names no
+  known namespace now fails to compile with `Invalid type: ns.Outer` in
+  classes, tests and Execute Anonymous, when `Outer` is an unnamespaced
+  source class. Before, `ns.Outer.class.getName()` ran and returned
+  `ns.Outer`.
+- At APIs 50–68, top-level Execute Anonymous and isolated Apex tests can
+  start an active API 62 orchestration with one background step whose
+  child enters a duration wait. Anonymous instance reads after a start
+  report an unsupported object at 50–52. At 53–68 the transaction sees
+  one instance per start and at 62, 67 and 68 it also counts one stage
+  and one step. Isolated tests at 53–68 count all three records per start.
+- At APIs 62, 67 and 68, isolated Apex tests can query background step IDs
+  and read the step's orchestration instance and stage links, including
+  after test setup. Starting the same interview twice raises
+  `System.FlowException` on the second call, in tests and in Execute
+  Anonymous. Anonymous starts also link each stage to its instance, and
+  a successful anonymous request keeps its instance, stage and step
+  records.
+- At APIs 62, 67 and 68, unpackaged saved Apex classes containing bare
+  statements without a declaration report the first unexpected token.
+- Saved Apex test inserts reject every attempt to enqueue another Apex test, after reference type checks.
+- Saved Apex rejects a dynamic put of ApexTestQueueItem.Status from API 62.
 
-### Behavior changes / upgrading
+- At APIs 65–68, isolated saved Apex tests can assign a parent Id or null to
+  new DevopsRequestInfo records in a test without sharing, read an assigned
+  parent Id back with `SObject.get`, save it with an insert statement,
+  `Database.insert(record)`, `Database.insert(records)` or
+  `Database.insert(records, false)` for one row, and query the lookup. At API 67, dynamic SOQL can order by
+  ParentRequestInfoId while selecting only Id.
+- Dynamic system-mode Task TYPEOF queries of an Account phone field in isolated tests preserve populated-map iteration and JSON order at APIs 50–68 (default access at 50–66).
+  With explicit system access, binding a Task record to Id or nesting `convertTimezone` in `FORMAT` raises `QueryException` for the captured projections.
+- Partial saved Apex inserts reject an explicit editor on a feed comment, and from API 67 reject a feed comment built with loaded defaults.
 
-- Stop local servers and test daemons before upgrading, then upgrade the CLI
-  and test daemon together. The first run rebuilds the derived caches: the
-  release uses `sema-v108`, `salesforce-platform-v85` and
-  `apextest-runtime-v71`, up from `apextest-runtime-v70` in v0.4.2.
+- Saved Apex tests see `WorkCapacityUsage.ServiceTerritoryId` from API 55. A saved test insert that mixes a null territory with a live territory reports `FIELD_INTEGRITY_EXCEPTION` when Work Capacity is disabled. This insert check is new.
 
-### Fixes
+- From API 63, isolated Developer tests can iterate the first outbound engagement template Id in ascending order from a helper declared without sharing. An empty view yields no rows.
 
-- Record-triggered Flow Create Records from a record variable or record
-  collection saves through Apex DML, so triggers and record-triggered Flows on
-  the created object run. A collection saves as one insert, and rows batch
-  across the interviews of a save.
-- A row created by a Flow that fails validation or `addError`, with no fault
-  connector, fails the triggering save with a catchable `DmlException`
-  (`FIELD_CUSTOM_VALIDATION_EXCEPTION`). With partial-save DML
-  (`allOrNone=false`), only the row whose Flow interview failed fails, and its
-  siblings save.
-- Project setup loaders preserve fixture rows whose generated IDs were
-  reassigned after a collision.
-- SQLite delta saves honor cascade effects when an unrelated RESTRICT child
-  table is empty, and merged-snapshot saves preserve caller-added columns.
+- Isolated Developer tests can count and select stock setup records, including calendars, list views, app definitions, folders, libraries and case feeds, at the captured API versions.
+- At APIs 61.0–63.0 and 66.0–68.0, a Minimum Access reader can now get the native missing-relation error from a dynamic `TYPEOF What` query in a saved test. This covers a `WITH USER_MODE` lookup where the reader owns the Task and private target and has a direct grant for the selected Text field but lacks read access to `Task.WhatId`.
+- Under Minimum Access at APIs 50.0-61.0 and 63.0-66.0, a user-mode Task TYPEOF query run in the test method with an Id bind keeps native populated-field order for a readable What lookup and a plain Text field granted by a direct permission set.
+- Saved Apex retains project ownership of declared standard fields without changing their describe defaults.
+- When any Apex in the running chain (the anonymous block, a calling class or the current code) is at API 50.0–68.0, in a Developer scratch project with the `RecordTypes` feature and no deployed profile, a BusinessLicenseApplication record type that no assigned permission set grants is unavailable to the running user. Insert and update that name it reject it as the org does on top-level anonymous Apex, and from API 67.0 on `@IsTest` and trigger code, when every Apex in the chain is at 50.0–68.0; a 68.0 class called from 49.0 anonymous Apex inserts and updates with it. `RecordTypeInfo.isAvailable()` returns false, and once a describe in the transaction has returned false, later describes in that transaction return false too. An omitted RecordTypeId keeps Master with no Category default. A chain entirely below 50.0, other editions and profile setups keep the previous behavior.
+- Missing managed package dependency diagnostics name the namespace and the configured source or artifact path.
+- Salesforce DX package directory paths accept backslashes and mixed separators on Linux.
+- Strict Apex heap checks reuse unchanged static containers across eligible scalar field writes and describe reads on local objects.
+- XML stream readers retain heap accounting while advancing through parsed tokens.
+- Project setup loaders preserve fixture rows whose generated IDs were reassigned after a collision.
+- SQLite delta saves honor cascade effects when an unrelated RESTRICT child table is empty.
+- The home page draws the Glade contours on first paint and keeps them in
+  place until the animation is ready.
+- At APIs 50.0–54.0 and 67.0, Tooling GET `executeAnonymous` reports
+  `System.CalloutException` for a directly thrown built-in `CalloutException`
+  with a pipe-delimited string literal, preserving the pipes in the message.
+- `glade org status` and `glade org auth` require a Glade userinfo response to
+  recognize a running local org, including after a redirect.
 - REST describes at APIs 62.0 and 67.0 return the captured scalar facets for
   catalog fields in the covered Developer profiles, including appointment
   bundle multiselects. At API 62.0, plain Developer describes return the
   captured target order for `ContentDocumentLink.LinkedEntityId` and
   `ContentVersion.FirstPublishLocationId`.
-- `glade org status` and `glade org auth` require a Glade userinfo response to
-  recognize a running local org, including after a redirect.
+- At Apex APIs 50.0–57.0, an atomic `Database.upsert` in explicit user mode raises `SecurityException` for an oversized external ID. From API 58.0 it raises `DmlException`.
+- Apex before-insert and before-update triggers see textarea and long-text values with edge tabs and LF or CRLF line breaks trimmed. Interior whitespace is preserved.
+- DataWeave returns true for `every` on an empty array, supports lookbehind in
+  `find` and `replace`, and supports a single field case in an `update` block.
+- DataWeave resolves top-level function overloads with `String`, `Number`, `Date` and `Any` parameters in declaration order, preferring direct matches before coercion. The `contains` operator uses substring matching for numeric and mixed string/number operands.
+- At Apex APIs 50–68, saved tests that query Accounts by Id and select only Opportunity IDs retain the implicit AccountId in each child’s populated-field map when field access allows it. Saving a stale child restores its original parent when the lookup is writable. Direct access to the omitted field raises SObjectException, and isSet returns false.
+
+- At APIs 50–68, REST `query` and `queryAll` return Number and Currency values with declared metadata and their `SUM`, `AVG`, `MIN` and `MAX` results as JSON numbers in Salesforce's decimal spelling, such as `10.0` and `1.23456789013645E12`. Ungrouped `SUM` of an integer field such as `NumberOfEmployees` returns a decimal such as `19.0`. Grouped `SUM`, integer field values and integer `MAX` results retain integer spelling. Queries selecting Name and a custom Number field in name order return the selected fields and record links.
+
+- At Apex APIs 50–68, a logged Flow email runs EmailMessage after-insert triggers with its linked Task visible. An unhandled `addError` rejection returns the validation error on the parent save and rolls back the activity and its queued job. A trigger that throws fails only its parent row with a catchable flow error, for insert, update and upsert, instead of aborting the transaction. In a partial bulk save, the other rows are retried and saved with their logged emails, also when only an after-save Flow, and no Apex trigger, fails a row.
+
+- At APIs 50–68, JSON deserialization of the string `"null"` into a root Datetime or Time reports Salesforce’s format error. Hybrid-calendar Datetime patterns use the offset and zone names for all 426 supported user time zones.
+
+- At Apex APIs 50.0–54.0, a user-mode `Database.insert` inside `System.runAs`
+  reports denied custom fields on custom objects through a `DmlException` for
+  all-or-none inserts or a failed `SaveResult` for each denied partial insert.
+
+- Saved Apex classes and triggers reject metadata API versions below 9.0.
+- Legacy Apex Id conversion checks the fifth and seventh characters across assignment, casts, and method calls. In anonymous API 49 and saved tests at APIs 50–53, Unicode characters in positions five through seven are counted by UTF-16 length. Both spellings of an accepted Id compare equally and share a hash.
+- Dynamic SOQL reports version-specific `FIELDS` errors in parent and child projections. In user mode, `Database.query` rejects a second level of child relationships.
+- Apex tests can publish concrete lists of standard events. The test publication quota accounts for eligible rows in each bulk call.
+- In default-namespace Apex at APIs 50–61, unqualified `Type.forName('ANY')` returns `Object` if no class matches.
+- In saved Apex at APIs 50–61, an enhanced loop over a singleton `Set<String>` with no other active iterator visits only the original member and retains a second string added by a direct literal `add`.
+- In saved Apex at API 68, an all-or-none `insert` of a `List<EmailMessage>` raises `System.StringException` for a malformed `ToIds` value before reporting row-level `ToIds` errors. No rows from the list are inserted.
+
+- The unsharded LWC compiler conformance suite ran 19 minutes 7 seconds faster
+  on the measured integration host. All 1,998 tests and subtests passed in both runs.
+
+- API 67.0 anonymous Apex for the System Administrator in a plain Developer
+  project matches Salesforce's Profile and PermissionSet permission inventory.
+
+- REST query and queryAll resources accept HEAD and OPTIONS across APIs
+  50.0–68.0. Unsupported methods return Salesforce's 405 response and Allow
+  header. A GET for a missing or deleted record returns the native 404 message.
+- Anonymous Apex enforces the access level on direct UserRecordAccess count
+  and cursor calls. At APIs 50.0–68.0, an administrator deleting a partial SObject
+  list gets DELETE_FAILED for an inactive User and can delete an eligible Account.
+- In Apex tests, a single-record `update as user` under `System.runAs` checks
+  Case object and field permissions before reporting a hidden private Case.
+  That record raises SecurityException at APIs 50–57 and DmlException at APIs 58–68.
+- In payment-enabled projects, saved Apex tests retain the identity of gateway
+  responses assigned from locals and requests stored in gateway contexts.
+
+- Explicit heap samples in saved Apex tests at APIs 62.0 and 67.0 count the first Integer Math call from the test class when it follows a heap reading. They also count the retained Integer initializer of a completed loop when prior readings are still held.
+- At APIs 62.0 and 67.0, a deployed Visualforce Site exposes one `SiteDetail` row to Apex. Query it with an equality or `IN` filter on `DurableId`, which holds the Site's 15-character ID. Other `SiteDetail` queries report `MALFORMED QUERY: SiteDetail: a filter on a reified column is required`. A root Site has a null `UrlPathPrefix`.
+- Project Sites follow the Salesforce source converter. A `.site-meta.xml` file is a `CustomSite` only below a `sites` directory that no static resource, Document or component bundle directory claims first, and a scratch definition seeds a Site only when the project deploys one.
+- Saved Apex at APIs 52.0–54.0 rejects dynamic queries of `MessagingSession.ConversationId`. The field is queryable from API 55.0 in LiveMessage projects.
+- Saved outbound target probes in Loyalty-enabled Developer projects expose Promotion and report the native insert refusal at APIs 67.0–68.0 when the user lacks the captured Loyalty grants.
+- Saved Apex tests in plain Developer projects see the stock service report layout. System-mode inserts of work order line items without a work order return the captured cross-reference error.
+- Saved Apex classes at APIs 66.0–68.0 expose the captured
+  UniversalAnomalyEvent describe in plain Developer projects.
+- Local org status and token requests can follow cross-host redirects when they
+  carry no credentials. Requests carrying credentials remain bound to their
+  original origin.
+
+- The public playground queues a session's runs, editor actions and database
+  refreshes behind the operation in progress. One client can queue at most 8
+  operations across its sessions. Further operations receive HTTP 429.
+- Repeated `Limits.getHeapSize()` calls on growing Apex lists, sets, maps, and records account for shared values as their contents change.
+
+- Local custom lookup inserts reach validation at `v60.0`, `v060.0`, `v67.0`, `v067.0` and `v67.00`. The same requests return HTTP 404 at `v59.0`, `v059.0`, `v61.0` and `v061.0`. At API 67 the local reserved-character lookup probe reports `MALFORMED_ID`. Salesforce reports `INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY` for that missing parent.
+- At APIs 62–68, Salesforce Tooling GET captures report HTTP 500 when a populated Account child query projects `toLabel(...) AccountId` on Contacts, Opportunities or Cases in the captured default or user mode. Glade matches the Contacts `WITH USER_MODE` fault. It returns HTTP 200 for the Opportunities and Cases user-mode probes and for the default-mode Contacts probes at APIs 62 and 67. Explicit `WITH SYSTEM_MODE` returns HTTP 200 with a compile error on both platforms. Salesforce locates it at the query’s opening bracket. Glade reports column 1.
+
+- At APIs 50–61, a public no-argument subclass constructor raises `System.FinalException` when it initializes an inherited private final Integer twice. A prefix increment on an uninitialized field reaches the native null dereference.
+- At Apex APIs 50–68, anonymous payment request construction reports the captured
+  constructor errors. Anonymous Apex and saved tests retain SaleResponse retry settings
+  and render the native text for a non-retriable decision and a card-limit category.
+  They recognize the response through gateway interface reflection.
+- At APIs 51–68, saved Apex tests can initialize a `PaymentGatewayContext` with a `SaleRequest` and `RequestType.AuthorizationReversal`. Its getters return the original request and the supplied request type.
+
+- Inserting a content FeedAttachment with both IDs null reports `FeedEntityId`
+  as the missing field.
+
+- At APIs 50–68, paginated, ordered REST Account queries with an unusable URL
+  batch size use the query-options header or a default page of 2,000 records.
+
+- Account record reads return the stored modification timestamp when selecting `Name` and `LastModifiedDate` after a REST PATCH at APIs 50.0–68.0.
+
+- Captured one-step manual approval submissions validate the selected
+  approver. Owner-assigned steps use the configured owner.
+
+- Tooling anonymous Apex points inheritance errors at the missing superclass
+  or the class named as its own interface. Cyclic List and Map hashes report
+  the native depth for captured direct Tooling and saved-method calls.
+
+- Apex rejects an inner-class literal qualified by an unavailable namespace,
+  even when the inner class exists locally.
+- At Apex API 50.0, anonymous inline `UserRecordAccess` queries that omit
+  `RecordId` report the Salesforce compile error at the opening bracket.
+- AccountShare inserts persist `Manual` when `RowCause` is omitted.
+
+- At APIs 50 and 62–68, `glade check` reports the native signature error
+  for a saved `Object.addDays(Integer)` call. Test reports include its column
+  even when a valid `addDays` call precedes it in the same statement. At API 62,
+  `glade exec --dry-run` reports the native message and position when a
+  String key is passed to an enum-keyed map.
+- At APIs 50–68, Execute Anonymous reports the position of the failing
+  call when a saved class is invalidated by a changed method signature.
+  Saved declarations report missing custom-object types at their type token.
+  Tooling GET also reports invalid Object methods and fields at API 50.
+
+- Apex accepts bank payment response setters and payment retry setters at API 50.0.
+  Tooling `executeAnonymous` GET requests compile these calls at the API version in the URL.
+  Retry setters on `commercepayments.SaleNotification` and
+  `commercepayments.TokenizeNotification` become available at API 65.0.
+- At APIs 50.0–68.0, when a future method enqueues a Queueable at the same API
+  in `glade exec` or Tooling GET `executeAnonymous`, the Queueable keeps its
+  writes if it attaches itself as a finalizer and that finalizer throws.
+  If the finalizer carries a savepoint from the Queueable body, the job fails with
+  `Not Serializable: System.Savepoint` and rolls back the body's writes.
+
+- Apex REST now runs Queueable and future callbacks after the request commits.
+  Their record writes and final job statuses survive a server restart.
+
+- Inline and Queueable Apex inserts use the running profile’s visible default
+  for a custom record when its shared default is absent or hidden. At class APIs 67.0
+  and 68.0, default-mode inserts also enforce record type access for explicit IDs.
+
+- Saved Apex classes in Knowledge-enabled Developer projects now reject inline SOQL on `KnowledgeArticleVersion.NextReviewDate` before API 58 and `LargeLanguageModel` before API 59. Historical REST queries for `Knowledge__kav.NextReviewDate` return the native missing-field diagnostic at APIs 50–56.
+- Apex diagnostics list ConnectApi service visibility errors before API
+  availability errors for constructors passed as arguments.
+- ConnectApi constructor availability errors use the native type spelling.
+- The Glade VS Code extension now requires Workspace Trust before it can run commands or start editor services.
+- Private local HTTP listeners require an owner credential or a server-issued
+  token. Browser and readiness clients use a credential generated per
+  listener. Local org commands send the capability only to a verified
+  loopback listener enrolled through `glade org start`. The `glade org token`
+  and `glade org status` commands stop at redirect responses.
+- Printed login commands for enrolled and manually started orgs check the
+  saved instance URL before contacting the listener or running `sf`.
+- At APIs 50–58, when a user can read a custom object but lacks Delete permission, `delete as user` on an owned record and atomic `Database.delete` in user mode on a list containing only its Id now report the denied operation and object inside `System.runAs`.
+- A direct product change in a work order line item insert or update batch now
+  reports the product error on every line, including lines that omit the product.
+- Apex resolves the delivery address on a cart delivery group as `System.Address`. The state getter compiles at API 66.0, including in tax calculator callbacks.
+
+- Integration test methods can read records created in `@BeforeClass` and start with fresh SOQL and DML limits.
+- In saved Apex tests at API 50.0–68.0, `SObject.get` returns null for an unset standard checkbox on a new record, its clone, and the record passed to insert. Dotted reads and queries still return false.
+
+- Saved nested Apex instance methods and property accessors can declare a
+  `Database.PaginationCursor` local at APIs 50.0–61.0. Invalid cursor factory
+  calls report the native receiver and argument types.
+- In saved Apex tests on the default Developer shape, dynamic SOQL reports Salesforce’s short unsupported-object error for standard objects gated by the caller’s API version.
+
+- Aura actions preserve the response fields of project-defined classes named
+  `Database.PaginationCursor`.
+- Saved Apex tests can select the captured name-suffix labels for profile-owned permission sets with `org.profilePermissionSetLabels: name-suffix`. The earlier captured labels are the default.
+- Inserting an email with an explicit activity ID or an announcement linked to an ordinary text post now returns the captured Salesforce DML error.
+- Saved Apex tests in plain Developer projects now use the native field maps and lookup targets verified across APIs 50.0 through 68.0. In those test methods, unmanaged component tabs require both application and tab visibility.
+
+- At Apex APIs 50.0–52.0, partial user-mode list inserts report `DML operation INSERT not allowed on Profile` for refused Profile rows.
+- At Apex APIs 50.0–68.0, anonymous Apex rejects a direct insert of
+  `new BatchApexErrorEvent()`, including inside nested control statements.
+- At Apex APIs 50.0–68.0, Developer Edition named tests report read, create,
+  and update access to an optional Account Text(255) field according to its
+  permission set assignment.
+- Saved Apex classes that query unavailable AuthProvider flow-default fields now report the Salesforce query excerpt and caret position.
+- Bulk API 2.0 ingest job creation, status, and list responses include the CSV column delimiter (`COMMA`).
+- SOQL reports inaccessible fields in legacy user-mode joins, grouping and
+  TYPEOF queries. Secure default queries also check grouped picklist labels
+  and custom Contact sort fields.
+
+- At API 67.0, a saved Apex test helper near the heap limit can raise a heap limit exception on its first static field read from another class. The stack identifies the field read and the calling test method.
+- Saved Apex tests at APIs 50–68 include startup heap and source line tables in samples before `Test.startTest()` and in synchronous, Future, and Queueable helpers. Set `test.heapBaselineBytes` to match the measured startup heap.
+- Native checkpoint captures now cover Blob, List, and Map on synchronous, Future, and Queueable routes at all source API versions from 50.0 through 68.0. Saved-test heap throws follow the measured cutoffs at APIs 50–66 and 67–68. Inline anonymous execution and debug-log replay preserve statement line numbers.
+- Absolute heap readings in saved Apex tests can differ from Salesforce. At API 62.0, two native captures of the same Blob checkpoint started at 276 and 1,092 bytes synchronously, 395 and 1,211 bytes in a future, and 433 and 1,249 bytes in a queueable. The entry condition also affects which allocation throws. [Capture and replay details](native-captures/heap_throw_point/saved_tests/native-run.md)
+- Backdating a live, test-created record with `Test.setCreatedDate` refreshes its `SystemModstamp` at second precision and preserves its `LastModifiedDate`. The method rejects deleted records, pre-existing records and calls from `SeeAllData=true` tests before changing audit fields.
+- Saved Apex tests in Developer orgs with LiveAgent and LiveMessage enabled now use the class API version for Field Service lookup visibility and reference targets.
+  For `ServiceResource.PayGroupId`, `getRelationshipOrder()` returns `null` at APIs 66.0–68.0.
+- Glade loads sharing settings from a dependency whose checkout is named `settings`. Case and Lead queries now report the Developer Communities defaults for that project layout.
+
+- Anonymous Apex reports the native query excerpt when a static query selects an unknown custom field on EntityDefinition.
+
+- Apex checks show the Salesforce compiler message and position when an `Object` receiver calls `addDays(Integer)` or references a missing field. Anonymous execution also reports the missing field at its native position.
+
+- In Apex tests, direct `UserRecordAccess` queries for a named Standard User return `MaxAccessLevel=Transfer` on Case and Lead records created and owned by an administrator when internal sharing is `ReadWriteTransfer` and external sharing is omitted. When Lead sharing is declared as `ReadWriteTransfer` and external sharing is omitted, a default-mode `Database.countQuery` by Lead ID under `System.runAs` in Apex tests returns zero for Customer Community and Customer Community Login users at APIs 50–66 and throws `System.SecurityException` at APIs 67–68.
+
+- Direct EntityDefinition sharing-model queries by qualified name now work across APIs 50.0–68.0.
+
+- Saved Apex now reports the missing custom object in a `Schema.SObjectType` describe reference at its source location.
+- Saved Apex tests report Salesforce's validation errors when dynamic SOQL selects
+  an absent namespaced Account field, including queries with grouping or `TYPEOF`.
+- Tooling GET reports the source line for enum list mutations and for the
+  iterator call that detects a list change.
+- Saved Apex tests preserve native Lead and Order field traversal across describe
+  routes. Lead exposes two additional fields starting at source API 57.0.
+- Saved Apex reports each hidden `AuthProvider` field access on a line, including
+  repeated accesses separated by comments. `glade check` points to the field in
+  the source. Its JSON reports the Salesforce caret separately in `nativePosition`.
+- A missing Knowledge category group is reported at the query before a later
+  unresolved variable. `glade test --json` includes the query column in the class exclusion
+  and its list of problems.
+- `ContactRequest.WhatId` omits `VoiceCall` from reference targets on the
+  captured Developer configurations in anonymous Apex, saved classes and triggers.
+- In anonymous Apex, saved static methods and saved tests at APIs 50–68, repeated
+  static `Blob.toPdf` calls on the same input within one invocation return
+  equal-sized PDFs with distinct document bytes.
+- For the captured single-page, single-line layouts, static `Blob.toPdf` matches Salesforce’s producer, clipping commands and compressed stream, and emits distinct file and revision identifiers. This applies to saved Apex tests at APIs 50.0–68.0.
+- Contact and Lead field maps in saved Apex tests and their triggers now use
+  the executing source's API version for `Pronouns` and `GenderIdentity`.
+  The fields first appear at API 57 in the observed Developer and Enterprise orgs.
+
+- VS Code local data export requires a new file name and reserves SQLite companion suffixes.
+
+- Adding an active Visualforce Site with a new Guest profile to a saved project allocates a separate guest when another active Site with complete guest setup owns the generated login.
+
+- Reopening an active Visualforce Site preserves an independently deactivated guest user.
+
+- Across REST APIs 50.0–68.0, Account queries can follow their pagination links,
+  Contact queries can follow Account relationship links, and Automated Process
+  User queries can retrieve both linked users at the requested API. Historical
+  Task and Lead reads return their standard fields. Historical REST writes
+  reject oversized external keys and missing lookup targets without creating a record.
+- At Apex source APIs 50.0–65.0, sorting a configured restricted picklist puts
+  nulls first for ascending order and last for descending order, even with an
+  explicit null placement. At APIs 66.0–68.0, explicit null placement takes effect.
+
+- Apex exposes `PermissionSetAssignment.ExpirationDate` and `IsActive` from
+  API 52.0 and `IsRevoked` from API 57.0. Revoking a direct assignment
+  updates its computed active state.
+- On public static, parameterless String methods, `@AuraEnabled(scope='global')`
+  reports that `scope` requires API 55.0 before that version. From API 55.0,
+  the diagnostic identifies the invalid combination of `scope` and `cacheable`.
+
+- At APIs 50.0–68.0, Apex and REST reject an OpportunityLineItem update that changes both prices. When one price changes only in decimal scale, the numerically changed price determines the other. REST describe reports scale 2 for Quantity and both prices.
+- Saved Apex reports the captured API limits for RegulatoryTrxnFee in Public Sector orgs and WebCartAdjustmentBasis in Commerce Orders orgs. In default Developer tests, partial permission-set grants for Pricebook2 read access require Product2 read access.
+- Saved Apex at API 50 in a Developer org with Person Accounts reports the
+  native compile errors for `FlowInterview.InterviewStatus`.
+- Apex describe and dynamic SOQL use the versioned administrator permission
+  fields for Profile and PermissionSet in Developer orgs with Person Accounts.
+
+- In Person Accounts orgs, explicit user-mode Account upserts raise
+  `SecurityException` through API 57 for denied updates, a missing last name,
+  or an invalid null record type.
+- Apex child describes expose `User.MessagingEndUsers` from API 61 and the
+  `ExtlRecShrStagedRecord` relationships from API 67.
+- Apex helpers compiled at API 50.0 through 59.0 retain pending DML after
+  rollback when making a mocked HTTP callout, including after savepoint
+  release. In plain Developer projects and Developer projects with Change
+  Data Capture, the pending-work error also takes precedence while the
+  savepoint remains active.
+- At Apex APIs 51.0–54.0, `insert as user` inside `System.runAs` now throws
+  `SecurityException` when a single Account is missing its Name.
+  At APIs 50.0–54.0, user-mode insert, update, and upsert statements inside
+  `System.runAs` report denied custom-object fields in a `DmlException`.
+  A user-mode `Database.insert` on a list reports the same denial in a
+  `DmlException` for all-or-none writes or in the affected row’s `SaveResult`
+  for partial writes.
+
+- In saved tests on a default Developer org, a mocked HTTP send after rollback
+  and release uses the sending helper’s API version. An invalid `User.get` read of
+  `IsPortalEnabled` preserves the field spelling in its exception.
+- API 66.0 Enterprise Commerce classes can read the state directly from a
+  cart delivery group’s delivery address.
+- Plain Developer scratch projects enforce standard duplicate rules by default. Saved Apex describes return the captured picklist entries and field availability at APIs 50.0–68.0.
+- Apex preserves unset standard checkbox values on records created with `Schema.SObjectType.newSObject()`. At APIs 67.0 and 68.0, Contact sorting honors the user’s field grants.
+- Inside `System.runAs`, serialized access rows for private custom records identify their target record in both the implicit `Id` and the REST URL.
+- In saved Apex tests at APIs 50.0–68.0, an unsaved Product2 clone returns null from `get('IsActive')` when the field is unset. The dotted read returns false.
+- Global describe, type lookup and COUNT queries follow the source API versions at
+  which Salesforce exposes 58 Order Management objects.
+- At API 50.0, custom metadata getters raise the native TypeException even when
+  a newer caller has populated the transaction cache.
+- At Apex APIs 50.0–61.0, an ungrouped `SUM` of a custom `Number(18,0)` field
+  preserves integral Decimal text when the result crosses the Integer limit.
+- Tests can use `test.eventSubscribers` to replay the observed delivery order of
+  a platform event's Flow and Apex trigger.
+- Named debugger launches use the resolved project's subscriber order on both
+  cold and warm starts. Configured order applies when `Test.stopTest()` runs
+  inside `System.runAs`.
+- Synchronous saved Apex tests in a plain Developer org use versioned global and
+  standard field describe inventories at source APIs 50.0–68.0. Explicit org
+  metadata supplies configured fields. Standard lookup setup respects the
+  captured write permissions and insert defaults.
+
+- Developer scratch definitions that omit the country now set the organization and default user country to US.
+
+- In Execute Anonymous, a Standard User querying Contacts by Account ID and
+  last name can read matching Contacts under a privately shared Account. A
+  matching Contact under an unshared private Account stays hidden.
+
+- Direct anonymous `Blob.toPdf` at APIs 50.0, 62.0, 67.0 and 68.0 supports the captured image and styled paragraph layout. The built-in PDF renderer preserves unbroken words, wraps text using the selected font’s glyph widths and skips margins that leave too little room for default text. Static `Blob.toPdf` terminates Apex execution if the final page margin leaves a nonpositive page width or height. Covered static `Blob.toPdf` routes embed image resources and preserve Japanese and Cyrillic text when `Arial Unicode MS` is requested.
+
+- The local PDF renderer preserves bold text and Helvetica font changes within a line. Saved Apex tests emit distinct document and revision identifiers. Anonymous execution preserves its repeatable document sequence. Large PDFs now group pages in a ten-way page tree. PDFs using the captured layout use compact object dictionaries.
+
+- Linked Visualforce PDFs paint full-size headings across pages at narrow printable heights and lay out simple borderless tables. Bordered tables carry cell borders across page breaks and keep text lines together.
+
+- Outside a project, `glade doctor` reports the missing project and exits 1
+  after checking the parser, LWC tools, and runtime. It skips project source scans.
+- When an uncapped Queueable runs during Apex test completion, repeated child
+  submissions without an explicit depth each raise the catchable stack-depth exception.
+- Apex displays homogeneous scalar set elements and map keys in sorted order,
+  including the keys of a serialized email error. Iteration follows insertion order.
+
+- WorkPlan inserts reject malformed WorkOrder references and report inaccessible
+  parent orders whether `WorkOrderId` is omitted or repeats the missing parent.
+  Apex constructors respect versioned field availability, and
+  `Test.loadData` reports invalid ID checksums and failed insert rows.
+
+- In anonymous Apex and saved test entries at APIs 50–68, overwriting initialized Integers with heap readings
+  adds no bytes. These entries also price the first non-null Long local and assigned fields on new records.
+
+- The Apex test runner allocates fewer objects when registering passive platform
+  classes. The registration benchmark used 38,270 allocations per run, down
+  from 39,874 on Go 1.27.4. A fresh-process measurement retained 5.76 MiB
+  with cached classes and 6.30 MiB when building the lazy classes. The eager
+  control retained 18.25 MiB.
+
+- Record writes, composite requests, and Bulk and metadata job creation reject
+  trailing JSON before changing state. REST User queries
+  at API 62–68 return the same platform users across predicates and their record
+  links resolve. SOQL field availability follows the REST version for filters and
+  qualified selections. Describe respects the resolved org feature profile.
+- The Salesforce CLI's API 51 User lookup applies only to User record IDs.
+  Tooling accepts reordered built-in symbol options and empty compile requests
+  with JSON whitespace. API 68 returns empty compile results for projects with
+  no Apex classes or triggers, including LWC-only projects. Modeled Tooling
+  queries paginate at API 65–68. Tooling `queryAll` returns `NOT_FOUND` at API 65–67.
+- Bulk query results can be read and paged across versions that use the same
+  CSV column order. APIs 47–49 use alphabetical order, and API 50 onward uses
+  SELECT order. Reads across that boundary return HTTP 409 `CONFLICT`.
+
+- `glade debug replay --entry-index` replays only the selected call, also when the log captured an Execute Anonymous body, and offers the same rows as the editor replay actions. A code unit that names an overloaded method replays the overload its own statement lines identify.
+- At APIs 50.0–68.0, anonymous Apex reports the native reduction-order error message when the original order is still Draft. `Database.Error.getFields()` identifies `OriginalOrderId`.
+- At Apex class APIs 50.0 through 52.0, a Standard User in a test's `System.runAs` block sees
+  custom metadata types as accessible through Describe.
+- Child-subquery parent write-back in saved tests matches native at APIs 50.0-66.0: an unqualified Account subquery populates the implicit child lookup, a stale update writes it back, and a USER_MODE update checks edit permission and the lookup field. A custom profile that lists no field permissions for an object denies its optional standard fields.
+- Across Apex APIs 50.0–68.0, anonymous `Order` queries enforce Salesforce's
+  `SYSTEM_MODE` restriction, and repeated queries in one transaction report
+  the captured `UserRecordAccess.HasAllAccess` values.
+- At Apex APIs 50.0–53.0, a custom metadata type reports `isAccessible()` in
+  `System.runAs` even when the user lacks its type grant. Field describes
+  and `USER_MODE` queries still check the grant.
+- At APIs 50.0–54.0, a partial `USER_MODE` upsert in an administrator's Apex
+  test returns a failed row when a new custom object record carries an ungranted field.
+
+- At source APIs 50–60, ordinary saved Apex methods accept the single-string
+  pagination factory and its two-argument `SYSTEM_MODE` form. Public instance
+  methods on public Execute Anonymous classes accept the single-string and bound
+  factories. Both routes can read pagination usage counters at APIs 50–61.
+- The `UserProvisioning.PluginBatchable` constructor reports the native query error
+  when its first record lacks an ID. Consuming a prefix increment of a public
+  `Long` field through a map now preserves the receiver and reports the native
+  exception from `String.valueOf(Long)`.
+- After-create Flows can compare the running profile name with a Contact’s Account name and resolve a parent lookup from an 18-character Contact ID across Flow APIs 49–68.
+- At Flow APIs 62–67, an after-create Case Flow can compare the running profile name with the related Contact’s title. A missing Contact or title takes the nonmatching branch.
+- Queueable Apex at APIs 50–58 omits `DailyFunctionsApiCallLimit` from `OrgLimits.getMap()`.
+- Project checks at APIs 62–68 report the native method signature when `Map<Enum,Integer>.put` receives a String key.
+
+- The standard Contact and Lead duplicate rules recognize a company email domain and its immediate subdomain when the other required fields match.
+- In saved Apex methods, dynamic field access and SOQL reject `ObjectPermissions.PermissionsViewAllFields` at APIs 56.0–62.0. At APIs 50.0–55.0 and 63.0–68.0, reading the unset field with `SObject.get` returns `null`.
+- Case saves that request the default assignment rule skip the extra update-trigger pass when the object has no active assignment rule.
+- SOSL accepts a standalone `Id IN (SELECT lookup FROM object)` filter in
+  `RETURNING`. Case snippets highlight matching Subject words, and searches
+  with a non-null `WITH NETWORK` value report when Networks are disabled.
+- Bulk API 2.0 supports update, upsert, delete and paged query results at API 50.0 through 68.0. Ingest responses preserve the upload header and line endings, and failed deletes return the record ID in `sf__Id` starting at API 53.0.
+- Bulk API 2.0 retains formatted row diagnostics within the existing result budget, allowing a 10,000-row Account upsert with missing IDs to commit its valid updates.
+- Bulk API 2.0 WorkOrderLineItem upserts can match a key changed by an earlier update. A row missing its external key reports `MISSING_ARGUMENT` and leaves valid siblings eligible to insert.
+- Failed Bulk API 2.0 and Composite collection deletes roll back writes from before-delete Flows while preserving successful sibling deletes.
+- An Apex partial delete rolls back email queued by an invocable action when a before-delete Flow rejects the row.
+
+- In `System.runAs`, user-mode inserts, updates and deletes on readable custom
+  objects raise `SecurityException` through API 57.0 when the user lacks the
+  operation's grant. From API 58.0 they raise `TypeException`. Updates and
+  deletes denied by record sharing switch to `DmlException` at the same boundary.
+  A user-mode undelete of one custom record without the delete grant also
+  switches from `SecurityException` to `DmlException` at API 58.0, both for
+  the statement and for an all-or-none Database call with a single ID.
+  Partial Database writes return per-row errors. A static user-mode `COUNT()`
+  on an unreadable Account or custom object reports the entity access denial.
+- Case saves that request the default assignment rule skip the assignment update when no Case rule is active.
+- Apex preserves lone surrogates during empty-target string replacement and
+  reports regex stack overflow consistently for static and compiled matches.
+  STRING formulas apply the 1,300-character cap to mixed text with a BMP prefix.
+- Revoked direct permission-set assignments stop granting application menu
+  entries in runAs queries. Boxed query child lists retain their list type
+  across projection orders. Platform event subscribers measure their own
+  call frames when reporting heap usage.
+
+- At Apex APIs 50.0–68.0, `getStackTraceString()` on a caught `IllegalArgumentException`
+  includes the anonymous caller’s line when a class method raised the exception.
+- At the same APIs, a class method that catches a `DmlException` from a failing
+  trigger retains the anonymous caller’s line in the exception stack.
+- At Apex APIs 50.0–66.0, administrator tests that assign a permission set and then
+  call `Database.insert(account, false)` with an ungranted custom field receive
+  the native mixed-DML message in the failed `SaveResult`.
+- Apex user-mode DML reports the denied operation on readable custom objects and the row error for private records. Through API 57.0 these failures raise a SecurityException.
+- EntityDefinition queries in source-only and plain Developer projects report the default internal sharing models for Account, Case, Order, and User when object metadata omits them.
+
+- Tooling GET `executeAnonymous` sends the captured cache policy and reports
+  the anonymous stack frame for direct assertion failures across APIs 50.0–68.0.
+- Tooling Execute Anonymous GET accepts Apex APIs 50.0 through 68.0. Account subqueries reproduce the native fault when a Contact label alias collides with `AccountId`, and preserve the implicit parent lookup on the captured Contact and Opportunity save routes.
+
+- At Apex APIs 50–66, an administrator test that assigns a permission set and then calls `Database.insert(account, false)` with a custom text field receives the mixed-DML detail in `Database.Error.getMessage()`.
+- Payment inserts and upsert-inserts validate Status in External processing mode. Anonymous campaign item inserts identify Asset ID when all three targets are explicitly null.
+- Saved methods and triggers apply the DML access mode to read-only Order and FinanceTransaction constructor defaults. Throwing inserts report index zero and partial inserts report the failing row in its input position.
+
+- Case inserts and updates that request the default assignment rule skip the extra update-trigger pass when the org has no active Case assignment rule.
+- At Apex APIs 50–68, when a Standard User in a test lacks write access to an Account text field, explicit user-mode inserts and update statements report a DML exception. A partial insert returns the field error in its save result.
+
+- At Apex source APIs 50.0–52.0, anonymous inserts and upserts of `Profile` report `DML operation INSERT not allowed on Profile`.
+- At Apex API 50.0–61.0, USER_MODE queries in runAs tests report inaccessible grouped fields, relationship paths, and subquery predicates in Salesforce order.
+- Apex now checks the source API version when updating a permission set assignment or accessing its expiration and revocation fields.
+- In saved Apex tests at APIs 50–61, a scalar `insert as user` inside
+  `runAs` of the test runner checks field grants on optional custom fields.
+- At APIs 67 and 68, a default-mode Contact query by ID in a Developer
+  Edition test reports the first ungranted custom Text field in its projection.
+- Apex describes and default-mode `Database.query` calls honor the source API floors for approval, orchestration work item, and user-defined label relationships on ordinary custom objects. Query locators check these relationships at the source API of the method that creates the locator.
+
+- With public-read Case and Lead sharing, legacy Apex tests running as a Customer Community user return zero when counting Leads by ID.
+
+- Saved Apex tests report an incident reference when a consumed postfix increment
+  of a Decimal list element raises an internal platform error.
+
+- In saved Apex tests, a Customer Community user running an unfiltered Lead count
+  through a helper at API 50.0–66.0 sees zero rows. API 67.0 and 68.0 report
+  the native entity-access denial.
+
+- In saved Apex tests at APIs 50.0–68.0, a Partner Community user with read-only
+  Lead permission sees only the manually shared Lead when internal sharing is
+  Read/Write and the external sharing model uses its private default.
+
+- Flow SOAP endpoint formulas use a Salesforce hostname when the project omits its org domain. Invocable action errors serialize the message before the code.
+
+- Apex reports the native sharing errors for partial updates and deletes on
+  hidden custom records at source APIs 50.0–58.0. When a user can read a custom
+  object but lacks its delete grant, a partial user-mode undelete by ID returns
+  a failed row with `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY`. The all-or-none
+  call raises `SecurityException` through API 57.0 and `DmlException` from
+  58.0. API 59.0 field describe honors the test administrator's effective
+  field permissions. An unassigned permission set
+  leaves an optional text field inaccessible before and after a denied insert
+  unless the administrator has an effective field grant.
+- Apex test reports include the opening bracket column when a saved class exceeds the child query depth limit at APIs 50.0–60.0.
+- At Apex APIs 50–61, dynamic user-mode SOQL in a saved test's `runAs` block
+  checks field access in semi-join predicates, anti-join predicates, and
+  grouping keys. Administrator tests using `WITH SECURITY_ENFORCED` receive
+  the secure-query exception message for an inaccessible optional custom field.
+
+- At Apex API 50.0 through 61.0, a USER_MODE query that sorts by an inaccessible
+  field on a readable parent reports the field and its parent object in the
+  query exception.
+- Named Apex tests report the native Flow action failure code for API 50.0
+  DML callers. At APIs 67.0 and 68.0, partial Lead inserts with DML options
+  honor the running administrator’s grants for optional checkbox, date, and
+  multiselect picklist fields.
+
+- In orgs with Person Accounts disabled, a named Apex test running as the default administrator now gets a missing-column error when user-mode SOSL filters on an ungranted short Account TextArea field, even with no hits. This applies to default searches at APIs 67.0 and 68.0.
+- Apex Case inserts and updates skip the assignment update pass when the default rule is requested and no Case assignment rule is active.
+- Anonymous Apex reports the activity error for a current-user target with a To address and rejects a missing sender in a populated org-wide address catalog at APIs 50–68. An empty catalog also rejects the captured CC, BCC and future sends across these versions.
+- A scope-only AuraEnabled annotation on a public static void method reports the version error at APIs 50–54 and the invalid property combination at APIs 55–68. At APIs 66–68, IsTest reports missing class and trigger targets for single testFor references.
+- Across Apex APIs 50.0–68.0, an administrator’s partial user-mode insert of a business Account now returns a failed SaveResult for an ungranted custom Text field, including when a permission set scopes the insert.
+- Apex tests honor record types granted by assigned permission sets on insert. Custom change-event triggers and asynchronous jobs enforce field permissions during test delivery according to their source API version.
+- After-create Flow Send Email actions with external addresses report the native save error when a replay supplies a daily SingleEmail balance of zero or less.
+- Flow deployment checks reject the action transaction model property in an API 50.0 manifest. Flow refire DML errors preserve the failing record position observed at each source version.
+- Anonymous Apex checks historical fields against the saved source loaded for the request. Knowledge data category checks now include triggers.
+- Apex checks the API 63 introduction of `ObjectPermissions.PermissionsViewAllFields` in older classes and SOQL queries. It recognizes qualified `System.Iterable` comparisons and the API 59 Collator sort overload in saved helper methods.
+- Comments in an API 29 method no longer prevent a String local from receiving `Site.getCurrentSiteUrl()`.
+
+- Saved Apex tests at API versions 50.0–68.0 now produce native PDF bytes from static `Blob.toPdf` calls on plain text and unstyled `<p>` paragraphs (ASCII text only). Other markup, such as headings, tables, CSS and non-ASCII text, keeps the local text renderer.
+- Saved Apex tests in Developer orgs with LiveAgent and LiveMessage enabled
+  use the caller's API version for standard lookup visibility and dynamic
+  queries. Filtering `OutgoingEmailRelation.RelationId` for null raises the
+  native external data source exception.
+- At source APIs 50.0–61.0, anonymous Apex accepts statements after a direct return or two returning branches. Named classes and tests report the unreachable statement. An out-of-loop break retains its own diagnostic.
+- At APIs 50.0–68.0, anonymous Apex reports `unexpected token: /` at the opening bracket of an inline SOSL search with a block comment before `FIND`.
+- Standard Users can query project reports in folders without explicit shares when granted `ViewPublicReports`. Anonymous Apex raises the captured security exception on describe and run, and SeeAllData tests can perform both operations.
+- Platform event publications now receive distinct event UUIDs across independent Apex executions.
+- Saved Apex `Database.query` calls in `SYSTEM_MODE` use the source API
+  version to resolve standard objects and null filters on their lookup fields.
+  For example, `FlowOrchestrationWorkItem.ParentWorkItemId` becomes available
+  to these queries at API 67.0.
+- Flow Send Email saves a completed Task with the logged email when it has a recipient address and a related record.
+- Fresh Developer orgs return the two default CPQ permission set licenses in the observed Salesforce query order.
+- At API 68.0, user-mode Apex inserts check the running user’s access to an explicitly selected Person Account record type.
+- Apex picklist describes in default Developer tests reflect the saved class API, including the Contact and Lead identity fields and the standard share reasons.
+- In plain Developer tests, Event.WhatId and Task.WhatId expose the same source-versioned reference targets.
+
+- Saved Apex tests at APIs 67 and 68 enforce field grants when a default-mode Account insert writes a custom TextArea field.
+- Queueable jobs enqueued by explicit change-event delivery inside a test batch use the publishing user at APIs 50 through 58.
+- In Apex tests, batch and queueable jobs launched by explicit custom change-event
+  delivery run as the test user at source APIs 50.0–58.0 and as Automated Process
+  from 59.0. Event triggers also apply the version-specific field permissions
+  for user-mode inserts and updates.
+
+- Flow formulas that read SOAP API endpoints now receive a Salesforce-shaped host when the project has no configured org domain.
+- In plain Developer orgs, Idea and Solution expose the Master record type through Apex describe, and the Idea field map omits RecordTypeId.
+
+- SOAP Apex and Tooling GET execute anonymous Apex at the requested API version from 50.0 through 68.0.
+
+- An empty MessagingSession insert reports MessagingChannelId, MessagingEndUserId, and Status as required at APIs 50–68.
+- Saved Apex tests at APIs 50.0 through 68.0 can submit 50 queueable jobs and 50 future calls in the same transaction.
+- Cart test fixtures now report the Salesforce exceptions for serializing a cart,
+  reading a standard field through `getCustomField`, and creating a buyer-actions
+  mock with a null cart. Buyer-action detail optionals require a presence check
+  before reading the value, and preserve the item, coupon, and group changes
+  through calculation. Saved Apex also checks the split-shipment store option
+  at its measured source API versions.
+
+- Contacts controlled by a private Account inherit manual shares to the reader’s group or role. System-mode relationship queries report the corresponding transfer access. User-context Flow Get Records respects record sharing, and Apex rejects an explicit AccountShare contact access level when the Contact sharing model is Controlled by Parent.
+- Rolling back DML, a savepoint or a faulted event Flow restores pending Queueable jobs, including aborted jobs and duplicate signatures. An automation or parent roll-up failure that escapes as an exception rolls back the whole statement under `Database.insert(records, false)` and `Database.upsert(records, false)`. A parent roll-up failure does the same for partial updates and deletes. The run's result carries email sent by drained Queueable and future jobs. A failed publish-immediately trigger discards its own writes and the jobs it queued; the event's triggers that already completed keep theirs.
+- Rolling back a failed Queueable discards its captured email and preserves email from independent immediate-event subscribers.
+- At API 67, sending to a quoted display name such as `"Last, First" <name@example.invalid>` returns `INVALID_EMAIL_ADDRESS` and stores zero messages.
+- Saved Developer tests honor the Approval lock preference when Person Accounts is enabled. A managed caller describing a subscriber lookup gets the relationship name for that lookup.
+- Legacy saved tests can remove a scalar Set element during traversal with additional loop bookkeeping. At API 58 and 59, saved test helpers can sort strings with a Collator.
+- Inline SOSL can project a parent field and filter on a date literal in the same RETURNING clause. At API 62 and 67, repeated static PDF renders in a saved helper called from anonymous Apex produce distinct documents.
+- Loading a stored cart item resolves its delivery group across field-name casing differences.
+
+- Apex reports version-specific field-access errors for event subscribers,
+  asynchronous jobs, and standard-object inserts with unassigned field grants.
+  User-mode share undelete reports the exception type for the class API version.
+- Before-delete flows can use a Contains decision on a Get Records result to
+  decide whether to create a related record.
+- At Apex APIs 50.0 through 68.0, deserializing the JSON string `"null"` as a scalar Date reports `Invalid format: "null"` in both ordinary and strict mode.
+- Projects declaring a plain Developer scratch org enforce its active standard duplicate rules. An explicit `duplicateRules.standard` setting takes precedence.
+
+- Apex classes, triggers and initializers preserve the saved API version when resolving missing organization defaults on hierarchy custom settings.
+- On List custom settings, `getInstance(null)` returns the first inserted row through Apex API 41.0 and returns null starting at 42.0.
+- Apex SOAP `executeAnonymous` accepts requests in the Apex WSDL namespace from API 38.0 through 68.0. Tooling REST accepts GET across the same versions. From API 50.0 through 68.0, a POST to Tooling `executeAnonymous` on a Salesforce CLI session returns HTTP 405.
+- In orgs with EinsteinVisits, Apex lookup validation recognizes AssessmentTaskDefinition IDs before a describe or query loads the object.
+- At Apex APIs 60–68, saved classes reject `obj instanceof Iterable` for an
+- At Apex APIs 50–68, saved classes reject `obj instanceof Iterable` for an
+  `Object` operand. When that operand holds an instance implementing
+  `Iterable<Object>`, it tests true against `Iterable<String>`. A boxed
+  `Set<String>` matches `Iterable<String>` and `Iterable<Object>` from API 58.
+- `test.permissionSetGroups` accepts groups that have a muting permission set.
+  Muted permissions are not granted.
+- Administrator tests apply assigned field grants to Case inserts at API 67.0
+  and 68.0, and to user-mode inserts and upserts inside `System.runAs` at APIs
+  50.0 through 68.0.
+- Using the result of an increment or decrement on an Integer list element now
+  fails as it does in Salesforce. The statement form still updates the list.
+- `String.getChars` reads signed and full-width digits in unicode escapes. A
+  malformed escape fails the DML when it happens in a trigger, and returns HTTP
+  500 `APEX_ERROR` from an Apex REST method.
+- `JSON.serialize` writes the 18-character ID of a `Database.SaveResult`.
+
+- When a trigger saved at API 20.0 constructs a class saved at 22.0 through
+  24.0, its instance initializers receive `null` from `getOrgDefaults()`
+  when the hierarchy setting has no org row.
+- Bulk API 2.0 query result reads that cross the API 50.0 format boundary
+  return HTTP 409 before validating pagination options.
+- Saved Apex classes and legacy test methods report pagination cursor factory availability and compiler errors at their declared API version. An Integer is accepted by the two-argument factory in a legacy test and rejected as the access mode of a bound factory.
+- Describing a Network or custom metadata field token passed from a newer class respects the consuming class’s API version.
+- EntityDefinition SOSL searches in Quotes-enabled Developer projects reproduce native label result windows, including localized labels, synthesized event metadata and search behavior inside test user contexts. Synthesized search results use positional metadata IDs that avoid collisions with explicit metadata IDs, and filtered searches apply the group’s candidate limit before its predicate. Mixed-object searches validate fields on each object and can match a word prefix later in a record name. Custom change-event results keep their searchable labels after schema installation. Standard objects remain searchable by project labels.
+
+- At APIs 50.0–68.0, static `Blob.toPdf` calls in direct Tooling Execute
+  Anonymous and named tests with a Tooling request version use the captured
+  layout and create fresh document identifiers. The writer supports standard
+  fonts, simple table borders, multipage paragraphs, the built-in logo with
+  its transparency mask, and a placeholder for missing images.
+
+- `glade test --tooling-api-version` runs named tests with the specified
+  Salesforce Tooling request version. An unhandled record-triggered Flow Apex
+  action fault reports `CANNOT_EXECUTE_FLOW_TRIGGER` at 50.0 and
+  `APEX_FAILED` at 51.0 through 68.0.
+
+- In Apex tests on a plain Developer org, a rejected dynamic query against
+  CampaignInfluence consumes zero SOQL queries. This applies to both
+  `Database.query` and `Database.countQuery` in default, user, and system mode.
+
+- Dynamic SOQL in plain Enterprise orgs can select `PermissionsAccessSubscriber`
+  on Profile and PermissionSet at Apex APIs 50.0–55.0. `FIELDS(STANDARD)` omits
+  it at 51.0–55.0 and includes it at 68.0.
+- A conditional expression can assign the result of either of two
+  `Database.query` calls to a `List<SObject>`.
+- Wildcard Apex REST handlers receive the percent-encoded path in `requestURI`
+  and the first value of each repeated query parameter. Malformed percent escapes
+  in the query return HTTP 400 before the handler runs.
+- Project checks, Apex tests, and database initialization honor the explicitly named
+  namespace on custom metadata records and relationship targets. Record type names
+  are grouped case-insensitively.
+  Deploying a hierarchy setting field together with a formula that uses it and
+  its roll-up summaries reports the dependent summaries on the formula.
+- At the project API floor, Flow validation reports an unsupported
+  `flowTransactionModel` at version 50.0 before resolving the action, including
+  when the project requests an older version. Unavailable AuthProvider
+  field assignments in named Apex expose the native diagnostic at the field.
+- Named Apex test results strip trailing spaces and tabs from exception messages.
+  Stopped watch runs preserve full-length failure messages. The test rows in
+  `glade test --json` retain the native length limit. Full JSON reports preserve
+  trailing tabs.
+- Named debugger launches check the selected Apex test and its source dependencies before execution. DAP, Playground, and Tooling execute-anonymous diagnostics use the same Apex source snapshot as execution.
+- Apex rejects the system-qualified spelling of the hidden platform `Database.UnitOfWork` type.
+- In plain Developer projects at source APIs 62.0 and 67.0, Apex describe reports that administrators can delete `ApprovalSubmission` records.
+- Apex reports setup-object insert failures and charges DML limits according to the source API, access mode, and insert overload. B2B Commerce projects also use the captured Apex write permissions for checkout and approval records.
+- Apex describe reports the default and picklist values for `UnitOfMeasure.Type` in Health Cloud and Public Sector org shapes.
+- A refused `PrivacyPolicyDefinition` insert charges one DML statement and the number of rows submitted, including other records in a mixed list.
+- When a dynamic SOQL query selects a name through a parent and a misspelled
+  custom lookup, the query exception identifies the missing relationship.
+- Bulk API 2.0 upsert preserves stored values for empty CSV cells and clears
+  fields explicitly marked `#N/A`.
+- UI API record creation preserves the digits of JSON decimal inputs.
+- Composite uses one content type for each child. The enclosing POST's
+  content type no longer duplicates the child GET's header.
+- Visualforce treats CDATA and processing instructions as opaque during
+  source prevalidation. Pages rejected by the API version gate are excluded
+  from flow validation when loading a sibling for rendering.
+- Project loading reuses the namespace index across Apex files.
+  A generated Linux project with 80 namespaces and 1,600 classes loaded
+  in 14.37 ms, down from 91.08 ms.
+- SQLite schema refresh preserves saved currency choices and access flags. Fixture
+  imports refresh generated choices from active currencies. REST and Tooling
+  expose the captured FinanceTransaction inventory for Developer, MultiCurrency
+  Developer, and Order Management Developer projects at APIs 62.0, 67.0, and 68.0.
+- Cold Apex test runs prepare standard object metadata faster by indexing repeated field lookups during catalog enrichment.
+- Health Cloud projects resolve declared BusinessLicenseApplication metadata
+  regardless of casing and keep Flow-only catalog entries hidden. Project
+  database refreshes preserve saved ID allocation slots for the object.
+  The object is stored under its canonical name. A database or snapshot that
+  saved it under another spelling is migrated when it is opened, keeping its
+  rows, rules and ID allocation.
+- `Page.Name` is an unknown page when page validation rejects the project's
+  only Visualforce page. It previously resolved until a second page existed.
+- A failed async publisher preserves Flow deliveries for immediately published
+  platform events. If a subscriber changes a Case during a failed batch chunk,
+  the next chunk sees the updated criteria-based shares.
+- Future methods invoked in Apex tests receive collection arguments as they
+  were at submission. Batch and future callbacks apply the one-Queueable
+  transaction limit in both strict and permissive governor accounting.
+- `glade server` Apex REST and Visualforce remoting calls run the async work
+  they queue after the call succeeds: Queueables, platform-event Flows and
+  Apex triggers on after-commit platform events. Each job runs in its own
+  transaction, and a failed job does not change the caller's response.
+
+- Across APIs 62.0–68.0, Tooling GET anonymous Apex reports the first ungrouped field in describe order for grouped `FIELDS(STANDARD)` value queries, in both inline SOQL and `Database.query`.
+
+- In Enterprise projects with EinsteinVisits, Apex SOAP, Tooling, and
+  `glade exec --db` now report `FIELD_INTEGRITY_EXCEPTION` when an insert
+  uses an AssessmentTaskDefinition ID for a lookup to a custom object,
+  even before the definition has been queried.
+
+- The default REST API version for Apex tests changed from 65.0 to 68.0.
+  Use `--runtime-rest-api-version` to override it independently of the Apex
+  source API version.
+- The persistent Apex test daemon now requires protocol 5. Stop the old
+  daemon before upgrading and restart it with the new binary.
+- At APIs 67.0 and 68.0, a default-mode Contact list insert in a Developer
+  org Apex test raises a `DmlException` when the administrator writes an
+  optional Text(255) field without an assigned grant alongside LastName and
+  an optional AccountId.
+- In Apex tests using `System.runAs`, the three-argument overloads
+  `Database.insert(rows, true, AccessLevel.USER_MODE)` and
+  `Database.update(rows, true, AccessLevel.USER_MODE)` now report zero from
+  `DmlException.getDmlIndex(0)` when a field access check rejects a row.
+  Required-field errors retain the failing row's input index. Verified at
+  Apex APIs 62.0 and 67.0.
+- At source APIs 50.0–57.0, four single-record `Database` calls in saved Apex
+  tests now throw `System.SecurityException` in explicit `USER_MODE`. With
+  `allOrNone=true`, these are an Account insert missing Name and a repeat
+  Account delete. With the access-level-only overload, they are an Account
+  update clearing Name and an Opportunity upsert missing Name, StageName, and
+  CloseDate.
+- In Apex tests compiled at APIs 50.0–52.0, `isAccessible()` now returns
+  `true` for list and hierarchy custom settings inside `System.runAs` with a Standard User.
+- Saved Apex tests at source APIs 50.0 through 61.0 can call the four-argument
+  `Crypto.encryptWithManagedIV` overload with authenticated data.
+- At APIs 67.0 and 68.0, an Apex test running as the default administrator now receives a `DmlException` when a default-mode insert writes an ungranted custom Text field on `CartDeliveryGroup`.
+- Saved Apex classes at APIs 61.0 through 65.0 can call `Database.PaginationCursor.getNumRecords()`.
+
+- For an unfiltered custom-object query selecting only `Id` with `ORDER BY CreatedDate DESC LIMIT 1`, Glade now selects the highest Id among records tied for the newest timestamp, as observed on Salesforce.
+
+- Custom metadata field maps from Apex source APIs 50.0–55.0 return null
+  from `get('SystemModstamp')`, matching their field inventory.
+
+- Saved Apex test methods can use `Database.getPaginationCursor(String, AccessLevel)` at component APIs 50.0–60.0. Saved static helpers can also use `Database.getPaginationCursorWithBinds` at APIs 50.0–60.0.
+
+- Project-backed `glade exec` rejects an explicit Account record type unavailable to
+  the running administrator. Apex tests use record-type grants from permission sets
+  assigned directly or through a configured group.
+- Tooling API 68.0 anonymous Apex GET responses now report the Salesforce
+  failure locations and Apex stack frames for null arguments to `Pattern.quote`
+  and `Matcher.find`, and for `JSONGenerator.writeNull` on a closed generator.
+- At APIs 60.0, 64.0 and 68.0, anonymous Apex `Matcher.replaceAll` now
+  replaces between surrogate halves for a dot lookahead with a literal
+  fallback, such as `(?=.)|x`, and for `^|(?=.)`.
+- Custom duplicate rules now match six captured two-word company-name pairs, including Western Silverline and Western Silverlane, at confidence 100 in both directions. Five compound rules also return the native confidence of 100 for candidate Katie against stored Kate.
+- At APIs 67.0 and 68.0, an Apex test that statically selects one Account
+  Checkbox formula reading a hierarchy custom setting, filtered by Id, raises
+  a `QueryException` when the administrator has no assigned grant for the
+  field and the setting has no rows.
+
+Source builds report a missing declared Salesforce package directory. A readable
+`.forceignore` applies the CLI defaults for duplicate files and package manifests
+before project rules. An unreadable nearer ignore file suppresses outer rules.
+
+At APIs 50.0–68.0, `glade exec` and Tooling Execute Anonymous GET report the
+line and column of `put` when a String key is passed to an enum-keyed integer map.
+
+Apex analysis again reports the unsupported cart delivery address `getState()`
+chain at API 66.0. Overload diagnostics keep their public JSON shape while the
+test runner retains the method owner for dependency checks.
+
+With Contacts to Multiple Accounts enabled, inserting a Contact with a primary
+Account creates its direct AccountContactRelation and fires the relation's
+insert triggers. Inserting a second relationship for the same pair returns
+`DUPLICATE_VALUE`.
+
+Apex reflection now recognizes every source type as assignable to `Object`.
+Default `List<Blob>` sorting accepts a single non-null Blob and moves any nulls
+before it. Sorting a `List<Blob>` containing two non-null Blobs with the default
+order raises a catchable `System.ListException`. An explicit comparator can
+supply their order.
+
+Apex execution now resolves bare `EventBus.publish` calls through a visible inner
+`EventBus` class, including one inherited from a superclass. When an inner caller
+and its enclosing class both find a publisher through inheritance, the compiler
+and runtime use the caller’s publisher, including one declared beside its nested
+superclass.
+
+System-mode `AppMenuItem` queries inside `System.runAs` now honor profile and
+permission-set visibility for deployed Lightning applications.
+
+Commerce Apex tests can override `CartCalculateExecutorMock.calculate`.
+Calling its default implementation clears the supplied buyer-action flags,
+including when a cart orchestrator delegates to the executor.
+
+A cart loaded with `CartExtension.CartTestUtil.getCart` now returns its WebCart
+billing address. Apex tests can read the street through `Street` or
+`getStreet()`. A cart with no billing address returns null.
+
+Cart items loaded by `CartExtension.CartTestUtil.getCart` expose their stored
+delivery group and match the item ID from `ItemArrange`. Reassigning a loaded
+item changes its delivery group in memory.
+
+In Apex cart tests, `CartExtension.CartItem.getType()` returns the CHARGE or
+PRODUCT enum passed to the constructor, including when the item is read back
+from the cart.
+
+- Apex checkout tests that forward a cart to `CheckoutCreateOrder.createOrder` now report the missing delivery method for its delivery group. A null request raises the native null-dereference error.
+- With-sharing Contact queries and UserRecordAccess now reflect a standard user’s direct manual Read share on a private Account when Contact sharing is Controlled by Parent.
+- Private Contact sharing now honors explicit child Read and Edit grants on a manual Account share. Parent-controlled Contacts reject explicit child access assignments. For a Contact readable through its parent, the relationship access projection reports Transfer through API 66 and Read starting at API 67.
+- A record feed shows body-only text posts to readers of its parent. Explicit user-mode Flow Get Records applies the running user's sharing when selecting Contacts.
+- Visualforce standard set controller pages load readable fields referenced by the page. A standard controller page requested through `PageReference.getContent()` raises `System.VisualforceException` when the running user cannot read its record.
+
+Inserting a new version of an existing Salesforce File with a non-null
+`FirstPublishLocationId` now raises `INVALID_ID_FIELD`. Omit the location
+when adding a version to keep the original document and its record link.
+
+Posting a Chatter feed item with the two-argument `postFeedElement` overload
+and a `ConnectApi.FeedItemInput` now returns a `ConnectApi.FeedItem` at runtime.
+Apex callers can cast the returned `ConnectApi.FeedElement` to that subtype.
+
+Apex `Date.valueOf` returns null for a Date-typed null argument, including a conditional expression that selects a null Date.
+
+System-mode Apex test queries of `TabDefinition` under `System.runAs` now
+include custom object tabs granted by an assigned permission set. The row
+exposes the object API name and plural label, sets `IsCustom` to true and
+fills `SobjectName` with the backing object's API name. Under sharing
+enforcement, `COUNT()` includes the same granted tabs as a matching list query.
+
+`Messaging.SingleEmailMessage.setTemplateId` now applies Apex String-to-Id
+conversion at the call. A malformed string raises `System.StringException`
+and preserves the previously assigned template.
+
+- Apex user-mode insert now reports populated SOQL child relationships as invalid
+  input fields when inserting a queried parent or its clone.
+
+- Person Account inserts include a supplied middle name in the queried Account name.
+  If middle names are disabled after a record-triggered Flow was activated, a Case
+  update that reaches its middle-name assignment returns the Flow error in the
+  partial-save result.
+
+- Apex checks the executing user's Manage Users permission when record sharing
+  applies to an insert of a user into a regular public group. A denied insert
+  returns `INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY` and creates no link.
+
+- An after-save update Flow now takes the no-more-values connector when its loop references an automatically stored Get Records collection and the interview bypassed that lookup.
+
+- Before-save create-and-update flows can compare a Date field with a Date formula
+  based on `$Flow.CurrentDate`. A field-level Custom Error preserves the stored
+  date when a partial Apex update exceeds the cutoff.
+
+- In synchronous saved Apex tests, helpers compiled at APIs 49.0 through 61.0
+  can remove the current field token from a two-element set during an enhanced
+  for loop. The same removal works for strings at API 49.0. At API 62.0 and
+  later the traversal raises `System.FinalException`.
+
+- Named Apex tests in Developer Edition now honor field grants when describing
+  optional Text(255) fields on business Accounts at APIs 62.0, 67.0 and 68.0.
+  At APIs 67.0 and 68.0 a default static equality lookup that selects the
+  inaccessible key raises a query exception even when the table is empty.
+
+Named Apex property getters at source APIs 20.0 through 41.0 now compile
+when both branches return and a final return follows them. At API 42.0 and
+later, the checker reports the unreachable return.
+
+Before-insert Apex triggers can call a locally declared void helper that takes
+a record of the trigger object type. Field updates made by the helper persist
+when the record is inserted.
+
+For changes since v0.4.0, see the [v0.4.2 draft](#v042).
+
+- Reopening an older saved org preserves object suppression when its picklist definitions are unchanged.
+- Startup-cache validation rechecks source files replaced by an atomic save during hashing.
+- The TUI captures all output and progress events from fast-exiting commands.
+- The language server exits cleanly on SIGTERM while a shutdown reply is blocked on stdout.
+- Apex indexing in workspaces with many nested projects now looks up each file's nearest manifest without scanning sibling projects.
+- Apex reports the default `AuraHandledException` message in `getMessage()`,
+  `toString()`, and `String.valueOf()` until `setMessage()` supplies a message.
+- SQLite project databases retain saved custom share rows when an upgrade stops generating the legacy share table under the current sharing defaults, including when the saved defaults are stale.
+- Execute Anonymous enforces platform-event field and DML restrictions when a complete event definition supplements a partial schema.
+- Change Data Capture keeps parent field values when the local custom object definition uses an uppercase API suffix.
+- Case-equivalent object definitions preserve custom history tracking and apply the same sharing defaults in Apex compilation and execution.
+- A four-query Apex transaction over 10,000 Accounts took 10.18% less time and allocated 38.17% fewer bytes after reducing storage for SOQL aggregate groups. [Benchmark report](perf/v040-phase4-soql.md)
+- Synchronous saved Apex tests at APIs 50.0 through 68.0 now account for heap growth when they sample page-content failures and App Analytics calls from a helper compiled at the same API.
+- Strict heap checks now include the initialized Apex class bytes already reported by heap samples, keeping the last checkpoint and the exception on the same accounting basis.
+On a 1,000-class Apex suite with one test and one setup method per class, median local test time fell from 1.817 s to 1.648 s (9.29%). [Benchmark and conformance results](perf/v040-phase4-suite.md)
+- Reopening a project database adds newly deployed Visualforce Sites and their linked guests, and restores missing direct assignments to existing guest profile permission sets.
+- Apex heap samples at APIs 62.0, 67.0 and 68.0 now include initialized `Integer` variables declared by a `for` loop after it exits. This matches the captured heap growth for batch error handlers.
+- SQLite-backed Apex REST requests reject new lookups to records deleted by another connection. After an ID collision, later requests allocate past slots occupied by that connection.
+- The default local Developer fixture reports one used Salesforce user license out of two seats in SOQL.
+- `glade test --json` caps each `tests` row at 4000 characters of
+  `<exception type>: <message>` and drops the spaces left at the cut, as
+  Salesforce test results do. The `data` run, console output, JUnit,
+  annotations and saved run artifacts keep the full message.
+- In Apex tests without PlatformEncryption, `Crypto.parseJwe` reports a token
+  without five dot-separated parts before the unavailable-method error. A
+  trailing empty part does not count.
 
 <a name="v042"></a>
 
