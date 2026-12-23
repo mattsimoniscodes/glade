@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/testutil/testshard"
 )
 
@@ -17,12 +18,17 @@ const (
 	shardTestPackage       = "github.com/glade-sh/glade/internal/sema"
 )
 
-func TestMain(m *testing.M) {
+func chunkOrigTestMain(m *testing.M) {
 	if err := testshard.Apply(shardSelectorEnv, shardDurationTablePath, shardTestPackage); err != nil {
 		fmt.Fprintf(os.Stderr, "sema: %v\n", err)
 		os.Exit(2)
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	if stale := storage.StaleSharedDefinition(); stale != "" {
+		fmt.Fprintf(os.Stderr, "sema: a test changed the shared definition %s\n", stale)
+		code = 1
+	}
+	os.Exit(code)
 }
 
 func TestShardPartitionMatchesUnshardedTestSet(t *testing.T) {

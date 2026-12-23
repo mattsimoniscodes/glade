@@ -302,6 +302,10 @@
     "UserRoleId",
     "UserType",
     "Username"
+   ],
+   "plain_developer_absent": [
+    "IsPortalEnabled",
+    "PortalRole"
    ]
   },
   "WebStore": {
@@ -1563,6 +1567,11 @@
     "PermissionsViewProductLimits"
    ]
   },
+  "UserRole": {
+   "plain_developer_absent": [
+    "PortalRole"
+   ]
+  },
   "Waitlist": {
    "feature_enabled_fields": {
     "Type": [["HealthCloud"]]
@@ -1588,6 +1597,12 @@
   "WorkOrderLineItem": {
    "feature_enabled_fields": {
     "SuggestedMaintenanceDate": [["__glade_edition_developer"], ["__glade_edition_enterprise", "FieldService"]]
+   }
+  },
+  "TimeSheetEntry": {
+   "feature_enabled_fields": {
+    "Category": [[]],
+    "ReferenceRecordId": [[]]
    }
   }
  },
