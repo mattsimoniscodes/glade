@@ -10,27 +10,11 @@ import (
 
 var nestedRollupCase = regexp.MustCompile(`^(\w+ [\w:+,]*)=`)
 
-// nestedRollupGaps are the cases with a difference, by method. None is about the
-// roll-ups themselves:
-//   - A plain insert runs no roll-up trigger before a retry or after a refusal
-//     (part, caught and insertpart cases).
-//   - An undelete whose after trigger throws still runs the roll-up triggers
-//     natively, before it is undone (guardLessUndelete).
-//   - A child saved by its own parent's before update trigger is refused with
-//     SELF_REFERENCE_FROM_TRIGGER (parent methods, PB cases).
+// nestedRollupGaps are the cases with a difference, by method: an undelete whose
+// after trigger throws still runs the roll-up triggers natively, before it is
+// undone.
 var nestedRollupGaps = map[string][]string{
-	"afterDelete4":      {"delete AD:caught", "delete AD:part"},
-	"afterInsert4":      {"insert AI:caught", "insert AI:part"},
-	"afterUndelete4":    {"undelete AN:caught", "undelete AN:part"},
-	"afterUpdate4":      {"update AU:caught", "update AU:part"},
-	"afterUpsert4":      {"upsert AI:caught", "upsert AI:part"},
 	"guardLessUndelete": {"undelete AN:delete", "undelete AN:less"},
-	"parentDelete":      {"delete PB:insert"},
-	"parentInsert":      {"insert PB:insert"},
-	"parentUndelete":    {"undelete PB:insert"},
-	"parentUpdate":      {"update PB:insert"},
-	"parentUpsert":      {"upsert PB:insert"},
-	"partial":           {"insertpart AI:insert", "insertpart AI:update", "insertpart AI:upsert"},
 }
 
 // nestedRollupCases maps each case of an outcome to its text.

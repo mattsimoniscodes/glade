@@ -1,0 +1,1 @@
+42788	-	-trimpath ./internal/apextest -run \^TestZZCompare\$ -v 

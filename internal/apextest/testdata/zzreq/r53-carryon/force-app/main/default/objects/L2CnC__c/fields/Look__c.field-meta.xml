@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Look__c</fullName><label>Look</label><deleteConstraint>SetNull</deleteConstraint><lookupFilter><active>true</active><errorMessage>filter</errorMessage><filterItems><field>L2CnL__c.Note__c</field><operation>equals</operation><value>ok</value></filterItems><isOptional>false</isOptional></lookupFilter><referenceTo>L2CnL__c</referenceTo><relationshipLabel>Cs</relationshipLabel><relationshipName>Cs</relationshipName><type>Lookup</type></CustomField>
