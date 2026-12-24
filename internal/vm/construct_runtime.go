@@ -4402,7 +4402,7 @@ func apexStackTraceString(frames []StackFrame) string {
 			line := apexStackFrameSymbol(frame.Symbol) + ": line " + strconv.Itoa(frame.Line-frame.trimmedLines)
 			line += ", column 1"
 			lines = append(lines, line)
-			if hasSuffixFold(frame.File, ".trigger") {
+			if hasSuffixFold(frame.File, ".trigger") && !frame.triggerMethod {
 				break
 			}
 			continue

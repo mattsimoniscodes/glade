@@ -543,6 +543,7 @@ type VM struct {
 	apexJSONRead    bool
 	triggerGlobals  map[string]Value
 	triggerTypes    map[string]string // declared types of the variables in triggerGlobals
+	triggerHidden   triggerHidden
 	cryptoRandomSeq uint64
 	// uuidRandomReader is a per-VM test seam; nil selects crypto/rand.Reader.
 	uuidRandomReader io.Reader
@@ -969,6 +970,9 @@ type StackFrame struct {
 	Column int
 	// trimmedLines counts the blank lines before the first text of File.
 	trimmedLines int
+	// triggerMethod marks a method that a trigger declares. The frame of the
+	// trigger itself follows it.
+	triggerMethod bool
 }
 
 type RuntimeError struct {
@@ -1254,6 +1258,7 @@ type callFrame struct {
 	APIVersion          string
 	SharingMode         string
 	trigger             bool // The frame is a trigger body.
+	triggerMethod       bool // The frame is a method that a trigger declares.
 
 	invocableFlowOutput *invocableFlowOutputObservation
 }
@@ -1445,7 +1450,7 @@ type Trigger struct {
 	SavedAPIVersion string `json:",omitempty"`
 	Program         ir.Program
 	// LocalMethods are declarations separated from the executable trigger body.
-	// Keys are case-folded. An empty method reserves an unsupported declaration.
+	// TriggerMethodKey gives the key of each overload.
 	LocalMethods map[string]Method
 	File         string
 	Line         int

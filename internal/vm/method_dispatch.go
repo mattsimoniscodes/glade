@@ -603,6 +603,8 @@ func (vm *VM) callMethodWithReceiverEntry(method Method, receiver Value, args []
 		Column:      method.Column,
 		APIVersion:  method.APIVersion,
 		SharingMode: callerSharingMode,
+
+		triggerMethod: method.isTriggerLocal(),
 	}
 	sameVersionAnonymousCaller := callerClass == "" && callerMethod.Name == "" && !callerTrigger &&
 		len(vm.callStack) == 0 && method.APIVersion == callerMethod.APIVersion &&
