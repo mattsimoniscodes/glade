@@ -258,6 +258,10 @@ func (a *Analyzer) checkIRStatementContracts(typ typesys.TypeSymbol, member type
 				// The return and conditional-return controls cover API 50 onward.
 				nativeExit = nativeReachability || nativeReturnReachability && (inst.Op == ir.OpReturn || inst.Op == ir.OpIf)
 				terminated = !anonymous || !nativeExit || (inst.Op == ir.OpThrow && context.blockDepth > 1)
+				if member.Kind == apexast.DeclarationTrigger && context.blockDepth == 1 && (inst.Op == ir.OpReturn || inst.Op == ir.OpThrow) {
+					// NATIVE returnThen, throwThen internal/apextest/testdata/conformance/trigger-methods/compile.tsv deploy 50.0, 62.0, 67.0, 68.0
+					terminated = false
+				}
 			}
 		}
 	}

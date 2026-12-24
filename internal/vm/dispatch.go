@@ -45,17 +45,8 @@ func (vm *VM) callWithIterationType(callee string, args []Value, namedArgs map[s
 		defer vm.enterHeapStaticCall(callee, args)()
 		heapCall = vm.heapCheck.staticCall
 	}
-	if locals := vm.currentMethod.triggerLocalMethods; len(locals) != 0 {
-		if method, declared := locals[strings.ToLower(callee)]; declared {
-			if method.Name == "" || !vm.triggerGlobals["Trigger.isBefore"].Bool || !vm.triggerGlobals["Trigger.isInsert"].Bool ||
-				len(namedArgs) != 0 || !vm.methodApplicable(method, args) {
-				return Null, unsupportedCallError("trigger-local method " + callee)
-			}
-			vm.markRootCollectionRefsEscaped(args...)
-			method.SavedAPIVersion = vm.currentMethod.SavedAPIVersion
-			method.triggerLocalMethods = locals
-			return vm.callMethod(method, args, result)
-		}
+	if value, handled, err := vm.callTriggerLocalMethod(callee, args, namedArgs, result); handled {
+		return value, err
 	}
 	if local, ok := vm.anonymousLocalCallee(callee); ok {
 		callee = local

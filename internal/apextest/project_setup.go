@@ -639,7 +639,7 @@ func compileProjectTriggers(index typesys.Index, caches ...*sourceCache) ([]vm.T
 		}
 		program, err := vm.CompileAnonymousWithOptions(body, vm.CompileOptions{APIVersion: trigger.EffectiveAPIVersion, Trigger: true, PrefixStatementCandidates: true, TrimmedLines: trimmedBodyLines(source)})
 		if err != nil {
-			errs = append(errs, err)
+			errs = append(errs, fmt.Errorf("Glade cannot run trigger %s (%s): %w", trigger.Name, filepath.Base(trigger.File), err))
 			continue
 		}
 		savedAPIVersion := sources.apexFileVersions(trigger.File).saved
