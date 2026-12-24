@@ -4184,7 +4184,7 @@ func (vm *VM) replayFlowWriteTriggers(objectName string, stored, before []storag
 		if !hasDMLFailures(rows) {
 			return nil, vm.nestedTriggerSaveFailure(kept, err)
 		}
-		return vm.triggerDMLFailure("update", false, kept, rows, Value{}, 0, err)
+		return vm.triggerDMLFailure("update", false, kept, rows, Value{}, dmlTriggerPass{}, err)
 	}
 	for k, i := range survivors {
 		if k < len(afterFailures) && !afterFailures[k].Success && afterFailures[k].Error != "" {
@@ -4208,7 +4208,7 @@ func (vm *VM) nestedTriggerSaveFailure(records []storage.Record, err error) erro
 	if !ok || thrown == err {
 		return dmlErr
 	}
-	rows, convErr := vm.triggerDMLFailure("update", false, records, nil, Value{}, 0, err)
+	rows, convErr := vm.triggerDMLFailure("update", false, records, nil, Value{}, dmlTriggerPass{}, err)
 	if convErr != nil || len(rows) == 0 || rows[0].Error == "" {
 		return dmlErr
 	}
