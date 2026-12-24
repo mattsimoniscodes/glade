@@ -365,7 +365,13 @@ func (r *summaryParentRun) save(turn int, group []dml.SummaryUpdate, failures ma
 			r.order = slices.Insert(r.order, turn+1, update.Object)
 			r.byObject[update.Object] = nil
 		}
-		r.byObject[update.Object] = append(slices.Clone(r.byObject[update.Object]), update)
+		known := func(other dml.SummaryUpdate) bool { return other.After.ID == update.After.ID }
+		if updates := slices.Clone(r.byObject[update.Object]); !slices.ContainsFunc(updates, known) {
+			// Parents run in the order of their Ids, whoever changed them.
+			updates = append(updates, update)
+			slices.SortStableFunc(updates, func(a, b dml.SummaryUpdate) int { return cmp.Compare(a.After.ID, b.After.ID) })
+			r.byObject[update.Object] = updates
+		}
 	}
 	return group, nil
 }
