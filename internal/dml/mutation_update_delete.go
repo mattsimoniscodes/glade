@@ -299,7 +299,7 @@ func (e *Engine) updateOneWithInput(record storage.Record, input updateInput) (u
 	}
 	e.removeUniqueIndexRecord(objectName, object.Definition, oldRecord)
 	e.addUniqueIndexRecord(objectName, object.Definition, existing)
-	e.recalculateSummaryFieldsForChildren(objectName, oldRecord, finalRecord)
+	e.rollUp(objectName, summaryRowChange{before: &oldRecord, after: &finalRecord})
 	e.refreshActivityAccounts(objectName, object.Definition, storedID, oldRecord, existing)
 	if objectName == "Contract" {
 		e.moveContractOrders(oldRecord, existing)
@@ -590,7 +590,7 @@ func (e *Engine) deleteRecord(objectName string, id storage.ID, seen map[string]
 		ctx.carryProductWrite(writeToken, written)
 	}
 	e.removeUniqueIndexRecord(objectName, object.Definition, stored)
-	e.recalculateSummaryFieldsForChildren(objectName, stored)
+	e.rollUp(objectName, summaryRowChange{before: &stored})
 	e.clearDeletedParentReferences(objectName, storedID, ctx)
 	if err := e.cascadeDeleteChildren(objectName, storedID, seen, ctx); err != nil {
 		return err
