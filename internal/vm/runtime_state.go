@@ -1317,6 +1317,9 @@ type TestContext struct {
 
 	// jobRunAsUser is the runAs user of the job that runs now.
 	jobRunAsUser Value
+	// jobRunAsDepth is the part of RunAsDepth that such a job adds after its
+	// block has closed (enterRunAsJob).
+	jobRunAsDepth int
 	// asyncCallbacks counts the callbacks of jobs that the test has run.
 	asyncCallbacks int
 	// settingUp marks the end of @TestSetup, which runs its jobs.
