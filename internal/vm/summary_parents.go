@@ -75,7 +75,7 @@ type summaryParentRun struct {
 // refused rows of its own.
 //
 // NATIVE parent_refusal/org.tsv, @IsTest at 50.0, 62.0, 67.0 and 68.0
-func (vm *VM) runSummaryUpdateTriggers(engine *dml.Engine, allOrNone bool, rollback vmDMLRollbackPoint, result *Result) (*summaryRefusals, error) {
+func (vm *VM) runSummaryUpdateTriggers(engine *dml.Engine, op, own string, allOrNone bool, rollback vmDMLRollbackPoint, result *Result) (*summaryRefusals, error) {
 	if engine == nil {
 		return nil, nil
 	}
@@ -104,6 +104,26 @@ func (vm *VM) runSummaryUpdateTriggers(engine *dml.Engine, allOrNone bool, rollb
 		landed = append(landed, update)
 	}
 	landed = engine.OwnSummaryUpdates(landed)
+	if phases := engine.SummaryPhases(op, own, landed); phases != nil {
+		all := &summaryRefusals{}
+		for _, phase := range phases {
+			landing, end := phase.Begin()
+			refusals, err := vm.landSummaryUpdates(engine, landing, phase.Updates, allOrNone, rollback, result)
+			end()
+			if err != nil {
+				return nil, err
+			}
+			if refusals != nil {
+				for _, object := range refusals.objects {
+					all.add(object, refusals.byID[object])
+				}
+			}
+		}
+		if len(all.objects) == 0 {
+			return nil, nil
+		}
+		return all, nil
+	}
 	return vm.landSummaryUpdates(engine, engine.BeginSummaryLanding(landed), landed, allOrNone, rollback, result)
 }
 
@@ -315,8 +335,12 @@ func (r *summaryParentRun) save(turn int, group []dml.SummaryUpdate, failures ma
 		}
 		group, before, records = group[:kept], before[:kept], records[:kept]
 	}
+	// A parent whose own before update trigger runs cannot take a new roll-up.
+	//
+	// NATIVE parent_self_update/org.tsv, @IsTest at 50.0, 62.0, 67.0 and 68.0
+	drop(vm.preflightTriggerSelfReferenceFailures("update", records, nil))
 	if vm.hasBeforeSaveFlowForDML(records) {
-		drop(vm.applyParentBeforeSaveFlows(records, r.result))
+		drop(vm.applyParentBeforeSaveFlows(r.engine, records, r.result))
 	}
 	rows, err := vm.runTriggers(triggerTimingBefore, "update", records, before, r.result)
 	if err != nil {
@@ -365,7 +389,13 @@ func (r *summaryParentRun) save(turn int, group []dml.SummaryUpdate, failures ma
 			r.order = slices.Insert(r.order, turn+1, update.Object)
 			r.byObject[update.Object] = nil
 		}
-		r.byObject[update.Object] = append(slices.Clone(r.byObject[update.Object]), update)
+		known := func(other dml.SummaryUpdate) bool { return other.After.ID == update.After.ID }
+		if updates := slices.Clone(r.byObject[update.Object]); !slices.ContainsFunc(updates, known) {
+			// Parents run in the order of their Ids, whoever changed them.
+			updates = append(updates, update)
+			slices.SortStableFunc(updates, func(a, b dml.SummaryUpdate) int { return cmp.Compare(a.After.ID, b.After.ID) })
+			r.byObject[update.Object] = updates
+		}
 	}
 	return group, nil
 }
@@ -423,21 +453,72 @@ func (r *summaryParentRun) automate(records, before []storage.Record) ([]dml.Res
 	return rows, nil
 }
 
-// applyParentBeforeSaveFlows runs the before-save flows of parents. Their custom
-// errors refuse a parent before its triggers run. A flow that fails in another
-// way leaves its parent as it was.
+// applyBeforeSaveFlowValues runs the before-save flows of a statement. The rows of
+// an update are refused, before their triggers, for a value that a flow gave them
+// and that does not fit.
 //
-// NATIVE parent_refusal/org.tsv flowb methods, @IsTest at 50.0, 62.0, 67.0 and 68.0
-func (vm *VM) applyParentBeforeSaveFlows(records []storage.Record, result *Result) []dml.Result {
+// NATIVE parent_self_update/org.tsv flow_long, flow_small and flow_pick, @IsTest
+// at 50.0, 62.0, 67.0 and 68.0
+func (vm *VM) applyBeforeSaveFlowValues(op string, records []storage.Record, result *Result) ([]dml.Result, error) {
+	if op != "update" || !vm.hasBeforeSaveFlowForDML(records) {
+		return nil, vm.applyBeforeSaveFlows(records, result)
+	}
+	given := make([]storage.Record, len(records))
+	for i, record := range records {
+		given[i] = record.Clone()
+	}
+	if err := vm.applyBeforeSaveFlows(records, result); err != nil {
+		return nil, err
+	}
+	engine := &dml.Engine{Org: vm.Org}
+	rows := successfulRows(records)
+	for i := range records {
+		failure, all := engine.FlowValueRefusal(given[i], records[i])
+		if failure.Error == "" {
+			continue
+		}
+		if all {
+			for j := range rows {
+				rows[j] = failure
+				rows[j].ID = records[j].ID
+			}
+			break
+		}
+		failure.ID = records[i].ID
+		rows[i] = failure
+	}
+	return rows, nil
+}
+
+// applyParentBeforeSaveFlows runs the before-save flows of parents before their
+// triggers. A custom error, a fault or a value that a restricted picklist does not
+// have refuses the parent, a text or number that does not fit refuses all of them.
+//
+// NATIVE parent_refusal/org.tsv flowb methods and parent_self_update/org.tsv flow
+// methods, @IsTest at 50.0, 62.0, 67.0 and 68.0
+func (vm *VM) applyParentBeforeSaveFlows(engine *dml.Engine, records []storage.Record, result *Result) []dml.Result {
 	rows := make([]dml.Result, len(records))
 	for i, record := range records {
 		rows[i].Success = true
 		changed := []storage.Record{record.Clone()}
-		if err := vm.applyBeforeSaveFlows(changed, result); err == nil {
-			records[i] = changed[0]
-		} else if failure, custom := dml.FlowCustomErrorFailureResult(err); custom {
-			rows[i] = failure
+		if err := vm.applyBeforeSaveFlows(changed, result); err != nil {
+			if failure, refused := dml.FlowBeforeSaveRefusal(err); refused {
+				rows[i] = failure
+			}
+			continue
 		}
+		failure, all := engine.FlowValueRefusal(record, changed[0])
+		if all {
+			for i := range rows {
+				rows[i] = failure
+			}
+			return rows
+		}
+		if failure.Error != "" {
+			rows[i] = failure
+			continue
+		}
+		records[i] = changed[0]
 	}
 	return rows
 }
@@ -483,7 +564,7 @@ func (r *summaryParentRun) reaches(object, child string, seen map[string]bool) b
 // that can refuse an update. The others need no way back.
 func (r *summaryParentRun) mayRefuse(turn int) bool {
 	object := r.order[turn]
-	if r.vm.summaryParentMayRefuse(r.engine, object) {
+	if r.vm.summaryParentMayRefuse(r.engine, object) || len(r.vm.beforeUpdateFrames) > 0 {
 		return true
 	}
 	for next := turn + 1; next < len(r.order) && r.over(r.order[next], object); next++ {
