@@ -476,6 +476,8 @@ type runExecution struct {
 	counters           *runPerfCounters
 	vmPerf             *vm.PerfRecorder
 	scratchCountry     *scratchCountrySettings
+	// notRun holds what the outermost run found that Glade cannot run.
+	notRun []diagnostic.Diagnostic
 }
 
 func RunCasesContext(ctx context.Context, index typesys.Index, opts Options, cases []TestCase) testreport.Run {
@@ -520,6 +522,7 @@ func runCasesContextWithSemanticGateHooks(ctx context.Context, index typesys.Ind
 	explanationIndex := index
 	explanationIndex.Triggers = runState.dependencyTriggers
 	explainDependencyRun(explanationIndex, &report)
+	report.NotRun = append(notRunSources(runState.notRun, report.ExcludedClasses), packagedNotRun(index.Dependencies)...)
 	return report
 }
 
@@ -672,6 +675,9 @@ func runCasesGated(ctx context.Context, index typesys.Index, opts Options, cases
 	generation.controllerCompilation = visualforceControllerCompilationHint(index, diagnostics)
 	if gate != nil {
 		generation.controllerCompilation = gate.controllerCompilation
+	}
+	if gate == nil {
+		runState.notRun = append(bodiesNotRun(diagnostics), sources.automationDiagnostics(index.Project.Root, generation.key)...)
 	}
 	diagnostics = withoutUndeclaredPackageErrors(gate.withoutScopedDependencyErrors(diagnostics))
 	compileErr := indexCompileError(diagnostics)

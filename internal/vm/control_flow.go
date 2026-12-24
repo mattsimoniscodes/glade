@@ -1163,6 +1163,7 @@ func (vm *VM) executeBlockScopeKeeping(program ir.Program, inst ir.Instruction, 
 					}
 					binding := outerBinding{name: name, value: value, typ: typ, existed: existed, hadType: hadType, final: final, hadFinal: hadFinal, site: child.Pos}
 					if existed {
+						vm.hideTriggerVariable(name, value)
 						binding.declStart = vm.bindFrame.watchDecl(name)
 					}
 					if useMap {
@@ -1227,7 +1228,7 @@ func (vm *VM) executeBlockScopeKeeping(program ir.Program, inst ir.Instruction, 
 				return
 			}
 			if binding.existed {
-				vm.Globals[name] = binding.value
+				vm.Globals[name] = vm.shownTriggerVariable(name, binding.value)
 			} else {
 				delete(vm.Globals, name)
 			}
@@ -1349,11 +1350,12 @@ func (vm *VM) setCurrentStatement(inst ir.Instruction, source string) {
 	line, column := vm.currentMethod.sourcePosition(vm.sourceLineColumnCached(source, inst.Pos))
 	symbol := string(inst.Op)
 	file := ""
+	triggerMethod := vm.currentMethod.isTriggerLocal()
 	if vm.currentMethod.Name != "" {
 		symbol = vm.cachedApexMethodFrameSymbol(vm.currentMethod)
 		file = vm.currentMethod.File
 	}
-	vm.currentStatement = callFrame{Symbol: symbol, File: file, Line: line, Column: column, trimmedLines: vm.currentMethod.Program.TrimmedLines, statement: true}
+	vm.currentStatement = callFrame{Symbol: symbol, File: file, Line: line, Column: column, trimmedLines: vm.currentMethod.Program.TrimmedLines, statement: true, triggerMethod: triggerMethod}
 	vm.currentSource = source
 	vm.hasStatement = true
 	if vm.coverage != nil {
@@ -1367,6 +1369,9 @@ func (vm *VM) setCurrentStatement(inst ir.Instruction, source string) {
 // lookupClass follows classLookupGeneration, which a freeze advances without
 // the access-cache reset, so the generation is part of the key.
 func (vm *VM) cachedApexMethodFrameSymbol(method Method) string {
+	if method.isTriggerLocal() {
+		return method.ClassName // A class may have the name of the trigger.
+	}
 	key := frameSymbolKey{MethodName: method.Name, MethodClassName: method.ClassName, ExecutionNamespace: vm.currentExecutionNamespace(), Generation: vm.classLookupGeneration}
 	if vm.Org != nil {
 		key.OrgNamespace = vm.Org.Namespace
@@ -1392,6 +1397,11 @@ func (vm *VM) cachedApexMethodFrameSymbol(method Method) string {
 }
 
 func (vm *VM) apexMethodFrameSymbol(method Method) string {
+	if method.isTriggerLocal() {
+		// Native names the trigger, not the method.
+		// NATIVE caughtDeep, uncaught internal/apextest/testdata/conformance/trigger-methods/org.tsv istest 50.0, 62.0, 67.0, 68.0
+		return method.ClassName
+	}
 	symbol := strings.TrimSpace(method.Name)
 	className := strings.TrimSpace(method.ClassName)
 	if className == "" {
@@ -1541,6 +1551,7 @@ func (vm *VM) executeFor(source string, inst ir.Instruction, result *Result) (ex
 		previousType, hadType := vm.VarTypes[name]
 		declStart := 0
 		if existed {
+			vm.hideTriggerVariable(name, previous)
 			declStart = vm.bindFrame.watchDecl(name)
 		}
 		retainInteger := strings.EqualFold(canonicalRuntimePlatformType(initializer.Type), "Integer") &&
@@ -1567,7 +1578,7 @@ func (vm *VM) executeFor(source string, inst ir.Instruction, result *Result) (ex
 				vm.rememberDepartedString(name, site, value)
 			}
 			if existed {
-				vm.Globals[name] = previous
+				vm.Globals[name] = vm.shownTriggerVariable(name, previous)
 			} else {
 				delete(vm.Globals, name)
 			}
@@ -1865,6 +1876,9 @@ func (vm *VM) executeForEach(source string, inst ir.Instruction, result *Result)
 	_, existed := vm.Globals[inst.Name]
 	previous := vm.Globals[inst.Name]
 	previousType, hadType := vm.VarTypes[inst.Name]
+	if existed {
+		vm.hideTriggerVariable(inst.Name, previous)
+	}
 	iterated := false
 	defer func() {
 		delete(vm.heapCheck.loopVars, inst.Name)
@@ -1878,7 +1892,7 @@ func (vm *VM) executeForEach(source string, inst ir.Instruction, result *Result)
 			vm.rememberEndedBindValue(inst.Name, inst.Pos, Null)
 		}
 		if existed {
-			vm.Globals[inst.Name] = previous
+			vm.Globals[inst.Name] = vm.shownTriggerVariable(inst.Name, previous)
 		} else {
 			delete(vm.Globals, inst.Name)
 		}
@@ -2045,6 +2059,9 @@ func (vm *VM) executeTryScoped(source string, inst ir.Instruction, result *Resul
 			}
 			previous, existed := vm.Globals[catchClause.Name]
 			previousType, typeExisted := vm.VarTypes[catchClause.Name]
+			if existed {
+				vm.hideTriggerVariable(catchClause.Name, previous)
+			}
 			caught := out.thrown
 			catchType := vm.catchVariableType(catchClause)
 			if catchType != "" {
@@ -2059,7 +2076,7 @@ func (vm *VM) executeTryScoped(source string, inst ir.Instruction, result *Resul
 			out, err = vm.executeProgram(ir.Program{Instructions: catchClause.Body, Source: source}, result)
 			vm.activeExceptions = vm.activeExceptions[:len(vm.activeExceptions)-1]
 			if existed {
-				vm.Globals[catchClause.Name] = previous
+				vm.Globals[catchClause.Name] = vm.shownTriggerVariable(catchClause.Name, previous)
 			} else {
 				delete(vm.Globals, catchClause.Name)
 			}
