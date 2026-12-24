@@ -1973,7 +1973,7 @@ func (vm *VM) bindTestRunAsUser(job *AsyncJob) {
 		return
 	}
 	user, inBlock := test.jobRunAsUser, false
-	if test.RunAsDepth > test.PackageRunAsDepth {
+	if test.RunAsDepth > test.PackageRunAsDepth+test.jobRunAsDepth {
 		user, inBlock = test.CurrentUser, true
 	}
 	if user.Kind == "" {
@@ -1986,6 +1986,29 @@ func (vm *VM) bindTestRunAsUser(job *AsyncJob) {
 	switch job.Kind {
 	case "Queueable", "Future", "BatchApex", "ScheduledApex":
 		job.RunAsUser, job.legacyRunAs, job.keepsRunAs = user, legacy, true
+	}
+}
+
+// enterRunAsJob starts a job of a System.runAs block. The code of the job reads
+// and writes what the code of the block may, also when the block has closed:
+// record sharing, object and field access and the errors for them. A job of the
+// user who runs the test keeps the rules of the test.
+// NATIVE apextest/testdata/conformance/job_sharing/org.tsv JsT, JlT isTest 50.0, 58.0, 59.0, 62.0, 67.0, 68.0
+func (vm *VM) enterRunAsJob(user Value) (leave func()) {
+	test := vm.testContext
+	previousUser, previousDepth, raised := test.jobRunAsUser, test.jobRunAsDepth, 0
+	test.jobRunAsUser = user
+	if vm.userRunAsDepth() == 0 && !storage.IDsEqual(storage.ID(stringField(user, "Id")), storage.ID(stringField(vm.defaultOrgUser(), "Id"))) {
+		raised = 1
+	}
+	test.RunAsDepth += raised
+	test.jobRunAsDepth += raised
+	return func() {
+		test.RunAsDepth -= raised
+		test.jobRunAsUser, test.jobRunAsDepth = previousUser, previousDepth
+		if raised != 0 && vm.permissionDescribesStale {
+			vm.expirePermissionDescribes()
+		}
 	}
 }
 
@@ -2115,9 +2138,7 @@ func (vm *VM) runAsyncJobInTransaction(job AsyncJob, result *Result, outcomes ..
 			vm.testContext.CurrentUser = job.RunAsUser
 			defer func() { vm.testContext.CurrentUser = previousTestUser }()
 			if job.keepsRunAs {
-				previousJobUser := vm.testContext.jobRunAsUser
-				vm.testContext.jobRunAsUser = job.RunAsUser
-				defer func() { vm.testContext.jobRunAsUser = previousJobUser }()
+				defer vm.enterRunAsJob(job.RunAsUser)()
 			}
 		}
 	}
@@ -2462,6 +2483,28 @@ func (vm *VM) callAsyncEntry(method Method, receiver Value, args []Value, result
 		vm.currentAsyncKind != "Future" && vm.currentAsyncKind != "BatchApex" {
 		sharing = "with sharing"
 	}
+	if vm.testContext != nil && vm.testContext.StopDraining && vm.userRunAsDepth() > 0 {
+		// An inherited-sharing job has no caller to inherit from: Test.stopTest
+		// runs it without sharing, whatever the classes that submitted it or
+		// called stopTest declare, and the end of the test runs it with sharing.
+		// NATIVE apextest/testdata/conformance/job_sharing/org.tsv JkT isTest 50.0, 59.0, 62.0, 67.0, 68.0
+		if mode == "inherited sharing" {
+			sharing = "without sharing"
+			if vm.testContext.completing {
+				sharing = "with sharing"
+			}
+		}
+		// Like a runAs block, a job does not see the grant of a permission set
+		// that it assigns itself (job_sharing/org.tsv JlT stdP).
+		if vm.permAssignAll {
+			vm.permAssignAll = false
+			restoreFrame := vm.beginRunAsPermissionFrame("")
+			defer func() {
+				restoreFrame()
+				vm.permAssignAll = true
+			}()
+		}
+	}
 	var bodyEntered *bool
 	if len(entered) > 0 {
 		bodyEntered = entered[0]
@@ -2521,8 +2564,11 @@ func (vm *VM) runQueueableFinalizer(finalizer Value, job AsyncJob, result *Resul
 				}
 				// Native sharing_access_modes d3_fin_Inh rows (APIs 62.0-68.0): an
 				// inherited-sharing finalizer run by Test.stopTest enters with
-				// sharing too.
-				if mode == "" || mode == "inherited sharing" && vm.testContext != nil {
+				// sharing too. That holds for a stopTest inside the runAs block;
+				// after the block a finalizer enters as other jobs do
+				// (job_sharing/org.tsv JmT, Z).
+				outsideBlock := vm.testContext != nil && vm.testContext.jobRunAsDepth > 0
+				if !outsideBlock && (mode == "" || mode == "inherited sharing" && vm.testContext != nil) {
 					return vm.callMethodWithReceiver(target, finalizer, args, result, "with sharing")
 				}
 				return vm.callAsyncEntry(target, finalizer, args, result, false)
