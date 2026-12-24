@@ -222,7 +222,7 @@ func (e *Engine) restoreCascadeDeletedRelations(objectName string, id storage.ID
 			childObject.PutRecord(childID, child)
 			e.Org.Objects[relation.childObject] = childObject
 			e.addUniqueIndexRecord(relation.childObject, childObject.Definition, child)
-			e.recalculateSummaryFieldsForChildren(relation.childObject, before, child)
+			e.rollUp(relation.childObject, summaryRowChange{before: &before, after: &child, undeleted: true})
 			changed = true
 			restored = append(restored, cascadeParent{relation.childObject, childID})
 		}

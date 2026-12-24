@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -155,7 +156,7 @@ func triggerSObjectFailures(trigger Trigger, records []storage.Record, values []
 	return failures
 }
 
-func (vm *VM) triggerDMLFailure(op string, allOrNone bool, records []storage.Record, prior []dml.Result, input Value, rowOffset int, err error) ([]dml.Result, error) {
+func (vm *VM) triggerDMLFailure(op string, allOrNone bool, records []storage.Record, prior []dml.Result, input Value, pass dmlTriggerPass, err error) ([]dml.Result, error) {
 	var failure *triggerExecutionError
 	if !errors.As(err, &failure) {
 		return nil, dmlExceptionFromTriggerError(op, err)
@@ -174,7 +175,7 @@ func (vm *VM) triggerDMLFailure(op string, allOrNone bool, records []storage.Rec
 	// The DmlException belongs to the DML statement: its stack is the caller's
 	// and it has no cause. The trigger exception's frames appear only in the
 	// message text (C11 capture, APIs 62 and 67).
-	dmlErr := rowDMLExceptionAt(op, failures, vm.dmlExceptionObjectTypes(input), rowOffset)
+	dmlErr := rowDMLExceptionAt(op, asListed(failures, pass.order), vm.dmlExceptionObjectTypes(input), pass.rowOffset)
 	return nil, vm.qualifyAnonymousTriggerDMLException(dmlErr)
 }
 
@@ -1127,7 +1128,7 @@ func triggerContext(trigger Trigger, records, oldRecords []storage.Record) map[s
 		}
 		newValues = append(newValues, value)
 		if record.ID != "" {
-			putTriggerContextRecord(newMap, record.ID, value)
+			putTriggerContextRecord(&newMap, record.ID, value)
 		}
 	}
 	oldValues := make([]Value, 0, len(oldRecords))
@@ -1138,7 +1139,7 @@ func triggerContext(trigger Trigger, records, oldRecords []storage.Record) map[s
 		value.Fields[sobjectReadOnlyField] = String("trigger record")
 		oldValues = append(oldValues, value)
 		if record.ID != "" {
-			putTriggerContextRecord(oldMap, record.ID, value)
+			putTriggerContextRecord(&oldMap, record.ID, value)
 		}
 	}
 	newListValue := Null
@@ -1188,13 +1189,19 @@ func triggerContextMap(visible bool) Value {
 	return Null
 }
 
-func putTriggerContextRecord(contextMap Value, id storage.ID, value Value) {
+// The maps list the records like Trigger.new and Trigger.old.
+//
+// NATIVE dml_row_order/org.tsv, undelete steps, @IsTest at 50.0, 62.0, 67.0 and 68.0
+func putTriggerContextRecord(contextMap *Value, id storage.ID, value Value) {
 	if contextMap.Kind == ValueNull {
 		newValueRef()
 		return
 	}
 	key := platformScalar("Id", string(id))
 	encodedKey := mapKey(key)
+	if _, known := contextMap.Map[encodedKey]; !known {
+		contextMap.MapOrder = append(contextMap.MapOrder, encodedKey)
+	}
 	contextMap.Map[encodedKey] = value
 	contextMap.MapKeys[encodedKey] = key
 }
@@ -1254,6 +1261,60 @@ type dmlTriggerPass struct {
 	operationSize int
 	rowOffset     int
 	mixedInsert   bool
+	// order holds the position in the list of each row, when the rows run in
+	// another order than they are listed.
+	order []int
+}
+
+// storedRowOrder returns the positions of the rows of an update or delete in the
+// order of their Ids, in which triggers and automation see them, or nil if they
+// are listed like that. An insert or undelete keeps the order of its list.
+//
+// NATIVE dml_row_order/org.tsv, @IsTest at 50.0, 62.0, 67.0 and 68.0
+func storedRowOrder(op string, records []storage.Record) []int {
+	if op != "update" && op != "delete" {
+		return nil
+	}
+	// Rows of another object type keep their turn.
+	turn := map[string]int{}
+	for i, record := range records {
+		if _, seen := turn[strings.ToLower(record.Object)]; !seen {
+			turn[strings.ToLower(record.Object)] = i
+		}
+	}
+	compare := func(a, b storage.Record) int {
+		return cmp.Or(cmp.Compare(turn[strings.ToLower(a.Object)], turn[strings.ToLower(b.Object)]), cmp.Compare(storage.IDIdentityKey(a.ID), storage.IDIdentityKey(b.ID)))
+	}
+	if slices.IsSortedFunc(records, compare) {
+		return nil
+	}
+	order := make([]int, len(records))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return compare(records[a], records[b]) })
+	return order
+}
+
+// inOrder lists rows in an order of their positions.
+func inOrder[T any](rows []T, order []int) []T {
+	out := make([]T, len(rows))
+	for i, position := range order {
+		out[i] = rows[position]
+	}
+	return out
+}
+
+// asListed undoes inOrder.
+func asListed(rows []dml.Result, order []int) []dml.Result {
+	if len(order) == 0 || len(rows) != len(order) {
+		return rows
+	}
+	out := make([]dml.Result, len(rows))
+	for i, position := range order {
+		out[position] = rows[i]
+	}
+	return out
 }
 
 const tooManyPartialRetries = "Too many retries of batch save in the presence of Apex triggers with failures: when triggers are present partial save requires that some subset of rows save without any errors in order to avoid inconsistent side effects from those triggers. Number of retries: 2"
@@ -1294,6 +1355,7 @@ func (vm *VM) retryPartialTriggerDML(op string, input Value, externalIDField str
 		}
 	}
 	pass.attempt++
+	pass.order = nil
 	retried, err := vm.applyDMLWithAccessPolicy(op, next, false, externalIDField, options, result, checkRecordAccess, checkApexIdentity, resolvedMode, 0, pass)
 	if err != nil {
 		return nil, err
