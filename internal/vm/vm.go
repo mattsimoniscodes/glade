@@ -5744,7 +5744,8 @@ func stackFrames(frames []callFrame) []StackFrame {
 			Line:   frame.Line,
 			Column: frame.Column,
 
-			trimmedLines: frame.trimmedLines,
+			trimmedLines:  frame.trimmedLines,
+			triggerMethod: frame.triggerMethod,
 		})
 	}
 	return out

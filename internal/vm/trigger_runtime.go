@@ -862,7 +862,7 @@ func (vm *VM) runTrigger(trigger Trigger, records, oldRecords []storage.Record, 
 	callerMethod := vm.currentMethod
 	callerTrigger := vm.currentTrigger
 	callerEventBusContext := vm.eventBusTriggerContext
-	callerTriggerGlobals, callerTriggerTypes := vm.triggerGlobals, vm.triggerTypes
+	callerTriggerGlobals, callerTriggerTypes, callerTriggerHidden := vm.triggerGlobals, vm.triggerTypes, vm.triggerHidden
 	callerTriggerNamespaces := vm.activeTriggerNamespaces
 	callerStatement := vm.currentStatement
 	callerHasStatement := vm.hasStatement
@@ -878,7 +878,10 @@ func (vm *VM) runTrigger(trigger Trigger, records, oldRecords []storage.Record, 
 	vm.finalLocals = nil
 	vm.closedSOQLLocals, vm.dynamicSOQLBindRoute, vm.bindFrame = nil, "", bindFrameState{}
 	vm.heapLoops = heapLoopFrame{}
-	vm.triggerGlobals, vm.triggerTypes = frame, vm.VarTypes
+	vm.triggerGlobals, vm.triggerTypes, vm.triggerHidden = frame, vm.VarTypes, triggerHidden{}
+	if len(trigger.LocalMethods) != 0 {
+		vm.declareTriggerVariables(trigger.Program.Instructions)
+	}
 	vm.currentClass = trigger.Name
 	vm.currentNamespace = strings.TrimSpace(trigger.Namespace)
 	defer vm.enterScratchUngrantedCaller(callerMethod.APIVersion)()
@@ -926,7 +929,7 @@ func (vm *VM) runTrigger(trigger Trigger, records, oldRecords []storage.Record, 
 		vm.finalLocals = callerFinals
 		vm.closedSOQLLocals, vm.dynamicSOQLBindRoute, vm.bindFrame = callerClosedLocals, callerBindRoute, callerBindFrame
 		vm.restoreHeapLoops(callerHeapLoops)
-		vm.triggerGlobals, vm.triggerTypes = callerTriggerGlobals, callerTriggerTypes
+		vm.triggerGlobals, vm.triggerTypes, vm.triggerHidden = callerTriggerGlobals, callerTriggerTypes, callerTriggerHidden
 		vm.activeTriggerNamespaces = callerTriggerNamespaces
 		vm.currentClass = callerClass
 		vm.currentNamespace = callerNamespace
