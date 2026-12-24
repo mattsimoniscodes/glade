@@ -45,11 +45,6 @@ If a test catches the exception of `Test.stopTest()`, Salesforce rolls back what
 a failed future or scheduled job wrote and keeps what a failed batch wrote. Glade
 does the opposite.
 
-A job that a `System.runAs` block submits runs as that user, but its queries
-return records that the sharing of the user hides, also in a `with sharing`
-class. A test that counts records in such a job can pass in Glade and fail in
-Salesforce. Call the code directly in the `System.runAs` block to test sharing.
-
 ## Triggers that `glade test` skips
 
 `glade test` refuses a trigger if one of its methods returns a value or declares
