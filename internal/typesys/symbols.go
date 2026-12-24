@@ -183,17 +183,20 @@ func (s TriggerSymbol) HasSourceSnapshot() bool {
 }
 
 type DependencyInfo struct {
-	Namespace       string                  `json:"namespace"`
-	SourceRoot      string                  `json:"sourceRoot"`
-	Version         string                  `json:"version,omitempty"`
-	Status          string                  `json:"status"`
-	ApexTypes       int                     `json:"apexTypes,omitempty"`
-	Objects         int                     `json:"objects,omitempty"`
-	Labels          int                     `json:"labels,omitempty"`
-	StaticResources int                     `json:"staticResources,omitempty"`
-	CaptureSource   string                  `json:"captureSource,omitempty"`
-	CaptureOrgID    string                  `json:"captureOrgId,omitempty"`
-	Diagnostics     []diagnostic.Diagnostic `json:"diagnostics,omitempty"`
+	Namespace       string `json:"namespace"`
+	SourceRoot      string `json:"sourceRoot"`
+	Version         string `json:"version,omitempty"`
+	Status          string `json:"status"`
+	ApexTypes       int    `json:"apexTypes,omitempty"`
+	Objects         int    `json:"objects,omitempty"`
+	Labels          int    `json:"labels,omitempty"`
+	StaticResources int    `json:"staticResources,omitempty"`
+	// Triggers and Flows of a package artifact have no body to run.
+	Triggers      []string                `json:"triggers,omitempty"`
+	Flows         []string                `json:"flows,omitempty"`
+	CaptureSource string                  `json:"captureSource,omitempty"`
+	CaptureOrgID  string                  `json:"captureOrgId,omitempty"`
+	Diagnostics   []diagnostic.Diagnostic `json:"diagnostics,omitempty"`
 }
 
 func Build(p project.Project, s schema.Schema) (idx Index) {
@@ -492,6 +495,8 @@ func appendArtifactDependency(idx *Index, read func(string) ([]byte, error), dep
 		Objects:         len(artifact.Objects),
 		Labels:          artifact.Labels,
 		StaticResources: artifact.StaticResources,
+		Triggers:        artifact.Triggers,
+		Flows:           artifact.Flows,
 		CaptureSource:   artifact.Capture.Source,
 		CaptureOrgID:    artifact.Capture.OrgID,
 	})
