@@ -3596,7 +3596,8 @@ func (vm *VM) applyDMLWithAccessPolicy(op string, value Value, allOrNone bool, e
 		}
 	}
 	if checkRecordAccess && (op == "update" || op == "delete" || op == "undelete" || op == "upsert") {
-		endShareLookup := vm.beginCaseShareLookup()
+		endCaseShares, endRecordAccess := vm.beginCaseShareLookup(), vm.beginRecordAccessPass()
+		endShareLookup := func() { endCaseShares(); endRecordAccess() }
 		failures := make([]dml.Result, len(records))
 		userID := vm.currentUserID()
 		for i, record := range records {
@@ -9345,7 +9346,8 @@ func (vm *VM) executeDML(op string, expr ir.Expr, externalIDField string, mode i
 				return legacyUserModeSecurityException(statementDMLException(op, results, objectTypes), "System.SecurityException")
 			}
 			legacyCaseSharing := privateCaseStatement && !dmlResult.TriggerAddError &&
-				!apexversion.AtLeast(vm.currentSourceExecutionPolicy().APIVersion, 58) && updateRecordSharingDenied(dmlResult)
+				!apexversion.AtLeast(vm.currentSourceExecutionPolicy().APIVersion, 58) &&
+				(updateRecordSharingDenied(dmlResult) || strings.HasPrefix(dmlResult.Error, runAsCrossReferenceDenial))
 			if legacyCaseSharing || mode == ir.DMLModeUser && vm.legacyUserModeStatementFailure(op, value, dmlResult) {
 				return legacyUserModeSecurityException(statementDMLException(op, results, objectTypes), "SecurityException")
 			}

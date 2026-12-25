@@ -976,7 +976,12 @@ func (vm *VM) executeSOQLRowsChecked(raw string, execResult *Result, expand func
 		executeOrg, sharingCountOrg = readable, readable
 	}
 	var fileLinks contentDocumentLinkLookup
-	if accounting == soqlOrdinaryAccounting && !ordinaryHierarchyQuery {
+	var externalVisible func(storage.Record) bool
+	var externalOwner func(owner, id storage.ID) (visible, known bool)
+	if !ordinaryHierarchyQuery && !emptyLeadCount {
+		externalVisible, externalOwner = vm.externalQueryFilter(query)
+	}
+	if accounting == soqlOrdinaryAccounting && !ordinaryHierarchyQuery && externalVisible == nil {
 		executeOrg = vm.orgWithVisibleAggregateInputs(executeOrg, query, &fileLinks)
 	}
 	accessProjection := strings.TrimSpace(permissionSetID) == "" && vm.capturedOrderAccessProjection(query)
@@ -1087,6 +1092,10 @@ func (vm *VM) executeSOQLRowsChecked(raw string, execResult *Result, expand func
 			return childVisible(objectName, record)
 		}
 	}
+	if externalVisible != nil {
+		// One pass decides the rows, before LIMIT and COUNT.
+		executeContext.RecordVisible, executeContext.OwnerVisible, executeContext.WindowRecordVisible = externalVisible, externalOwner, nil
+	}
 	if len(executeQuery.ChildQueries) > 0 {
 		// Resolve child relationships in the Apex frame creating the locator.
 		defaultDynamicQuery := options.queryRoute == soqlDynamicQuery && explicitMode == ""
@@ -1134,7 +1143,7 @@ func (vm *VM) executeSOQLRowsChecked(raw string, execResult *Result, expand func
 			result = vm.filterCapturedPartnerLeadAnonymous(result)
 		} else if defaultMode && options.queryRoute == soqlInlineQuery && vm.anonymousContactParentRead(query) {
 			result = vm.filterSOQLSharingRows(query, result, vm.currentUserID(), &fileLinks)
-		} else {
+		} else if externalVisible == nil {
 			result = vm.applySOQLSharingWithFileLinks(sharingCountOrg, query, result, &fileLinks)
 		}
 	}
@@ -2791,6 +2800,9 @@ type namedTransferGrant struct {
 // its own.
 func (vm *VM) sharedRecordAccess(objectName string, record storage.Record, userID string, direct, live, accessible bool, grant namedTransferGrant) (read, edit, remove bool) {
 	read = accessible && vm.userModeRecordVisible(objectName, record, userID)
+	if externalRead, _, external := vm.externalRecordAccess(objectName, record, userID); external {
+		read = accessible && externalRead
+	}
 	// The captured direct projection names another user. Relationship and
 	// runAs self projections retain their earlier public-model result.
 	if accessible && !read && (!direct || vm.testContext != nil && vm.testContext.RunAsDepth > 0) && vm.partnerLeadPrivateExternalDefault(objectName) {
@@ -5340,6 +5352,7 @@ func (vm *VM) searchSuggestionRows(query, objectName string, option Value, acces
 	if strings.EqualFold(objectName, "Case") {
 		defer vm.beginCaseShareLookup()()
 	}
+	defer vm.beginRecordAccessPass()()
 	state, ok := vm.Org.Objects[objectName]
 	if !ok {
 		return out, nil
@@ -7628,6 +7641,16 @@ func (vm *VM) soqlObjectHasPublicReadSharing(objectName string) bool {
 
 func (vm *VM) objectModelHasPublicRead(canonical string) bool {
 	definition := vm.Org.Objects[canonical].Definition
+	if reader := vm.externalReaderOf(canonical, vm.currentUserID()); reader.covered {
+		return reader.model >= recordRead
+	}
+	return vm.declaredModelHasPublicRead(canonical, definition)
+}
+
+// declaredModelHasPublicRead is the answer without the external default of
+// external_user_access.go: for internal users, and where a grant on the record
+// is not followed.
+func (vm *VM) declaredModelHasPublicRead(canonical string, definition storage.ObjectDefinition) bool {
 	if hasSuffixFold(canonical, "__share") && vm.shareTableFollowsParent() && storage.IsGeneratedShareObject(definition) {
 		// A share table is as open as its parent: rows follow the parent
 		// record's visibility (userModeRecordVisible).
