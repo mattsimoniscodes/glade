@@ -20,10 +20,9 @@ var upsertOrderDuplicate = regexp.MustCompile(`\w+ duplicates value on record wi
 // at some API versions only names them after "@".
 //
 // All upserts report the same results. What is left:
-//   - Plain inserts and updates, which these rows cover too: they show stored
-//     rows in list order, run no roll-up trigger before a retry or after a
-//     refusal, count the statements of a refused nested upsert, and keep the Id
-//     of a row that a retry refuses.
+//   - Plain inserts and updates, which these rows cover too: they count the
+//     statements of a refused nested upsert, and keep the Id of a row that a
+//     retry refuses.
 //   - A plain insert, and before 67.0 a plain update, runs the roll-up triggers
 //     before the workflow update.
 //   - A workflow update of several stored rows runs their triggers row by row.
@@ -33,21 +32,17 @@ var upsertOrderDuplicate = regexp.MustCompile(`\w+ duplicates value on record wi
 //   - An exception after an addError of the same trigger leaves only the addError.
 //   - A flow's failed Apex action has the code UNKNOWN_EXCEPTION at 50.0.
 var upsertOrderGaps = map[string][]string{
-	"bigOneSave":          {"202 n save", "202 s save"},
 	"flowApexAll":         {"n:fi s statement @50.0", "n:fi s:nob statement @50.0", "n:nob s:fi statement @50.0", "s:fi n statement @50.0", "s:fi n:nob statement @50.0", "s:nob n:fi statement @50.0"},
 	"flowApexPart":        {"n:fi s part @50.0", "n:fi s:nob part @50.0", "n:nob s:fi part @50.0", "s:fi n part @50.0", "s:fi n:nob part @50.0", "s:nob n:fi part @50.0"},
 	"flowApexTwo":         {"n:fi n s all", "n:noa s:fi all @50.0", "s:noa n:fi all @50.0"},
 	"flowFaultTwo":        {"n:fx n s all"},
 	"lateSave":            {"n:late n:late n save", "n:late n:late n:late n save"},
 	"longName":            {"long n n:noa n:boom s part", "long n n:nob n s part", "long n n:nob n s statement", "long s s:noa s n part", "long s s:noa s n statement"},
-	"markOrder":           {""},
 	"nestedUncaught":      {"n:vt > s:nob n:noa statement insert"},
-	"oneKindInsert":       {"n n:fx insert", "n n:noa insert", "n n:nob insert"},
-	"oneKindSave":         {"n n:boom save", "n n:noa save", "n n:nob save", "n:noa save", "s s:noa save", "s s:nob save"},
-	"oneKindUpdate":       {"s s:fx update", "s s:noa update", "s s:nob update"},
+	"oneKindInsert":       {"n n:fx insert"},
+	"oneKindSave":         {"n n:boom save", "n n:noa save", "n:noa save"},
+	"oneKindUpdate":       {"s s:fx update"},
 	"savepointThenInsert": {"n:sp n insert", "n:sp n save", "n:spx insert", "n:spx save"},
-	"savepointThenUpdate": {"second n s update"},
-	"storedOrder":         {"turned s s s save"},
 	"workflowOne":         {"n:wf n save", "n:wf save", "s:wf s:wf part", "s:wf s:wf save @50.0 62.0", "s:wf s:wf statement", "s:wf save @50.0 62.0"},
 }
 

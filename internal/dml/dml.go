@@ -183,8 +183,8 @@ type Engine struct {
 	summaryLandedFields  map[string][]string
 	summaryChanged       map[string][]string
 	summaryLandedAbove   map[string]bool
-	summaryTouched       map[string]bool
 	summaryObjects       map[string]int
+	summaryCause         string
 	automationRoll       map[string]bool
 	uniqueBatch          *uniqueBatchContext
 	assignmentBatch      map[string]int
@@ -449,6 +449,10 @@ type SummaryUpdate struct {
 	Object string
 	Before storage.Record
 	After  storage.Record
+	// rows are the child rows that asked for the update, and from the objects of
+	// the rows that the statement itself, or its cascade, saved.
+	rows []storage.ID
+	from []string
 }
 
 type Result struct {
@@ -1053,7 +1057,7 @@ func (e *Engine) Undelete(records []storage.Record) []Result {
 		e.emptySummaries(objectName, storedID)
 		e.restoreCascadeDeletedChildren(objectName, storedID)
 		e.restoreDeletedParentReferences(objectName, storedID)
-		e.recalculateSummaryFieldsForChildren(objectName, stored)
+		e.rollUp(objectName, summaryRowChange{after: &stored, undeleted: true})
 		e.orderSummaryObjectsLast(objectName)
 		if e.ChangeObserver != nil {
 			e.ChangeObserver("UNDELETE", storage.Record{}, stored)
@@ -1989,7 +1993,7 @@ func (e *Engine) insertOneWithInput(record storage.Record, statementStamp *strin
 		e.duplicates.insertMatched = false
 	}
 	e.indexInsertedRecord(objectName, object.Definition, record)
-	e.recalculateSummaryFieldsForChildren(objectName, record)
+	e.rollUp(objectName, summaryRowChange{after: &record})
 	if err := e.reconcilePrivateOwnerShares(objectName, record.ID); err != nil {
 		if rollbackErr := e.restoreRollbackPoint(rollback); rollbackErr != nil {
 			return "", rollbackErr
