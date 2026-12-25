@@ -19,7 +19,9 @@ import (
 	"github.com/glade-sh/glade/internal/vm"
 )
 
-const runtimeLoweringDiagnosticCode = "GLADERUNTIME001"
+// RuntimeLoweringCode marks a body that parses as Apex but that the
+// interpreter cannot execute.
+const RuntimeLoweringCode = "GLADERUNTIME001"
 
 // The text pass defers this historical call to the IR pass, which knows
 // whether it initializes a String local (site_url_historical/org.tsv:2-3).
@@ -1117,6 +1119,9 @@ type irSemaBinding struct {
 type irSemaScope struct {
 	frames    []map[string]irSemaBinding
 	anonymous bool
+	// rootFields marks the statements of a trigger: like those of execute
+	// anonymous, their outermost variables are fields of the implicit type.
+	rootFields bool
 	// For-loop header parts and multi-variable declarations are outside the
 	// captured increment statement and initializer positions.
 	incrementHeader bool
@@ -1180,9 +1185,10 @@ func (s *irSemaScope) declare(name, typ string) bool {
 		return true
 	}
 	for i, frame := range s.frames {
-		// Execute-anonymous root declarations are fields of its implicit type.
+		// Execute-anonymous and trigger root declarations are fields of the implicit type.
 		// A block-local may shadow them; duplicates in that root still collide.
-		if s.anonymous && i == 0 && len(s.frames) > 1 {
+		// NATIVE topBlock, topLoop, topTwice internal/apextest/testdata/conformance/trigger-methods/compile.tsv deploy 50.0, 62.0, 67.0, 68.0
+		if (s.anonymous || s.rootFields) && i == 0 && len(s.frames) > 1 {
 			continue
 		}
 		if binding, ok := frame[key]; ok && binding.origin != irSemaOriginField {
@@ -1419,6 +1425,7 @@ func (a *Analyzer) checkBodyIRWithScopeOptions(typ typesys.TypeSymbol, member ty
 	}
 	scope := newIRSemaScopeWithOrigins(base, semaMemberParameterNames(member))
 	scope.anonymous = anonymous
+	scope.rootFields = semaTriggerStatements(member)
 	if model.bodyOwner == nil {
 		view := *model
 		view.bodyOwner, view.bodyMember = &typ, &member
@@ -1464,7 +1471,7 @@ func semaBodyLoweringDiagnostics(typ typesys.TypeSymbol, body string, bodyOffset
 	if semaApexParserAcceptsBody(body, typ.File) {
 		return []diagnostic.Diagnostic{{
 			Severity: diagnostic.Warning,
-			Code:     runtimeLoweringDiagnosticCode,
+			Code:     RuntimeLoweringCode,
 			Message:  fmt.Sprintf("local VM cannot lower this Apex body: %v", err),
 			File:     typ.File,
 			Range:    semaRange(source, bodyOffset, bodyOffset+len(body)),
@@ -7739,6 +7746,9 @@ type semaScopeModel struct {
 	// hiddenType tells a type the body may not see: a local of it is kept
 	// without a type.
 	hiddenType func(string) bool
+	// rootEnd is the end of a trigger body, whose outermost variables are
+	// fields of the type of the trigger. It is 0 in every other body.
+	rootEnd int
 }
 
 func (s semaScopeModel) visibleType(typeName string) string {
@@ -7777,6 +7787,9 @@ func (a *Analyzer) collectBodyScopesWithScannedLocalDecls(typ typesys.TypeSymbol
 	scopes.hiddenType = func(typeName string) bool {
 		_, hidden := a.hiddenVariableType(model, typ, typeName)
 		return hidden
+	}
+	if semaTriggerStatements(member) {
+		scopes.rootEnd = len(body)
 	}
 	var diagnostics []diagnostic.Diagnostic
 	diagnostics = append(diagnostics, declareSemaParameters(typ, member, body, bodyOffset, source, &scopes)...)
@@ -8032,7 +8045,7 @@ func (s semaScopeModel) conflictingLocalKey(key string, scopeStart, scopeEnd int
 			continue
 		}
 		// Same block, or an existing parent scope that encloses this declaration.
-		if local.scopeStart <= scopeStart && local.scopeEnd >= scopeEnd {
+		if local.scopeStart <= scopeStart && local.scopeEnd >= scopeEnd && !s.hidesRootField(local, scopeStart, scopeEnd) {
 			return local, true
 		}
 	}
@@ -8046,11 +8059,17 @@ func (s semaScopeModel) conflictingCatchLocalKey(key string, start, scopeStart, 
 		}
 		// A local in an enclosing scope conflicts only if it was declared at
 		// the catch header. Sibling catch blocks remain separate.
-		if local.scopeStart <= scopeStart && local.scopeEnd >= scopeEnd && local.start <= start {
+		if local.scopeStart <= scopeStart && local.scopeEnd >= scopeEnd && local.start <= start && !s.hidesRootField(local, scopeStart, scopeEnd) {
 			return local, true
 		}
 	}
 	return semaLocal{}, false
+}
+
+// hidesRootField reports a declaration in a block of a trigger that hides a
+// variable of the trigger itself. Those are fields of the trigger's type.
+func (s semaScopeModel) hidesRootField(local semaLocal, scopeStart, scopeEnd int) bool {
+	return s.rootEnd > 0 && local.scopeStart == 0 && local.scopeEnd == s.rootEnd && (scopeStart != 0 || scopeEnd != s.rootEnd)
 }
 
 func (s semaScopeModel) canonicalName(name string) string {

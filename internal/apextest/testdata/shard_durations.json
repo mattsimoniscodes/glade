@@ -6888,7 +6888,7 @@
       "durationMillis": 796
     },
     {
-      "name": "TestRunTriggerLocalInvocationRemainsUnsupported",
+      "name": "TestRunTriggerLocalInvocationRuns",
       "durationMillis": 337
     },
     {
