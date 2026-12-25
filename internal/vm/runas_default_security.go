@@ -236,6 +236,7 @@ func (vm *VM) explicitRunAsObjectDMLDenial(op string, value Value, legacyUndelet
 		return nil
 	}
 	defer vm.beginCaseShareLookup()()
+	defer vm.beginRecordAccessPass()()
 	objectName := ""
 	for _, record := range records {
 		name, denied := vm.explicitRunAsMissingGrant(op, record)
@@ -300,6 +301,7 @@ func (vm *VM) explicitRunAsPartialFailures(op string, value Value, explicitAllOr
 		return nil, false
 	}
 	defer vm.beginCaseShareLookup()()
+	defer vm.beginRecordAccessPass()()
 	results := make([]dml.Result, len(records))
 	objectName := ""
 	for i, record := range records {
@@ -473,7 +475,7 @@ func (vm *VM) runAsReadCaseUpdate(op, objectName string) bool {
 // (runAs, Account and a custom object, APIs 59.0-68.0): update reports the
 // cross-reference id, delete the object id. Other contexts keep their text.
 func (vm *VM) runAsSharingDenialText(op, objectName string, id storage.ID) (string, bool) {
-	if !vm.runAsReadCaseUpdate(op, objectName) {
+	if !vm.runAsReadCaseUpdate(op, objectName) && !vm.externalStandardUpdate(op, objectName) {
 		if !vm.explicitRunAsDMLContext() ||
 			!(hasSuffixFold(objectName, "__c") || strings.EqualFold(objectName, "Account")) ||
 			!vm.runAsObjectDenialAtVersion(vm.currentSourceExecutionPolicy().APIVersion, objectName) {

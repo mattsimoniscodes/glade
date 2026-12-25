@@ -45,11 +45,6 @@ If a test catches the exception of `Test.stopTest()`, Salesforce rolls back what
 a failed future or scheduled job wrote and keeps what a failed batch wrote. Glade
 does the opposite.
 
-A job that a `System.runAs` block submits runs as that user, but its queries
-return records that the sharing of the user hides, also in a `with sharing`
-class. A test that counts records in such a job can pass in Glade and fail in
-Salesforce. Call the code directly in the `System.runAs` block to test sharing.
-
 ## Triggers that `glade test` skips
 
 `glade test` refuses a trigger if one of its methods returns a value or declares
@@ -100,18 +95,21 @@ changes static fields of the other class can give a different result.
   as `other.getInstance()`. Glade refuses it only when the variable has the name of
   a type. Use the name of the class.
 
-## Records of external users
+## Records that sharing opens or hides
 
-In `System.runAs`, a Customer Community, Customer Community Plus, Partner
-Community or guest user can see records that Salesforce hides. Salesforce uses
-the external sharing model of the object, which is Private when the object file
-has no `externalSharingModel`. Glade uses the internal one. Check on Salesforce
-which records such a user sees.
+Glade does not know every way that Salesforce shares a record. Where a sharing
+set follows a path of fields, a rule names a portal role, or a rule is on a
+standard object, an external user can still see records in `System.runAs` that
+Salesforce hides. Check on Salesforce which records such a user sees.
 
-Glade accepts Customer Community users as members of groups and queues.
-Salesforce refuses them. For a record whose sharing is controlled by its parent,
-Glade does not follow every way to share the parent, for example some sharing
-rules and account teams.
+In `System.runAs`, a user can insert a detail record under a parent that he
+cannot see or edit, a lookup to a record that he cannot see, and a share of such
+a record. Salesforce refuses these with
+`INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY`. A subquery in a `WHERE` clause
+(`Id IN (SELECT ...)`) also reads records that the user cannot see.
+
+A project cannot share a record with a role in a test, because the role's row in
+`Group` does not exist in Glade. Sharing rules for roles work.
 
 ## Labels of package artifacts
 

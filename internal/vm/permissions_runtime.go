@@ -2623,6 +2623,7 @@ func (vm *VM) enforceDMLRecordAccess(op string, value Value, externalIDField str
 		privateCaseRowFailureAPI.Since = 58
 	}
 	defer vm.beginCaseShareLookup()()
+	defer vm.beginRecordAccessPass()()
 	for _, item := range dmlAccessRecords(value) {
 		record, err := vm.recordFromValue(&item)
 		if err != nil {
@@ -2665,7 +2666,7 @@ func (vm *VM) enforceDMLRecordAccess(op string, value Value, externalIDField str
 			// object grant, Private custom object, APIs 50.0-68.0): explicit
 			// USER_MODE update and delete preserve the sharing failure for each
 			// row. The caller selects the exception type by source API.
-			if userMode && (vm.explicitRunAsSharingRowFailure(op, record.Object) || checksRowAccess && vm.runAsReadCaseUpdate(op, record.Object)) {
+			if userMode && (vm.explicitRunAsSharingRowFailure(op, record.Object) || apexversion.AtLeast(vm.currentSourceExecutionPolicy().APIVersion, 62) && vm.externalStandardUpdate(op, record.Object) || checksRowAccess && vm.runAsReadCaseUpdate(op, record.Object)) {
 				continue
 			}
 			// The private Case update captures at APIs 58.0–61.0 use
@@ -3656,14 +3657,18 @@ type permissionSourcesKey struct {
 	tokens              [len(permissionSourceObjects)]storage.RecordsToken
 }
 
-// outsideSession reports a job, which runs in no session. The future of a page
-// runs inline here, in the body of its caller.
+// outsideSession reports a job, which runs in no session, and a test: a
+// SessionPermSetActivation that a test inserts activates nothing, for the user
+// who runs it as for others, in the block or in the next one. The future of a
+// page runs inline here, in the body of its caller.
+//
+// NATIVE session activation in a test apextest/testdata/conformance/session_activation_in_test/org.tsv istest 50.0 62.0 67.0 68.0
 func (vm *VM) outsideSession() bool {
-	return vm.currentAsyncKind != "" || vm.futureBodyDepth > 0
+	return vm.testContext != nil || vm.currentAsyncKind != "" || vm.futureBodyDepth > 0
 }
 
 // sessionlessAssignment reports an assignment that waits for a session, asked
-// from a job.
+// from a job or a test.
 func (vm *VM) sessionlessAssignment(assignment storage.Record) bool {
 	return vm.outsideSession() && storage.PermissionAssignmentRequiresActivation(vm.Org, assignment)
 }
