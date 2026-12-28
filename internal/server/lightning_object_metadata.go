@@ -106,15 +106,17 @@ func objectInfoChildRelationships(raw any) []map[string]any {
 
 func objectInfoRelationships(org *storage.OrgState, objectName string, raw any) []map[string]any {
 	items, _ := raw.([]map[string]any)
-	items = append([]map[string]any(nil), items...)
-	storage.VisitStandardChildRelationships(objectName, func(child string, relation storage.Relationship) {
-		// Loaded definitions override the catalog, including custom relations and
-		// feature-specific removals. Unloaded children need no runtime allocation.
-		if _, loaded := org.Objects[child]; loaded {
-			return
-		}
-		items = append(items, map[string]any{"childSObject": child, "field": relation.Field, "relationshipName": relation.ChildRelationship})
-	})
+	if !org.IsReadProjection() {
+		items = append([]map[string]any(nil), items...)
+		storage.VisitStandardChildRelationships(objectName, func(child string, relation storage.Relationship) {
+			// Loaded definitions override the catalog, including custom relations and
+			// feature-specific removals. Unloaded children need no runtime allocation.
+			if _, loaded := org.Objects[child]; loaded {
+				return
+			}
+			items = append(items, map[string]any{"childSObject": child, "field": relation.Field, "relationshipName": relation.ChildRelationship})
+		})
+	}
 	out := objectInfoChildRelationships(items)
 	sort.Slice(out, func(i, j int) bool {
 		a := out[i]["childObjectApiName"].(string) + "." + out[i]["relationshipName"].(string) + "." + out[i]["fieldName"].(string)

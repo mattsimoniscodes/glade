@@ -116,7 +116,8 @@ func handleDAPLaunch(ctx context.Context, handler *dap.Handler, launch dap.Launc
 			return errors.New(diagnostics[0].Message)
 		}
 	}
-	program, err := vm.CompileAnonymousWithOptions(preparedAnonymous.Body, vm.CompileOptions{APIVersion: preparedAnonymous.APIVersion})
+	approved := sema.ApprovedAnonymousPrefixStatements(preparedAnonymous.Index, preparedAnonymous.Body, preparedAnonymous.APIVersion)
+	program, err := vm.CompileAnonymousWithOptions(preparedAnonymous.Body, vm.CompileOptions{APIVersion: preparedAnonymous.APIVersion, ApprovedPrefixStatements: approved})
 	if err != nil {
 		return err
 	}

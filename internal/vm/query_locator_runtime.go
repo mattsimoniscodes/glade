@@ -22,9 +22,19 @@ const (
 	soqlPaginationAccounting
 )
 
+const (
+	queryReaderField   = "__queryReader"
+	queryExemptField   = "__queryExempt"
+	querySharingField  = "__querySharing"
+	queryUserModeField = "__queryUserMode"
+	queryChildAPIField = "__queryChildAPI"
+)
+
 type queryHandleSource struct {
 	org               *storage.OrgState
 	namespace, object string
+	sharing           querySharing
+	childAPI          string
 }
 
 const cursorChildProjectionMessage = "Query contains aggregate relationships, these are not permitted in cursor queries"
@@ -415,7 +425,13 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 		return text, err
 	}
 	var querySource queryHandleSource
-	values, err := vm.executeSOQLRowsWithSecurityDetails(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource, soqlExecutionOptions{accessLevelArgument: isDatabaseAccessLevelValue(accessLevel)})
+	options := soqlExecutionOptions{accessLevelArgument: isDatabaseAccessLevelValue(accessLevel)}
+	if mapBinds {
+		options.queryRoute = soqlBindMapQuery
+	} else if !inlineQuery {
+		options.queryRoute = soqlDynamicHandle
+	}
+	values, err := vm.executeSOQLRowsWithSecurityDetails(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource, options)
 	if err != nil {
 		if mapBinds && !cursor && strings.EqualFold(mode, "USER_MODE") && vm.locatorScopeBindPrecedesDenial(err) {
 			if scopeErr := vm.userModeLocatorScopeBindError(query.Text); scopeErr != nil {
@@ -447,6 +463,15 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 	if querySource.org != nil {
 		handle.Fields["__queryNamespace"] = String(querySource.namespace)
 		handle.Fields["__queryObject"] = String(querySource.object)
+		if scope := querySource.sharing; scope.reader != "" {
+			handle.Fields[queryReaderField] = String(scope.reader)
+			handle.Fields[queryExemptField] = Bool(scope.exempt)
+			handle.Fields[querySharingField] = Bool(scope.enforce)
+			handle.Fields[queryUserModeField] = Bool(scope.userMode)
+		}
+		if querySource.childAPI != "" {
+			handle.Fields[queryChildAPIField] = String(querySource.childAPI)
+		}
 	}
 	if querySource.org != nil && querySource.org != vm.Org {
 		if vm.queryHandleSources == nil {
@@ -521,7 +546,7 @@ func (vm *VM) emptyReferenceSumMissingCriterion(query soql.Query) error {
 		return nil
 	}
 	definition := vm.Org.Objects[objectName].Definition
-	if _, known := storage.ResolveFieldName(definition, vm.Org.Namespace, criterion.Field); known {
+	if _, known := storage.ResolveQueryFieldName(vm.Org, definition, criterion.Field); known {
 		return nil
 	}
 	return newExceptionError("QueryException", soql.MissingColumnMessage(criterion.Field, objectName))
@@ -562,7 +587,7 @@ func (vm *VM) emptyReferenceSumCriteriaConstruction(query soql.Query, raw string
 				return ""
 			}
 		}
-		name, known := storage.ResolveFieldName(definition, vm.Org.Namespace, condition.Field)
+		name, known := storage.ResolveQueryFieldName(vm.Org, definition, condition.Field)
 		if !known {
 			return ""
 		}
@@ -645,7 +670,7 @@ func (vm *VM) emptyReferenceDateAggregateLocatorConstruction(query soql.Query, r
 				return ""
 			}
 		}
-		name, known := storage.ResolveFieldName(definition, vm.Org.Namespace, field)
+		name, known := storage.ResolveQueryFieldName(vm.Org, definition, field)
 		if !known {
 			return ""
 		}
@@ -746,8 +771,8 @@ func (vm *VM) emptyReferenceSumLocatorConstruction(query soql.Query) bool {
 		return false
 	}
 	definition := vm.Org.Objects[objectName].Definition
-	reference, referenceKnown := storage.ResolveFieldName(definition, vm.Org.Namespace, membership.Field)
-	numeric, numericKnown := storage.ResolveFieldName(definition, vm.Org.Namespace, amount.Field)
+	reference, referenceKnown := storage.ResolveQueryFieldName(vm.Org, definition, membership.Field)
+	numeric, numericKnown := storage.ResolveQueryFieldName(vm.Org, definition, amount.Field)
 	return referenceKnown && numericKnown && definition.Fields[reference].Type == storage.FieldReference &&
 		definition.Fields[numeric].Type == storage.FieldDecimal
 }
@@ -819,12 +844,42 @@ func (vm *VM) databaseQueryHandlePage(handle Value, snapshots []Value) (Value, e
 	} else if object, ok := vm.resolveObjectName(query.Object); ok {
 		query.Object = object
 	}
-	// Rebuild the feed using current rows, then execute in the captured namespace.
-	querySource = vm.orgWithRecordFeed(querySource, query.Object, nil)
+	// Root membership was selected at creation. Refresh the same IDs and
+	// evaluate child predicates as the reader who opened the handle.
+	sharing := querySharing{
+		allRows:  query.AllRows,
+		exempt:   handle.Fields[queryExemptField].Bool,
+		reader:   handle.Fields[queryReaderField].Text,
+		enforce:  handle.Fields[querySharingField].Bool,
+		userMode: handle.Fields[queryUserModeField].Bool,
+	}
+	if sharing.reader != "" && sharing.reader != vm.currentUserID() {
+		user, ok := vm.findOrgRecord("User", storage.ID(sharing.reader))
+		if !ok || user.System.IsDeleted {
+			// Rollback can remove a runAs user. Keep the reader's identity
+			// without borrowing the fetching user's grants.
+			user = storage.Record{Object: "User", ID: storage.ID(sharing.reader)}
+		}
+		defer vm.actAsNamedUser(vm.vmValueFromRecord(user))()
+	}
+	defer vm.beginRecordAccessPass()()
+	defer vm.beginCaseShareLookup()()
+	context.UserID = storage.ID(vm.currentUserID())
+	if len(query.ChildQueries) > 0 {
+		query.ApexChildRelationshipAPI = handle.Fields[queryChildAPIField].Text
+		defer vm.beginPartnerLeadReadPass()()
+		sharing.relationships(vm, &context, &contentDocumentLinkLookup{}, func(string) {})
+		context.AttachmentViewSourceVisible = func(object string, row storage.Record) bool {
+			return vm.attachmentViewSourceVisible(object, row, vm.currentUserID())
+		}
+	}
+	querySource = vm.orgWithStandardOwnerShares(querySource, query.Object)
+	querySource = vm.orgWithRecordFeed(querySource, query.Object, &sharing)
 	querySource = vm.orgWithChildRecordFeeds(querySource, query.Object, query.ChildQueries)
 	executionOrg := *querySource
+	executionOrg.EarlierChildNames = !vm.newRefusals()
 	if namespace := handle.Fields["__queryNamespace"]; namespace.Kind == ValueString {
-		executionOrg.Namespace = namespace.Text
+		executionOrg = executionOrg.InNamespace(namespace.Text)
 	}
 	fetched, err := soql.ExecuteWithCacheAndContext(executionOrg, query, vm.soqlExecutionCacheForOrg(querySource), context)
 	if err != nil {
@@ -898,7 +953,7 @@ func (vm *VM) callQueryLocatorIterator(receiver Value, method string, args []Val
 		written()
 		mutated = true
 	}
-	value, updated, advanced, handled, err := callIteratorMember(receiver, method, args)
+	value, updated, advanced, handled, err := vm.callIteratorMember(receiver, method, args)
 	return value, updated, mutated || advanced, handled, err
 }
 

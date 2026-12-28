@@ -530,6 +530,7 @@ unread-key warning.
 | `forecastingSettings.enableForecasts` | `Forecasts` |
 | `opportunitySettings.enableOpportunityTeam` | `OpportunityTeam` |
 | `omniChannelSettings.enableOmniChannel` | `OmniChannel` |
+| `enhancedNotesSettings.enableEnhancedNotes` | `EnhancedNotes` |
 | `surveySettings.enableSurvey` | `Surveys` |
 | `campaignSettings.enableCampaignInfluence2` | `CampaignInfluence2Enabled` |
 | `knowledgeSettings.enableKnowledge` | `KnowledgeEnabled` |

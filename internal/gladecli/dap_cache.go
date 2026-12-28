@@ -177,6 +177,18 @@ func readVerifiedDAPCache(root string) (*startupcache.Entry, error) {
 	if err != nil || !startupcache.Fresh(cache, root, dapCacheVersion) || !dapObservationsHold(root, cache) {
 		return nil, err
 	}
+	// Only a nested project can supply aliases missing from the gob snapshot.
+	for _, file := range cache.Manifest.ConfigFiles {
+		if filepath.Base(file.Path) != "sfdx-project.json" || file.Path == "sfdx-project.json" || filepath.Dir(file.Path) == root {
+			continue
+		}
+		p, err := project.Load(root)
+		if err != nil {
+			return nil, err
+		}
+		cache.Org.SetSourceNamespaces(p.SourceNamespaces)
+		break
+	}
 	return cache, nil
 }
 

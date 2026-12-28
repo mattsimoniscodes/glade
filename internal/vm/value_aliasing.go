@@ -378,9 +378,6 @@ func (vm *VM) sObjectFieldMapLookupAliases(fieldName string) []string {
 			add(storage.StripNamespaceToken(namespace, alias))
 		}
 	}
-	for _, alias := range append([]string(nil), aliases...) {
-		add(stripAnyNamespaceToken(alias))
-	}
 	if vm != nil {
 		return vm.sObjectFieldAliasCache.store(cacheKey, aliases)
 	}

@@ -121,7 +121,7 @@ func (vm *VM) markJSONQueryProjection(value *Value, paths []string, children []s
 			// Keep a declared project lookup under its own name even when
 			// the record also exposes a colliding standard relationship.
 			lookup := vm.sObjectChildRelationshipLookup(value.Type, name)
-			if lookup.OK && !vm.jsonAcceptsStandardChildName(value.Type, name, lookup) &&
+			if lookup.OK && vm.Org.Namespace == "" && !vm.jsonAcceptsStandardChildName(value.Type, name, lookup) &&
 				vm.jsonAcceptsStandardChildName(value.Type, canonical, lookup) {
 				projection.SetList(append(projection.Coll.GetList(), String(name)))
 				name = canonical
@@ -140,15 +140,16 @@ func (vm *VM) markJSONSubqueryProjection(value *Value, parentObject, relationshi
 	}
 	// Task.AccountId and Event.AccountId have no child relationship name, and the
 	// derived one is that of WhatId. A named relationship comes first.
+	earlier := !vm.newRefusals()
 	matches := func(relation storage.Relationship, named bool) bool {
 		name := relation.ChildRelationship
 		if (name != "") != named {
 			return false
 		}
 		if !named {
-			name = derivedVMChildRelationshipName(definition, relation.Field)
+			name = derivedVMChildRelationshipName(definition, relation.Field, earlier)
 		}
-		return relation.Field != "" && relationshipTargetsObject(relation, parentObject) && vmRelationshipNameMatches(vm.Org.Namespace, name, relationship)
+		return relation.Field != "" && relationshipTargetsObject(relation, parentObject) && vmRelationshipNameMatches(vm.relationshipNamespace(relationship), name, relationship)
 	}
 	at := slices.IndexFunc(definition.Relations, func(relation storage.Relationship) bool { return matches(relation, true) })
 	if at < 0 {
