@@ -241,17 +241,79 @@ func (vm *VM) unsharedProjectReportFolder(id storage.ID) bool {
 	return true
 }
 
-// projectReportAccess applies captured direct user folder shares. Unknown
-// share kinds retain an explicit boundary rather than granting access.
+// projectReportAccess refuses to run a report whose folder or objects the user
+// may not read. The description of a report needs only the folder.
 func (vm *VM) projectReportAccess(report storage.ProjectReportMetadata) error {
+	if err := vm.projectReportFolderAccess(report); err != nil {
+		return err
+	}
+	return vm.projectReportObjectAccess(report)
+}
+
+// projectReportLocalUser reports the synthetic system principal of a bare local
+// VM and the default user without a profile. A real or runAs user with an ID
+// still needs explicit access.
+func (vm *VM) projectReportLocalUser(user Value) bool {
 	userID := vm.currentUserID()
-	user := vm.projectReportUser()
-	// A bare local VM without a User row uses the existing synthetic system
-	// principal; a real or runAs user with an ID still needs explicit access.
-	if isPlaceholderCurrentUser(user) || (userID == "" && (user.Kind == "" || user.Kind == ValueNull)) {
+	return isPlaceholderCurrentUser(user) || (userID == "" && (user.Kind == "" || user.Kind == ValueNull)) ||
+		(userID == storage.DefaultUserID && vm.currentUserInfoField("ProfileId", "") == "")
+}
+
+// projectReportObjectAccess refuses a report of an object that the user may not
+// read. No row shows this refusal: it is the captured one of a user whose
+// permissions do not allow a report (security-permission-boundaries/org.tsv
+// plain-standard). Code saved before API 50 keeps the answer of 0.5.4.
+func (vm *VM) projectReportObjectAccess(report storage.ProjectReportMetadata) error {
+	if !vm.newRefusals() || vm.projectReportLocalUser(vm.projectReportUser()) {
 		return nil
 	}
-	if vm.currentUserProfileName(user) == "System Administrator" || (userID == storage.DefaultUserID && vm.currentUserInfoField("ProfileId", "") == "") {
+	objects := []string{"Account"}
+	switch strings.ToLower(report.ReportType) {
+	case "contactlist":
+		objects = []string{"Contact", "Account"}
+	case "opportunity":
+		objects = []string{"Opportunity"}
+	}
+	for _, object := range objects {
+		if !vm.currentUserObjectPermission(object, "isAccessible") {
+			return newExceptionError("System.SecurityException", "Required permissions are not enabled.")
+		}
+	}
+	return nil
+}
+
+// projectReportHiddenColumns names the columns whose field the user may not
+// read. No row shows such a column: it stays in the report without a value.
+// The other supported columns are names, which have no field permission.
+func (vm *VM) projectReportHiddenColumns(report storage.ProjectReportMetadata) map[string]bool {
+	var hidden map[string]bool
+	for _, column := range report.Columns {
+		name := strings.ToUpper(column)
+		object, field := "", ""
+		switch name {
+		case "ACCOUNT_NUMBER":
+			object, field = "Account", "AccountNumber"
+		case "AMOUNT":
+			object, field = "Opportunity", "Amount"
+		default:
+			continue
+		}
+		if !vm.newRefusals() || vm.projectReportLocalUser(vm.projectReportUser()) || vm.currentUserFieldPermission(object, field, "isAccessible") {
+			continue
+		}
+		if hidden == nil {
+			hidden = make(map[string]bool)
+		}
+		hidden[name] = true
+	}
+	return hidden
+}
+
+// projectReportFolderAccess applies captured direct user folder shares. Unknown
+// share kinds retain an explicit boundary rather than granting access.
+func (vm *VM) projectReportFolderAccess(report storage.ProjectReportMetadata) error {
+	user := vm.projectReportUser()
+	if vm.projectReportLocalUser(user) || vm.currentUserProfileName(user) == "System Administrator" {
 		return nil
 	}
 	if report.FolderID == "" {

@@ -1,11 +1,13 @@
 package dbmanager
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/glade-sh/glade/internal/storage"
 )
@@ -30,6 +32,7 @@ type MutationResult struct {
 	Message    string    `json:"message,omitempty"`
 	Fields     []string  `json:"fields,omitempty"`
 	Record     RecordRow `json:"record,omitempty"`
+	Notice     string    `json:"notice,omitempty"`
 }
 
 func FieldInputToStorageValue(field storage.Field, input FieldInput) (storage.Value, bool, error) {
@@ -54,7 +57,7 @@ func FieldInputToStorageValue(field storage.Field, input FieldInput) (storage.Va
 		if !ok {
 			return storage.Value{}, false, fmt.Errorf("expected number")
 		}
-		return storage.DecimalValue(value), false, nil
+		return storage.NumberValue(value), false, nil
 	case storage.FieldID:
 		value := strings.TrimSpace(firstNonEmpty(input.ID, inputString(input.Value)))
 		if value == "" {
@@ -72,6 +75,15 @@ func FieldInputToStorageValue(field storage.Field, input FieldInput) (storage.Va
 	case storage.FieldDateTime:
 		return storage.DateTimeValue(inputString(input.Value)), false, nil
 	case storage.FieldBlob:
+		if encoded, ok := input.Value.(map[string]any); ok {
+			if text, ok := encoded["base64"].(string); ok {
+				data, err := base64.StdEncoding.DecodeString(text)
+				if err != nil {
+					return storage.Value{}, false, fmt.Errorf("invalid base64 file data: %w", err)
+				}
+				return storage.BlobValue(string(data)), false, nil
+			}
+		}
 		return storage.BlobValue(inputString(input.Value)), false, nil
 	case storage.FieldMultiPicklist:
 		values := input.Values
@@ -111,6 +123,14 @@ func StorageValueJSON(value storage.Value) any {
 	switch value.Kind {
 	case storage.ValueNull:
 		return nil
+	case storage.ValueBlob:
+		// Keep UTF-8 literal so encoding cannot push a text update over
+		// the request limit. The editor handles textarea normalization.
+		raw := value.String
+		if !utf8.ValidString(raw) {
+			return map[string]any{"base64": base64.StdEncoding.EncodeToString([]byte(raw))}
+		}
+		return raw
 	case storage.ValueInteger:
 		return value.Integer
 	case storage.ValueBoolean:

@@ -22,9 +22,110 @@ const (
 	soqlPaginationAccounting
 )
 
+const (
+	queryReaderField   = "__queryReader"
+	queryExemptField   = "__queryExempt"
+	querySharingField  = "__querySharing"
+	queryUserModeField = "__queryUserMode"
+	queryChildAPIField = "__queryChildAPI"
+	// The saved version of the class that opened the handle: its rules apply
+	// to every fetch.
+	queryOpenerField = "__queryOpenerAPI"
+	// The rules for the UserRecordAccess fields of the query, if it selects any.
+	queryRecordAccessField = "__queryRecordAccess"
+	// The answers that the query gave for its Orders and those of its children.
+	queryOrderAccessField = "__queryOrderAccess"
+)
+
 type queryHandleSource struct {
 	org               *storage.OrgState
 	namespace, object string
+	sharing           querySharing
+	childAPI          string
+	recordAccess      string
+	orderAccess       []string
+}
+
+// The answers for an Order depend on the queries before this one and on the
+// class that asks (case174_overload_controls/org.tsv). The pages of a handle
+// keep those of the query that opened it.
+var orderAccessFlags = [...]string{"HasReadAccess", "HasEditAccess", "HasDeleteAccess", "HasTransferAccess", "HasAllAccess"}
+
+func orderAccessText(id storage.ID, access storage.Record) string {
+	text := string(id) + ","
+	for _, name := range orderAccessFlags {
+		if access.Fields[name].Boolean {
+			text += "1"
+		} else {
+			text += "0"
+		}
+	}
+	return text + "," + access.Fields["MaxAccessLevel"].String
+}
+
+func openedOrderAccess(text string) map[storage.ID]storage.Record {
+	if text == "" {
+		return nil
+	}
+	opened := make(map[storage.ID]storage.Record)
+	for row := range strings.SplitSeq(text, ";") {
+		parts := strings.Split(row, ",")
+		if len(parts) != 3 || len(parts[1]) != len(orderAccessFlags) {
+			continue
+		}
+		fields := map[string]storage.Value{"MaxAccessLevel": storage.StringValue(parts[2])}
+		for i, name := range orderAccessFlags {
+			fields[name] = storage.BooleanValue(parts[1][i] == '1')
+		}
+		opened[storage.ID(parts[0])] = storage.Record{Object: "UserRecordAccess", Fields: fields}
+	}
+	return opened
+}
+
+// queryRecordAccess holds what the answers of a query's UserRecordAccess
+// fields depend on beside the reader: the mode in force, the mode that the
+// query or its AccessLevel names, an AccessLevel with a permission set, and the
+// API version and sharing declaration of the code that opened the handle.
+type queryRecordAccess struct {
+	mode, explicit string
+	scoped         bool
+	api, sharing   string
+}
+
+// handleText keeps the rules on a handle, for its pages.
+func (access queryRecordAccess) handleText() string {
+	return strings.Join([]string{access.mode, access.explicit, strconv.FormatBool(access.scoped), access.api, access.sharing}, "/")
+}
+
+func handleRecordAccess(text string) (access queryRecordAccess, ok bool) {
+	parts := strings.Split(text, "/")
+	if len(parts) != 5 {
+		return queryRecordAccess{}, false
+	}
+	return queryRecordAccess{mode: parts[0], explicit: parts[1], scoped: parts[2] == "true", api: parts[3], sharing: parts[4]}, true
+}
+
+// answer fills the UserRecordAccess fields of a page. Like every other field
+// they are read when the page is, but by the rules of the code that opened the
+// handle and for its reader, whoever fetches.
+func (access queryRecordAccess) answer(vm *VM, context *soql.ExecutionContext, orders map[storage.ID]storage.Record) {
+	asOpened := func(ask func() storage.Record) storage.Record {
+		fetcher := vm.currentMethod.APIVersion
+		vm.currentMethod.APIVersion = access.api
+		defer func() { vm.currentMethod.APIVersion = fetcher }()
+		return ask()
+	}
+	context.UserRecordAccess = func(object string, row storage.Record) storage.Record {
+		if opened, ok := orders[row.ID]; ok {
+			return opened
+		}
+		return asOpened(func() storage.Record {
+			return vm.userRecordAccessUnder(object, row, access.mode, access.explicit, access.sharing, 0, access.scoped)
+		})
+	}
+	context.NestedUserRecordAccess = func(object string, row storage.Record) storage.Record {
+		return asOpened(func() storage.Record { return vm.userRecordAccessForRecord(object, row) })
+	}
 }
 
 const cursorChildProjectionMessage = "Query contains aggregate relationships, these are not permitted in cursor queries"
@@ -415,7 +516,13 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 		return text, err
 	}
 	var querySource queryHandleSource
-	values, err := vm.executeSOQLRowsWithSecurityDetails(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource, soqlExecutionOptions{accessLevelArgument: isDatabaseAccessLevelValue(accessLevel)})
+	options := soqlExecutionOptions{accessLevelArgument: isDatabaseAccessLevelValue(accessLevel)}
+	if mapBinds {
+		options.queryRoute = soqlBindMapQuery
+	} else if !inlineQuery {
+		options.queryRoute = soqlDynamicHandle
+	}
+	values, err := vm.executeSOQLRowsWithSecurityDetails(query.Text, result, expandAtCreation, binds, mode, accessLevelPermissionSetID(accessLevel), accounting, &querySource, options)
 	if err != nil {
 		if mapBinds && !cursor && strings.EqualFold(mode, "USER_MODE") && vm.locatorScopeBindPrecedesDenial(err) {
 			if scopeErr := vm.userModeLocatorScopeBindError(query.Text); scopeErr != nil {
@@ -442,11 +549,27 @@ func (vm *VM) databaseQueryHandle(query Value, binds Value, accessLevel Value, c
 	// V005/V007: freeze the expansion used at creation, including child binds.
 	// Query remains the original public getQuery() text.
 	handle.Fields["__expandedQuery"] = String(expandedQuery)
+	handle.Fields[queryOpenerField] = String(savedSourceAPIVersion(vm.currentMethod.SavedAPIVersion, vm.currentMethod.APIVersion))
 	// V013/V014: alternate sources contain rows absent from the raw org.
 	// Keep that exact creation source; ordinary records still refresh live.
 	if querySource.org != nil {
 		handle.Fields["__queryNamespace"] = String(querySource.namespace)
 		handle.Fields["__queryObject"] = String(querySource.object)
+		if scope := querySource.sharing; scope.reader != "" {
+			handle.Fields[queryReaderField] = String(scope.reader)
+			handle.Fields[queryExemptField] = Bool(scope.exempt)
+			handle.Fields[querySharingField] = Bool(scope.enforce)
+			handle.Fields[queryUserModeField] = Bool(scope.userMode)
+		}
+		if querySource.childAPI != "" {
+			handle.Fields[queryChildAPIField] = String(querySource.childAPI)
+		}
+		if querySource.recordAccess != "" {
+			handle.Fields[queryRecordAccessField] = String(querySource.recordAccess)
+			if len(querySource.orderAccess) != 0 {
+				handle.Fields[queryOrderAccessField] = String(strings.Join(querySource.orderAccess, ";"))
+			}
+		}
 	}
 	if querySource.org != nil && querySource.org != vm.Org {
 		if vm.queryHandleSources == nil {
@@ -521,7 +644,7 @@ func (vm *VM) emptyReferenceSumMissingCriterion(query soql.Query) error {
 		return nil
 	}
 	definition := vm.Org.Objects[objectName].Definition
-	if _, known := storage.ResolveFieldName(definition, vm.Org.Namespace, criterion.Field); known {
+	if _, known := storage.ResolveQueryFieldName(vm.Org, definition, criterion.Field); known {
 		return nil
 	}
 	return newExceptionError("QueryException", soql.MissingColumnMessage(criterion.Field, objectName))
@@ -562,7 +685,7 @@ func (vm *VM) emptyReferenceSumCriteriaConstruction(query soql.Query, raw string
 				return ""
 			}
 		}
-		name, known := storage.ResolveFieldName(definition, vm.Org.Namespace, condition.Field)
+		name, known := storage.ResolveQueryFieldName(vm.Org, definition, condition.Field)
 		if !known {
 			return ""
 		}
@@ -645,7 +768,7 @@ func (vm *VM) emptyReferenceDateAggregateLocatorConstruction(query soql.Query, r
 				return ""
 			}
 		}
-		name, known := storage.ResolveFieldName(definition, vm.Org.Namespace, field)
+		name, known := storage.ResolveQueryFieldName(vm.Org, definition, field)
 		if !known {
 			return ""
 		}
@@ -746,8 +869,8 @@ func (vm *VM) emptyReferenceSumLocatorConstruction(query soql.Query) bool {
 		return false
 	}
 	definition := vm.Org.Objects[objectName].Definition
-	reference, referenceKnown := storage.ResolveFieldName(definition, vm.Org.Namespace, membership.Field)
-	numeric, numericKnown := storage.ResolveFieldName(definition, vm.Org.Namespace, amount.Field)
+	reference, referenceKnown := storage.ResolveQueryFieldName(vm.Org, definition, membership.Field)
+	numeric, numericKnown := storage.ResolveQueryFieldName(vm.Org, definition, amount.Field)
 	return referenceKnown && numericKnown && definition.Fields[reference].Type == storage.FieldReference &&
 		definition.Fields[numeric].Type == storage.FieldDecimal
 }
@@ -756,6 +879,11 @@ func (vm *VM) emptyReferenceSumLocatorConstruction(query soql.Query) bool {
 // reads current stored fields and omits deleted rows. Returned rows are private.
 func (vm *VM) databaseQueryHandlePage(handle Value, snapshots []Value) (Value, error) {
 	vm.heapQuerySequence++
+	if opener := handle.Fields[queryOpenerField]; opener.Text != "" {
+		fetcher := vm.currentMethod.SavedAPIVersion
+		vm.currentMethod.SavedAPIVersion = opener.Text
+		defer func() { vm.currentMethod.SavedAPIVersion = fetcher }()
+	}
 	page := List(append([]Value(nil), snapshots...)...)
 	page.Type = "List<SObject>"
 	querySource := vm.Org
@@ -819,13 +947,56 @@ func (vm *VM) databaseQueryHandlePage(handle Value, snapshots []Value) (Value, e
 	} else if object, ok := vm.resolveObjectName(query.Object); ok {
 		query.Object = object
 	}
-	// Rebuild the feed using current rows, then execute in the captured namespace.
-	querySource = vm.orgWithRecordFeed(querySource, query.Object, nil)
+	// Root membership was selected at creation. Refresh the same IDs and
+	// evaluate child predicates as the reader who opened the handle.
+	sharing := querySharing{
+		allRows:  query.AllRows,
+		exempt:   handle.Fields[queryExemptField].Bool,
+		reader:   handle.Fields[queryReaderField].Text,
+		enforce:  handle.Fields[querySharingField].Bool,
+		userMode: handle.Fields[queryUserModeField].Bool,
+	}
+	if sharing.reader != "" && sharing.reader != vm.currentUserID() {
+		user, ok := vm.findOrgRecord("User", storage.ID(sharing.reader))
+		if !ok || user.System.IsDeleted {
+			// Rollback can remove a runAs user. Keep the reader's identity
+			// without borrowing the fetching user's grants.
+			user = storage.Record{Object: "User", ID: storage.ID(sharing.reader)}
+		}
+		defer vm.actAsNamedUser(vm.vmValueFromRecord(user))()
+		// The permission sets that the test gave this user counted in the
+		// System.runAs block that opened the handle.
+		previousAssignAll, previousReader := vm.permAssignAll, vm.handleReader
+		vm.permAssignAll, vm.handleReader = true, true
+		defer func() { vm.permAssignAll, vm.handleReader = previousAssignAll, previousReader }()
+	}
+	defer vm.beginRecordAccessPass()()
+	defer vm.beginCaseShareLookup()()
+	context.UserID = storage.ID(vm.currentUserID())
+	if len(query.ChildQueries) > 0 {
+		query.ApexChildRelationshipAPI = handle.Fields[queryChildAPIField].Text
+		defer vm.beginPartnerLeadReadPass()()
+		sharing.relationships(vm, &context, &contentDocumentLinkLookup{}, func(string) {})
+		context.AttachmentViewSourceVisible = func(object string, row storage.Record) bool {
+			return vm.attachmentViewSourceVisible(object, row, vm.currentUserID())
+		}
+	}
+	if access, ok := handleRecordAccess(handle.Fields[queryRecordAccessField].Text); ok {
+		defer vm.beginPartnerLeadReadPass()()
+		access.answer(vm, &context, openedOrderAccess(handle.Fields[queryOrderAccessField].Text))
+	}
+	querySource = vm.orgWithStandardOwnerShares(querySource, query.Object)
+	querySource = vm.orgWithRecordFeed(querySource, query.Object, &sharing)
 	querySource = vm.orgWithChildRecordFeeds(querySource, query.Object, query.ChildQueries)
 	executionOrg := *querySource
-	if namespace := handle.Fields["__queryNamespace"]; namespace.Kind == ValueString {
-		executionOrg.Namespace = namespace.Text
+	executionOrg.EarlierChildNames = !vm.newRefusals()
+	if !vm.newRefusals() {
+		executionOrg.Metadata.DeclaredPackages = nil
 	}
+	if namespace := handle.Fields["__queryNamespace"]; namespace.Kind == ValueString {
+		executionOrg = executionOrg.InNamespace(namespace.Text)
+	}
+	context.ParentVisible = sharing.parents(vm, &executionOrg, query, &contentDocumentLinkLookup{}, func(string) {})
 	fetched, err := soql.ExecuteWithCacheAndContext(executionOrg, query, vm.soqlExecutionCacheForOrg(querySource), context)
 	if err != nil {
 		return Null, err
@@ -849,6 +1020,9 @@ func (vm *VM) databaseQueryHandlePage(handle Value, snapshots []Value) (Value, e
 		row := convertRecord(record)
 		vm.applySOQLRecordProjection(&row, record, query, &executionOrg, childParentProjection{}, &plans)
 		vm.hydrateQueriedRecordTypeRelationships(row)
+		if context.ParentVisible != nil {
+			vm.markHiddenParents(row, record)
+		}
 		page.SetList(append(page.Coll.GetList(), row))
 	}
 	return page, nil
@@ -898,7 +1072,7 @@ func (vm *VM) callQueryLocatorIterator(receiver Value, method string, args []Val
 		written()
 		mutated = true
 	}
-	value, updated, advanced, handled, err := callIteratorMember(receiver, method, args)
+	value, updated, advanced, handled, err := vm.callIteratorMember(receiver, method, args)
 	return value, updated, mutated || advanced, handled, err
 }
 

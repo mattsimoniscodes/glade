@@ -2,12 +2,15 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/glade-sh/glade/internal/dbmanager"
+	"github.com/glade-sh/glade/internal/storage"
+	"github.com/glade-sh/glade/internal/vm"
 )
 
 func (s *Server) handleDBManagerShell(w http.ResponseWriter, r *http.Request, parts []string) {
@@ -39,13 +42,47 @@ func (s *Server) serveDBManagerAsset(w http.ResponseWriter, name, contentType st
 		writeSalesforceError(w, errUnknownEndpoint, "DB manager asset not found")
 		return
 	}
+	if name == "web/index.html" {
+		data = []byte(strings.Replace(string(data), "__DB_GENERATION__", strconv.FormatUint(s.dbGeneration, 10), 1))
+	}
 	w.Header().Set("Content-Type", contentType)
 	setDevNoStore(w)
 	_, _ = w.Write(data)
 }
 
+func restrictDBCapabilities(a *vm.DataAccess, name string, c *dbmanager.ObjectCapabilities) {
+	c.Createable = c.Createable && a.Object(name, "isCreateable")
+	c.Updateable = c.Updateable && a.Object(name, "isUpdateable")
+	c.Deletable = c.Deletable && a.Object(name, "isDeletable")
+	c.Undeletable = c.Undeletable && c.Updateable
+}
+
+func readManager(org *storage.OrgState, a *vm.DataAccess) dbmanager.Manager {
+	m := dbmanager.New(org)
+	if a == nil {
+		return m
+	}
+	return m.WithReadAccess(a, func(name string, obj storage.ObjectState) storage.ObjectDefinition {
+		return readableSchema(a, name, obj).Definition
+	})
+}
+
 func (s *Server) handleDBManagerAPI(w http.ResponseWriter, r *http.Request, parts []string) {
+	// The shell pins one generation, which lasts until the org is replaced. A
+	// late refresh must not attach a replacement database to controls still
+	// showing old record IDs.
+	supplied := r.Header.Get("X-Glade-DB-Generation")
+	browserWrite := r.Method != http.MethodGet && (s.RequireDBGeneration || r.Header.Get("Sec-Fetch-Mode") != "" || r.Header.Get("Origin") != "" || r.Referer() != "")
+	if (supplied != "" || browserWrite) && supplied != strconv.FormatUint(s.dbGeneration, 10) {
+		writeJSON(w, http.StatusConflict, []salesforceError{{ErrorCode: "STALE_DATABASE", Message: "The database was replaced. Nothing was saved. Reload this page to go on, but copy what you typed first."}})
+		return
+	}
+	var a *vm.DataAccess
 	manager := dbmanager.New(s.Org)
+	if r.Method == http.MethodGet {
+		a = s.dataAccess(r)
+		manager = readManager(s.Org, a)
+	}
 	switch {
 	case len(parts) == 0:
 		if r.Method != http.MethodGet {
@@ -64,7 +101,14 @@ func (s *Server) handleDBManagerAPI(w http.ResponseWriter, r *http.Request, part
 			writeMethodNotAllowed(w, http.MethodGet)
 			return
 		}
-		writeJSON(w, http.StatusOK, manager.ListObjects(dbmanager.ListObjectsOptions{Query: r.URL.Query().Get("q")}))
+		list := manager.ListObjects(dbmanager.ListObjectsOptions{Query: r.URL.Query().Get("q")})
+		if a != nil {
+			for i := range list.Objects {
+				obj := &list.Objects[i]
+				restrictDBCapabilities(a, obj.Name, &obj.Capabilities)
+			}
+		}
+		writeJSON(w, http.StatusOK, list)
 	case len(parts) == 2 && parts[0] == "objects":
 		if r.Method != http.MethodGet {
 			writeMethodNotAllowed(w, http.MethodGet)
@@ -75,17 +119,20 @@ func (s *Server) handleDBManagerAPI(w http.ResponseWriter, r *http.Request, part
 			writeSalesforceError(w, errUnknownObject, err.Error())
 			return
 		}
+		if a != nil {
+			restrictDBCapabilities(a, detail.Name, &detail.Capabilities)
+		}
 		writeJSON(w, http.StatusOK, detail)
 	case len(parts) == 3 && parts[0] == "objects" && parts[2] == "records":
-		s.handleDBManagerRecords(w, r, parts[1])
+		s.handleDBManagerRecords(w, r, manager, parts[1])
 	case len(parts) == 4 && parts[0] == "objects" && parts[2] == "records":
-		s.handleDBManagerRecord(w, r, parts[1], parts[3])
+		s.handleDBManagerRecord(w, r, manager, parts[1], parts[3])
 	case len(parts) == 5 && parts[0] == "objects" && parts[2] == "records" && parts[4] == "undelete":
 		if r.Method != http.MethodPost {
 			writeMethodNotAllowed(w, http.MethodPost)
 			return
 		}
-		s.handleDBManagerMutation(w, func(m dbmanager.Manager) dbmanager.MutationResult {
+		s.handleDBManagerMutation(w, r, func(m dbmanager.Manager) dbmanager.MutationResult {
 			return m.UndeleteRecord(parts[1], parts[3])
 		})
 	case len(parts) == 1 && parts[0] == "lookup":
@@ -109,8 +156,7 @@ func (s *Server) handleDBManagerAPI(w http.ResponseWriter, r *http.Request, part
 	}
 }
 
-func (s *Server) handleDBManagerRecords(w http.ResponseWriter, r *http.Request, objectName string) {
-	manager := dbmanager.New(s.Org)
+func (s *Server) handleDBManagerRecords(w http.ResponseWriter, r *http.Request, manager dbmanager.Manager, objectName string) {
 	switch r.Method {
 	case http.MethodGet:
 		records, err := manager.ListRecords(objectName, dbmanager.ListRecordsOptions{
@@ -136,7 +182,7 @@ func (s *Server) handleDBManagerRecords(w http.ResponseWriter, r *http.Request, 
 			writeSalesforceError(w, errMalformedJSON, err.Error())
 			return
 		}
-		s.handleDBManagerMutation(w, func(m dbmanager.Manager) dbmanager.MutationResult {
+		s.handleDBManagerMutation(w, r, func(m dbmanager.Manager) dbmanager.MutationResult {
 			return m.CreateRecord(objectName, payload)
 		})
 	default:
@@ -144,8 +190,7 @@ func (s *Server) handleDBManagerRecords(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
-func (s *Server) handleDBManagerRecord(w http.ResponseWriter, r *http.Request, objectName, id string) {
-	manager := dbmanager.New(s.Org)
+func (s *Server) handleDBManagerRecord(w http.ResponseWriter, r *http.Request, manager dbmanager.Manager, objectName, id string) {
 	switch r.Method {
 	case http.MethodGet:
 		record, err := manager.RecordDetail(objectName, id)
@@ -166,11 +211,17 @@ func (s *Server) handleDBManagerRecord(w http.ResponseWriter, r *http.Request, o
 			writeSalesforceError(w, errMalformedJSON, err.Error())
 			return
 		}
-		s.handleDBManagerMutation(w, func(m dbmanager.Manager) dbmanager.MutationResult {
+		if s.refuseChangedRecord(w, r, objectName, id) {
+			return
+		}
+		s.handleDBManagerMutation(w, r, func(m dbmanager.Manager) dbmanager.MutationResult {
 			return m.UpdateRecord(objectName, id, payload)
 		})
 	case http.MethodDelete:
-		s.handleDBManagerMutation(w, func(m dbmanager.Manager) dbmanager.MutationResult {
+		if s.refuseChangedRecord(w, r, objectName, id) {
+			return
+		}
+		s.handleDBManagerMutation(w, r, func(m dbmanager.Manager) dbmanager.MutationResult {
 			return m.DeleteRecord(objectName, id)
 		})
 	default:
@@ -178,18 +229,53 @@ func (s *Server) handleDBManagerRecord(w http.ResponseWriter, r *http.Request, o
 	}
 }
 
-func (s *Server) handleDBManagerMutation(w http.ResponseWriter, mutate func(dbmanager.Manager) dbmanager.MutationResult) {
+// refuseChangedRecord answers a save from a form whose record was saved again
+// after the form was opened, by another process or by this one. The form sends
+// the version that it shows. A request without one says nothing about what its
+// sender has seen and is not checked.
+func (s *Server) refuseChangedRecord(w http.ResponseWriter, r *http.Request, objectName, id string) bool {
+	seen := r.Header.Get("X-Glade-Record-Version")
+	if seen == "" {
+		return false
+	}
+	record, err := readManager(s.Org, s.dataAccess(r)).RecordDetail(objectName, id)
+	if err != nil || record.Version == seen {
+		// The save itself reports a missing record.
+		return false
+	}
+	writeJSON(w, http.StatusConflict, []salesforceError{{ErrorCode: "RECORD_CHANGED", Message: "This record was changed after you opened it. Nothing was saved."}})
+	return true
+}
+
+func (s *Server) handleDBManagerMutation(w http.ResponseWriter, r *http.Request, mutate func(dbmanager.Manager) dbmanager.MutationResult) {
 	next := s.Org.Clone()
-	result := mutate(dbmanager.New(&next))
+	engine := s.wireDML(r, &next, s.dataAccess(r))
+	result := mutate(dbmanager.NewWithEngine(&next, engine))
 	if !result.Success {
 		writeDBManagerMutationFailure(w, result)
 		return
+	}
+	if n := next.LocalJobsSince(s.Org); n != 0 && s.JobsWait {
+		result.Notice = waitingJobsNotice(n)
 	}
 	if err := s.commitOrg(next); err != nil {
 		writeSalesforceError(w, errStoreFailure, err.Error())
 		return
 	}
+	if engine.Check != nil {
+		if a := s.dataAccess(r); a != nil {
+			result.Record, _ = readManager(s.Org, a).RecordDetail(result.Record.Object, result.ID)
+		}
+	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+// The other jobs of a save, such as futures, have run with it.
+func waitingJobsNotice(n int) string {
+	if n == 1 {
+		return "Saved. A trigger started a delayed Apex job. It waits in this database until glade server runs on it."
+	}
+	return fmt.Sprintf("Saved. Triggers started %d delayed Apex jobs. They wait in this database until glade server runs on it.", n)
 }
 
 func writeDBManagerMutationFailure(w http.ResponseWriter, result dbmanager.MutationResult) {

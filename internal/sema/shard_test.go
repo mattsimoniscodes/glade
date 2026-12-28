@@ -18,7 +18,7 @@ const (
 	shardTestPackage       = "github.com/glade-sh/glade/internal/sema"
 )
 
-func TestMain(m *testing.M) {
+func chunkOrigTestMain(m *testing.M) {
 	if err := testshard.Apply(shardSelectorEnv, shardDurationTablePath, shardTestPackage); err != nil {
 		fmt.Fprintf(os.Stderr, "sema: %v\n", err)
 		os.Exit(2)

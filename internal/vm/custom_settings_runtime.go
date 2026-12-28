@@ -50,7 +50,7 @@ func (vm *VM) hierarchyCustomSettingQueryDenied(objectName, permissionSetID stri
 			}
 		}
 	}
-	return true
+	return !vm.asked(false, objectName, "", "isAccessible")
 }
 
 func customDataArgsCacheKey(args []Value) string {

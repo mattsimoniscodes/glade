@@ -11,6 +11,8 @@ const sharingHiddenParentNullRuntime = "__glade_sharing_hidden_parent_null"
 // A private custom self-lookup's projected ancestors use their own record
 // access, independently of the leaf's share, as observed in native queries.
 // Only the returned projection is changed; lookup IDs and query inputs survive.
+// It hides the name of the parent too, which querySharing.parents shows on
+// every other route.
 func (vm *VM) applyPrivateSelfLookupSharing(value *Value, objectName, userID string) {
 	if vm == nil || vm.Org == nil || value == nil || value.Kind != ValueObject || userID == "" {
 		return

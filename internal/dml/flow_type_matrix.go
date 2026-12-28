@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/glade-sh/glade/internal/storage"
+	"github.com/glade-sh/glade/internal/tzdata"
 )
 
 func flowCapturedTransformVariable(frame *flowFrame, reference string) bool {
@@ -89,7 +90,7 @@ func flowLookupCollectionValuesEqual(field storage.Field, target, element storag
 		}
 		switch element.Kind {
 		case storage.ValueString:
-			return storageValuesEqual(field, target, element), true
+			return storage.FieldValuesEqual(field, target, element), true
 		case storage.ValueInteger, storage.ValueDecimal, storage.ValueBoolean:
 			var text string
 			switch element.Kind {
@@ -100,7 +101,7 @@ func flowLookupCollectionValuesEqual(field storage.Field, target, element storag
 			case storage.ValueBoolean:
 				text = strconv.FormatBool(element.Boolean)
 			}
-			return storageValuesEqual(field, target, storage.StringValue(text)), true
+			return storage.FieldValuesEqual(field, target, storage.StringValue(text)), true
 		default:
 			return false, false
 		}
@@ -130,7 +131,7 @@ func flowLookupCollectionValuesEqual(field storage.Field, target, element storag
 		if element.Kind != storage.ValueBoolean {
 			return false, false
 		}
-		return storageValuesEqual(field, target, element), true
+		return storage.FieldValuesEqual(field, target, element), true
 	case storage.FieldDate, storage.FieldDateTime:
 		// The captured populated Date and DateTime lists fault on these fields.
 		return false, false
@@ -198,7 +199,7 @@ func (e *Engine) flowTransformTargetValue(field storage.Field, value storage.Val
 			if !ok || user.Fields["TimeZoneSidKey"].String != "America/Los_Angeles" {
 				return storage.Value{}, false
 			}
-			zone, err := time.LoadLocation("America/Los_Angeles")
+			zone, err := tzdata.Load("America/Los_Angeles")
 			if err != nil {
 				return storage.Value{}, false
 			}

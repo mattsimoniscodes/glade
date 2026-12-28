@@ -8,13 +8,10 @@ import (
 	"github.com/glade-sh/glade/internal/flagparse"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"sort"
 	"strings"
-	"time"
 
-	"github.com/glade-sh/glade/internal/apextest"
 	"github.com/glade-sh/glade/internal/cliui"
 	"github.com/glade-sh/glade/internal/gladehome"
 	"github.com/glade-sh/glade/internal/lwc"
@@ -32,7 +29,7 @@ func runDevLWCWithOpenURL(ctx context.Context, args []string, w io.Writer, progr
 	return runDevLWCWithOpenURLAndListen(ctx, args, w, progressW, opener, net.Listen)
 }
 
-func runDevLWCWithOpenURLAndListen(ctx context.Context, args []string, w io.Writer, progressW io.Writer, opener func(string) error, listen func(string, string) (net.Listener, error)) error {
+func runDevLWCWithOpenURLAndListen(ctx context.Context, args []string, w io.Writer, progressW io.Writer, opener func(string) error, listen func(string, string) (net.Listener, error)) (runErr error) {
 	opts, err := parseDevLWCOptions(args)
 	if err != nil {
 		if errors.Is(err, errDevLWCHelp) {
@@ -59,36 +56,43 @@ func runDevLWCWithOpenURLAndListen(ctx context.Context, args []string, w io.Writ
 		return err
 	}
 	p := state.source.Project
-	org := apextest.OrgFromIndex(state.index)
-	var store *storage.SQLiteStore
+	reloader := newDevReloader("glade dev lwc", "LWC", opts.root, state)
+	var handler *server.RestartingServer
 	if opts.dbPath != "" {
+		reloader.dbPath, reloader.warn = opts.dbPath, newDBWarner(progressW)
 		renderer.Render(cliui.Event{Kind: cliui.EventPhaseTick, Phase: "dev lwc", Label: "Loading local database", Current: 3, Total: 6})
-		loadedStore, loadedOrg, err := openDBStore(w, opts.dbPath, p.Root)
-		if err != nil {
-			renderer.Finish(cliui.Result{OK: false, Label: "dev lwc failed"})
-			return err
-		}
-		defer loadedStore.Close()
-		store = loadedStore
-		org = loadedOrg
+		loaded := &state
+		handler, err = server.NewRestartingServer(func() (*server.Server, error) {
+			state := loaded
+			loaded = nil
+			if state == nil {
+				again, err := loadDevProject(opts.root, loadProjectIndex)
+				if err != nil {
+					return nil, err
+				}
+				state = &again
+			}
+			return startDevLWCDBServer(w, opts, state, reloader.warn)
+		})
 	} else {
 		renderer.Render(cliui.Event{Kind: cliui.EventPhaseTick, Phase: "dev lwc", Label: "Applying data fixtures", Current: 3, Total: 6})
-		if err := applyDevLWCProjectDataFixtures(p.Root, &org); err != nil {
-			renderer.Finish(cliui.Result{OK: false, Label: "dev lwc failed"})
-			return err
+		org := devMemoryOrg(state.index)
+		reloader.keepsMemory(org)
+		err = applyDevLWCProjectDataFixtures(p.Root, &org)
+		if err == nil {
+			handler, err = server.NewRestartingServer(func() (*server.Server, error) {
+				srv := server.NewWithSource(&org, state.source)
+				configurePreviewServer(srv, opts.publicDemo)
+				srv.SetProjectRuntime(state.index, state.runtime, state.runtimeErr)
+				return srv, nil
+			})
 		}
 	}
-	// Creating a server changes the org and stages saved classes in the project,
-	// so create only the one that runs.
-	var handler *server.Server
-	if store != nil {
-		handler = server.NewWithStoreAndSource(&org, store, state.source)
-	} else {
-		handler = server.NewWithSource(&org, state.source)
+	if err != nil {
+		renderer.Finish(cliui.Result{OK: false, Label: "dev lwc failed"})
+		return err
 	}
-	configurePreviewServer(handler, opts.publicDemo)
-	defer handler.Close()
-	handler.SetProjectRuntime(state.index, state.runtime, state.runtimeErr)
+	defer func() { runErr = errors.Join(runErr, handler.Close()) }()
 	if root, err := gladehome.EnsureRoot(); err != nil {
 		renderer.Render(cliui.Event{Kind: cliui.EventWarn, Phase: "dev lwc", Label: "LWC toolchain unavailable", Detail: err.Error()})
 	} else {
@@ -132,7 +136,7 @@ func runDevLWCWithOpenURLAndListen(ctx context.Context, args []string, w io.Writ
 			return err
 		}
 	}
-	httpServer := &http.Server{Addr: opts.addr, Handler: server.GuardHTTPAuthorityWithOptions(handler, actualAddr, owner.options, opts.addr), ReadHeaderTimeout: localHTTPReadHeaderTimeout, ReadTimeout: localHTTPReadTimeout}
+	guarded := server.GuardHTTPAuthorityWithOptions(handler, actualAddr, owner.options, opts.addr)
 	_, nodeErr := gladehome.NodeExecutable()
 	shell, finished := "Shell ready", "dev lwc ready"
 	if nodeErr != nil {
@@ -145,19 +149,19 @@ func runDevLWCWithOpenURLAndListen(ctx context.Context, args []string, w io.Writ
 		fmt.Fprintf(w, "LWC previews cannot compile: %v\n", nodeErr)
 	}
 	owner.print(w)
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_ = httpServer.Shutdown(shutdownCtx)
-	}()
-	go runDevLWCReload(ctx, opts.root, handler, progressW)
-	return normalizeDevVFServeError(httpServer.Serve(listener))
+
+	if opts.dbPath != "" {
+		defer startLocalJobs(w, handler, opts.noJobs)()
+	}
+	reloader.stale = reloader.warn.warned()
+	go reloader.run(ctx, handler, progressW)
+	return serveHTTPWithListener(ctx, listener, guarded)
 }
 
 var errDevLWCHelp = errors.New("dev lwc help requested")
 
 type devLWCOptions struct {
+	noJobs       bool
 	publicDemo   bool
 	addr         string
 	root         string
@@ -205,6 +209,8 @@ func parseDevLWCOptions(args []string) (devLWCOptions, error) {
 				return opts, err
 			}
 			opts.addr = "127.0.0.1:" + value
+		case "--no-jobs":
+			opts.noJobs = true
 		case "--allow-public-demo":
 			opts.publicDemo = true
 		case "--addr":
@@ -511,8 +517,18 @@ func applyDevLWCProjectDataFixtures(root string, org *storage.OrgState) error {
 	return applyDevVFProjectDataFixtures(root, org)
 }
 
-func runDevLWCReload(ctx context.Context, root string, srv *server.Server, w io.Writer) {
-	runDevReload(ctx, root, srv, w, "LWC")
+// startDevLWCDBServer opens the database of a loaded project and creates its
+// server.
+func startDevLWCDBServer(w io.Writer, opts devLWCOptions, state *devProjectState, warn *dbWarner) (*server.Server, error) {
+	store, org, err := openDBStoreWith(w, opts.dbPath, state.source.Project.Root, dbOpenOptions{warn: warn})
+	if err != nil {
+		return nil, err
+	}
+	srv := server.NewWithStoreAndSource(&org, store, state.source)
+	srv.OnClose = store.Close
+	configurePreviewServer(srv, opts.publicDemo)
+	srv.SetProjectRuntime(state.index, state.runtime, state.runtimeErr)
+	return srv, nil
 }
 
 func printDevLWCStartupSummary(w io.Writer, addr string, p project.Project, selection devLWCSelection) {
@@ -530,7 +546,7 @@ func printDevLWCStartupSummary(w io.Writer, addr string, p project.Project, sele
 	}
 	routes := devLWCPreviewRoutes(p)
 	printDevStartupList(w, "Routes", "route", routes, "Open /lwc for home or /lwc/builder for the page builder; use --ready-file or /lightning/local/context.json for the complete list.")
-	fmt.Fprintf(w, "Watching %s for lwc, flexipage, tab, Visualforce, Apex, and static resource changes.\n", p.Root)
+	fmt.Fprintf(w, "Watching %s for changes to source, metadata and glade.yml.\n", p.Root)
 }
 
 type devLWCReadyFile struct {
@@ -674,6 +690,7 @@ Listener and progress flags:
   --port <port>             Port on 127.0.0.1.
   --addr <host:port>        Bind address. Network-reachable binds require GLADE_SERVER_PUBLIC=1.
   --ready-file <path>       Write listener readiness details as JSON.
+  --no-jobs                 Leave delayed Apex jobs waiting in the database.
   --allow-public-demo       Allow access to a network-exposed disposable demo without a capability or issued credential.
   --progress                Show progress on stderr.
   --progress-json           Print NDJSON progress events to stderr.

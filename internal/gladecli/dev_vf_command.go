@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/glade-sh/glade/internal/apextest"
 	"github.com/glade-sh/glade/internal/cliui"
@@ -24,7 +23,6 @@ import (
 	"github.com/glade-sh/glade/internal/storage"
 	"github.com/glade-sh/glade/internal/typesys"
 	"github.com/glade-sh/glade/internal/vm"
-	"github.com/glade-sh/glade/internal/watch"
 )
 
 func runDevVF(ctx context.Context, args []string, w io.Writer, progressW io.Writer) error {
@@ -97,7 +95,9 @@ func runDevVFWithOpenURL(ctx context.Context, args []string, w io.Writer, progre
 		return err
 	}
 	p := state.source.Project
-	org := apextest.OrgFromIndex(state.index)
+	org := devMemoryOrg(state.index)
+	reloader := newDevReloader("glade dev vf", "Visualforce", root, state)
+	reloader.keepsMemory(org)
 	renderer.Render(cliui.Event{Kind: cliui.EventPhaseTick, Phase: "dev vf", Label: "Applying data fixtures", Current: 2, Total: 4})
 	if err := applyDevVFProjectDataFixtures(p.Root, &org); err != nil {
 		renderer.Finish(cliui.Result{OK: false, Label: "dev vf failed"})
@@ -146,19 +146,13 @@ func runDevVFWithOpenURL(ctx context.Context, args []string, w io.Writer, progre
 			return err
 		}
 	}
-	httpServer := &http.Server{Addr: addr, Handler: server.GuardHTTPAuthorityWithOptions(handler, actualAddr, owner.options, addr), ReadHeaderTimeout: localHTTPReadHeaderTimeout, ReadTimeout: localHTTPReadTimeout}
+	guarded := server.GuardHTTPAuthorityWithOptions(handler, actualAddr, owner.options, addr)
 	renderer.Render(cliui.Event{Kind: cliui.EventPhaseEnd, Phase: "dev vf", Label: "Server ready", Current: 4, Total: 4})
 	renderer.Finish(cliui.Result{OK: true, Label: "dev vf ready"})
 	printDevVFStartupSummary(w, actualAddr, p)
 	owner.print(w)
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_ = httpServer.Shutdown(shutdownCtx)
-	}()
-	go runDevVFReload(ctx, root, handler, progressW)
-	return normalizeDevVFServeError(httpServer.Serve(listener))
+	go reloader.run(ctx, handler, progressW)
+	return serveHTTPWithListener(ctx, listener, guarded)
 }
 
 func normalizeDevVFServeError(err error) error {
@@ -168,128 +162,11 @@ func normalizeDevVFServeError(err error) error {
 	return err
 }
 
-func runDevVFReload(ctx context.Context, root string, srv *server.Server, w io.Writer) {
-	runDevReload(ctx, root, srv, w, "Visualforce")
-}
-
-func runDevReload(ctx context.Context, root string, srv *server.Server, w io.Writer, label string) {
-	if w == nil {
-		w = io.Discard
-	}
-	label = strings.TrimSpace(label)
-	if label == "" {
-		label = "local"
-	}
-	cfg := watch.Config{Root: root}
-	previous, err := watch.CaptureSnapshot(root)
-	if err != nil {
-		fmt.Fprintf(w, "watch setup failed: %v\n", err)
-		return
-	}
-	watcher, _, err := watch.NewBackendWatcher(ctx, cfg, previous)
-	if err != nil {
-		fmt.Fprintf(w, "watch setup failed: %v\n", err)
-		return
-	}
-	defer watcher.Close()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case err := <-watcher.Errors():
-			if err != nil {
-				fmt.Fprintf(w, "watch error: %v\n", err)
-			}
-		case changes, ok := <-watcher.Changes():
-			if !ok {
-				return
-			}
-			relevant := false
-			for _, change := range changes {
-				path := strings.ToLower(filepath.ToSlash(change.Path))
-				if change.Kind == watch.FileKindApexMetadata || strings.HasSuffix(path, ".page") || strings.HasSuffix(path, ".component") || strings.HasSuffix(path, ".cls") ||
-					strings.Contains(path, "/aura/") || strings.Contains(path, "/lwc/") || strings.Contains(path, "/staticresources/") ||
-					strings.HasSuffix(path, ".app") || strings.HasSuffix(path, ".resource") || strings.HasSuffix(path, ".resource-meta.xml") {
-					relevant = true
-					break
-				}
-			}
-			if !relevant {
-				continue
-			}
-			runID := fmt.Sprintf("save-%d", time.Now().UnixNano())
-			started := time.Now()
-			changedFiles := devReloadChangedFiles(root, changes)
-			if srv != nil {
-				srv.RecordDevRun(server.DevRunEvent{
-					ID:           runID,
-					Status:       "running",
-					Label:        fmt.Sprintf("Saved %d file(s)", len(changedFiles)),
-					ChangedFiles: changedFiles,
-					StartedAt:    started.Format(time.RFC3339Nano),
-				})
-			}
-			recordReloadError := func(err error) {
-				if srv != nil && err != nil {
-					srv.RecordDevRun(server.DevRunEvent{
-						ID:         runID,
-						Status:     "error",
-						Error:      err.Error(),
-						DurationMS: int(time.Since(started).Milliseconds()),
-						FinishedAt: time.Now().Format(time.RFC3339Nano),
-					})
-				}
-			}
-			state, err := loadDevProject(root, loadProjectIndex)
-			if err == nil && srv != nil {
-				err = srv.ReloadProjectState(state.source, state.index, state.runtime, state.runtimeErr)
-				if err == nil {
-					err = state.runtimeErr
-				}
-			}
-			if err != nil {
-				recordReloadError(err)
-				fmt.Fprintf(w, "reload failed: %v\n", err)
-				continue
-			}
-			if srv != nil {
-				srv.RecordDevRun(server.DevRunEvent{
-					ID:         runID,
-					Status:     "success",
-					DurationMS: int(time.Since(started).Milliseconds()),
-					FinishedAt: time.Now().Format(time.RFC3339Nano),
-					Reload:     true,
-				})
-			}
-			fmt.Fprintf(w, "Reloaded %s project metadata (%d change(s)).\n", label, len(changes))
-		}
-	}
-}
-
-func devReloadChangedFiles(root string, changes []watch.Change) []string {
-	files := make([]string, 0, len(changes))
-	seen := map[string]bool{}
-	for _, change := range changes {
-		path := filepath.Clean(change.Path)
-		if rel, err := filepath.Rel(root, path); err == nil && !strings.HasPrefix(rel, "..") {
-			path = rel
-		}
-		path = filepath.ToSlash(path)
-		if path == "." || path == "" || seen[path] {
-			continue
-		}
-		seen[path] = true
-		files = append(files, path)
-	}
-	sort.Strings(files)
-	return files
-}
-
 func printDevVFStartupSummary(w io.Writer, addr string, p project.Project) {
 	fmt.Fprintf(w, "Visualforce dev server: http://%s\n", addr)
 	pages := server.VisualforcePageRoutes(p)
 	printDevStartupList(w, "Pages", "page", pages, "Use --ready-file for the complete list.")
-	fmt.Fprintf(w, "Watching %s for .page, .component, .cls, aura, lwc, and static resource changes.\n", p.Root)
+	fmt.Fprintf(w, "Watching %s for changes to source, metadata and glade.yml.\n", p.Root)
 }
 
 // devVFStartRoute is the page a browser opens first: the only page, or the
@@ -565,6 +442,9 @@ type devProjectState struct {
 	index      typesys.Index
 	runtime    *vm.VM
 	runtimeErr error
+	// refreshOrg brings the objects, fields and labels of the running org to
+	// this state. It is nil when only code changed.
+	refreshOrg server.ProjectOrgRefresh
 }
 
 // Retry the complete load once if a save crossed the index/runtime boundary.

@@ -18,7 +18,7 @@ func (e *Engine) flowLookupIDValuesEqual(definition storage.ObjectDefinition, fi
 			return leftID == flowAlternateRecordID(rightID)
 		}
 	}
-	return storageValuesEqual(field, left, right)
+	return storage.FieldValuesEqual(field, left, right)
 }
 
 // flowAlternateRecordID allows alternate-width matching only for a matching checksum.

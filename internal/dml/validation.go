@@ -95,13 +95,32 @@ func canonicalizeRecord(namespace string, definition storage.ObjectDefinition, o
 	return record, nil
 }
 
+// storedDateTimes gives the datetimes that a request sent as text the kind of
+// their field. The text stays as it was sent. The record has its own field map.
+func storedDateTimes(definition storage.ObjectDefinition, record storage.Record) {
+	for name, value := range record.Fields {
+		if value.Kind != storage.ValueString {
+			continue
+		}
+		if field := definition.Fields[name]; field.Type == storage.FieldDateTime {
+			record.Fields[name], _ = storage.FieldForm(field, value)
+		}
+	}
+}
+
 func normalizeStoredFieldValue(field storage.Field, value storage.Value) storage.Value {
 	if field.Type == storage.FieldDateTime && value.Kind == storage.ValueDateTime {
 		// DML persists whole seconds without rewriting the caller's SObject.
-		if parsed, err := time.Parse(time.RFC3339Nano, value.String); err == nil {
+		if parsed, ok := storage.ParseDateTime(value.String); ok {
 			value.String = parsed.UTC().Format(time.RFC3339)
 		}
 		return value
+	}
+	// The value gets the kind of its field, so that every reader finds one form.
+	// The text of a request's datetime waits for storedDateTimes: a second pass
+	// over the record would cut it to whole seconds.
+	if field.Type != storage.FieldDateTime {
+		value, _ = storage.FieldForm(field, value)
 	}
 	if value.Kind != storage.ValueString {
 		return value
@@ -380,6 +399,57 @@ func validateRestrictedPicklistField(record *storage.Record, fieldName string, f
 	return labeledRestrictedPicklistValueError(fieldName, field, value.String)
 }
 
+// liveChatEventTypes are the values of LiveChatTranscriptEvent.Type.
+//
+// NATIVE live_chat_event_types/org.tsv liveChatValues at API 50.0-68.0.
+const liveChatEventTypes = "Transfer,ChatRequest,Enqueue,PushAssignment,DeclineManual,DeclineTimeout,CancelNoAgent,CancelNoQueue,Accept,LeaveAgent,LeaveVisitor,EndAgent,EndVisitor,ChoiceRoute,Other,TransferRequest,TransferCancelled,AlertCriticalWaitChat,ClearCriticalWaitChat,TransferDeclined,FileTransferRequested,FileCanceledAgent,FileCanceledChasitor,FileTransferSuccess,FileTransferFailure,TransferredToButton,TransferToButtonFailed,ConferenceRequest,ConferenceRequestCanceled,ConferenceRequestDeclined,OperatorJoinedConference,OperatorLeftConference,CancelBlocked,AgentBlocked,CancelVisitor,FlagRaised,FlagLoweredAgent,FlagLoweredSupervisor,SensitiveDataAgent,SensitiveDataVisitor,SensitiveDataSupervisor,ChasitorIdleTimeout,ChasitorIdleTimeoutWarningTriggered,ChasitorIdleTimeoutWarningCleared,FileTransferToChasitor,ChatbotEstablished,ChatbotNotEstablished,TransferredToSbrSkill,Unassigned,TransferredToQueue,TransferredToBot,ChatbotEndChat,ChatResumedAfterTransfer,TransferToQueueFailed,TransferToBotFailed,ChatbotEndedChatByAction,TransferToSbrSkillFailed,ConnectionTimeout,ConnectionWarning"
+
+// liveChatStatuses are the values of LiveChatTranscript.Status with Live Agent
+// on. A plain org refuses another value the same way.
+//
+// NATIVE live_chat_event_types/status.tsv at API 50.0-68.0.
+const liveChatStatuses = "Missed,Completed,Dropped,Blocked,Waiting,InProgress"
+
+// capturedPicklists are the restricted standard picklists whose values the
+// catalog lacks.
+var capturedPicklists = map[materializedDMLObject]struct{ field, values string }{
+	liveChatEventObject:      {"Type", liveChatEventTypes},
+	liveChatTranscriptObject: {"Status", liveChatStatuses},
+}
+
+// validateCapturedPicklist refuses a value of a captured picklist that is not
+// in its list. No row covers code saved before API 50.
+func (e *Engine) validateCapturedPicklist(definition storage.ObjectDefinition, record storage.Record) error {
+	captured, ok := capturedPicklists[materializedDMLObject(definition.APIName)]
+	if !ok || e.EarlierRefusalsOnly {
+		return nil
+	}
+	for name, value := range record.Fields {
+		canonical, ok := storage.ResolveFieldName(definition, e.Org.Namespace, name)
+		if !ok || canonical != captured.field {
+			continue
+		}
+		return validateRestrictedPicklistField(&record, canonical, withCapturedPicklist(definition.APIName, canonical, definition.Fields[canonical]), value)
+	}
+	return nil
+}
+
+// withCapturedPicklist gives a standard picklist the restricted values that the
+// catalog lacks. Salesforce refuses another value before the rules of the
+// object, such as the need for Live Agent.
+func withCapturedPicklist(object, name string, field storage.Field) storage.Field {
+	captured, ok := capturedPicklists[materializedDMLObject(object)]
+	if !ok || name != captured.field {
+		return field
+	}
+	field.Type, field.RestrictedPicklist, field.RestrictedPicklistFromCatalog = storage.FieldPicklist, true, false
+	field.PicklistValues = nil
+	for value := range strings.SplitSeq(captured.values, ",") {
+		field.PicklistValues = append(field.PicklistValues, storage.PicklistValue{Value: value, Active: true})
+	}
+	return field
+}
+
 // labeledRestrictedPicklistValueError is the native message for a value
 // outside a restricted picklist (custom_address_fields P15/P19).
 func labeledRestrictedPicklistValueError(fieldName string, field storage.Field, value string) error {
@@ -472,25 +542,7 @@ func dmlRelationshipNameMatches(namespace, canonical, candidate string) bool {
 	if canonical == "" || candidate == "" {
 		return false
 	}
-	if canonical == candidate || strings.EqualFold(canonical, candidate) {
-		return true
-	}
-	strippedCanonical := canonical
-	strippedCandidate := candidate
-	if namespace != "" {
-		strippedCanonical = storage.StripNamespaceToken(namespace, canonical)
-		strippedCandidate = storage.StripNamespaceToken(namespace, candidate)
-	}
-	anyCanonical := storage.StripAnyNamespaceToken(canonical)
-	anyCandidate := storage.StripAnyNamespaceToken(candidate)
-	return anyCanonical == anyCandidate ||
-		strings.EqualFold(anyCanonical, anyCandidate) ||
-		canonical == strippedCandidate ||
-		strings.EqualFold(canonical, strippedCandidate) ||
-		strippedCanonical == candidate ||
-		strings.EqualFold(strippedCanonical, candidate) ||
-		strippedCanonical == strippedCandidate ||
-		strings.EqualFold(strippedCanonical, strippedCandidate)
+	return storage.MatchesAPIName(namespace, canonical, candidate)
 }
 
 func isSyntheticCustomDMLObject(name string) bool {
@@ -584,6 +636,27 @@ func InvalidEmailValue(value storage.Value) bool {
 	return at <= 0 || at == len(text)-1 || !strings.Contains(text[at+1:], ".")
 }
 
+// CapturedTextLength gives a standard text field the length that the
+// catalog lacks, so that a longer value is refused for its length before any
+// rule of its object.
+//
+// NATIVE insert_related_records/org.tsv wo.inactiveLongSubject and
+// longDescription, API 50.0-68.0.
+// earlier is set for Apex saved before API 50, which keeps the 0.5.4 answer:
+// no row has these limits there.
+func CapturedTextLength(object, name string, field storage.Field, earlier bool) storage.Field {
+	if earlier || field.Type != storage.FieldString || field.Length > 0 {
+		return field
+	}
+	switch {
+	case materializedDMLObject(object) == workOrderObject && name == "Subject":
+		field.Length = 255
+	case materializedDMLObject(object) == recommendationObject && name == "Description":
+		field.Length, field.DisplayType = 255, "TEXTAREA"
+	}
+	return field
+}
+
 func (e Engine) applyStringLengthRules(definition storage.ObjectDefinition, record *storage.Record, utf16ExternalID, raw bool) error {
 	if record == nil {
 		return nil
@@ -602,6 +675,7 @@ func (e Engine) applyStringLengthRules(definition storage.ObjectDefinition, reco
 			field.Length = 32000
 			field.DisplayType = "TEXTAREA"
 		}
+		field = CapturedTextLength(definition.APIName, canonical, field, e.EarlierRefusalsOnly)
 		// Textarea length limits
 		// apply independently of single-line whitespace normalization.
 		textArea := field.Type == storage.FieldString && strings.EqualFold(strings.TrimSpace(field.DisplayType), "TEXTAREA")
@@ -638,6 +712,19 @@ func (e Engine) applyStringLengthRules(definition storage.ObjectDefinition, reco
 		return dmlErrorf("STRING_TOO_LONG", []string{canonical}, "%s: data value too large: %s (max length=%d)", label, value.String, field.Length)
 	}
 	return nil
+}
+
+// TruncatedTextValue cuts a value that is too long for its field, as
+// allowFieldTruncation does: what storage trims goes first, so that the cut
+// takes no character that would have fitted. A value that fits once trimmed
+// stays as it is.
+func TruncatedTextValue(field storage.Field, value storage.Value) (storage.Value, bool) {
+	stored := normalizeStoredFieldValue(field, value)
+	if stored.Kind != storage.ValueString || utf8.RuneCountInString(stored.String) <= field.Length {
+		return value, false
+	}
+	stored.String = truncateRunes(stored.String, field.Length)
+	return stored, true
 }
 
 // apexTextPrefix clips valid UTF-8 at its UTF-16 width and replaces a split pair.
@@ -918,6 +1005,16 @@ const (
 )
 
 func (e *Engine) validateRequiredInsert(definition storage.ObjectDefinition, record storage.Record, duplicateReportSet bool) error {
+	// NATIVE default_writes/org.tsv:6,11,16,21 istest 50.0,62.0,67.0,68.0
+	if materializedDMLObject(definition.APIName) == "Workload" && !e.EarlierRefusalsOnly {
+		if err := missingStandardInsertFields(record, "Name", "StartDateTime", "EndDateTime"); err != nil {
+			return err
+		}
+	}
+	// NATIVE template_folders/org.tsv:2-5 istest 50.0,62.0,67.0,68.0
+	if materializedDMLObject(definition.APIName) == "EmailTemplate" && !e.EarlierRefusalsOnly && missingInsertField(record, "FolderId") {
+		return dmlErrorf("INVALID_CROSS_REFERENCE_KEY", nil, "invalid cross reference id")
+	}
 	if materializedDMLObject(definition.APIName) == feedItemObject && e.SavedApexTest &&
 		(apexversion.Range{Since: 50, Until: 69}).Allows(e.ApexSourceVersion) && e.Org.HasFeature(project.PlainDeveloperObjectShape) &&
 		missingInsertField(record, "Body") {
@@ -1705,7 +1802,7 @@ func stripUnchangedNonUpdateableFields(definition storage.ObjectDefinition, name
 			delete(record.Fields, field)
 			continue
 		}
-		if ok && storageValuesEqual(fieldDef, value, existingValue) {
+		if ok && storage.FieldValuesEqual(fieldDef, value, existingValue) {
 			delete(record.Fields, field)
 		}
 	}
@@ -2007,6 +2104,11 @@ func (e *Engine) validateReferencesWithLoadedView(definition storage.ObjectDefin
 			return bareCrossReferenceError()
 		}
 		if !found && !update && !isPolymorphicReference(definition, name) {
+			if operation == referenceValidationInsert {
+				if err := e.validateRESTLookupID(definition, name, field, id); err != nil {
+					return err
+				}
+			}
 			if requiresSelfLookupInsertTarget(definition, field, id) {
 				return inaccessibleLookupIDError(id)
 			}
@@ -2119,9 +2221,9 @@ func (e *Engine) validateUnmatchedLookupInsertTarget(definition storage.ObjectDe
 		return nil
 	}
 	if e.Options.ValidateLookupInsertIDs && customChild && strings.HasPrefix(string(id), parent.KeyPrefix) {
-		// Salesforce's seventh ID character is reserved. The preceding
-		// three characters can contain a server identifier.
-		invalid := storage.ValidateID(id) != nil || id[6] != '0'
+		// Salesforce's sixth Id character is reserved and zero. The two
+		// before it can name a server.
+		invalid := storage.ValidateID(id) != nil || id[5] != '0'
 		if invalid {
 			return dmlErrorf("MALFORMED_ID", []string{name}, "%s: id value of incorrect type: %s", name, id)
 		}
@@ -2292,6 +2394,14 @@ func (e *Engine) referenceExistsInAnyObject(id storage.ID) bool {
 	return false
 }
 
+// Insert keys checked by Salesforce independently of the field's describe
+// flags. Keep these in the regular index so failed saves never claim a key.
+// NATIVE default_writes/org.tsv:4-5,9-10,14-15,19-20 istest 50.0,62.0,67.0,68.0
+var standardInsertKeys = map[materializedDMLObject]string{
+	"EmailTemplate":       "DeveloperName",
+	serviceResourceObject: "RelatedRecordId",
+}
+
 func (e *Engine) validateUnique(objectName string, definition storage.ObjectDefinition, record storage.Record, currentID storage.ID) error {
 	uniqueFields := e.uniqueFieldNames(objectName, definition)
 	if len(uniqueFields) == 0 || materializedDMLObject(objectName) == bundlePolicyObject { // validateBundlePolicyUnique
@@ -2299,9 +2409,19 @@ func (e *Engine) validateUnique(objectName string, definition storage.ObjectDefi
 	}
 	for _, fieldName := range uniqueFields {
 		field := definition.Fields[fieldName]
+		if currentID != "" && !field.Unique {
+			continue
+		}
 		value, ok := record.Fields[fieldName]
 		if !ok || value.Kind == storage.ValueNull {
 			continue
+		}
+		if currentID != "" {
+			// Two records of an older version can share the value. Each stays
+			// editable as long as it keeps it.
+			if old, ok := e.Org.Objects[objectName].Records[currentID].Fields[fieldName]; ok && storage.FieldValuesEqual(field, old, value) {
+				continue
+			}
 		}
 		index := e.uniqueIndexForField(objectName, definition, fieldName)
 		for _, key := range uniqueValueKeys(field, value) {
@@ -2316,6 +2436,9 @@ func (e *Engine) validateUnique(objectName string, definition storage.ObjectDefi
 				conflicts = append(conflicts, id)
 			}
 			if len(conflicts) > 0 {
+				if currentID == "" && objectName == "EmailTemplate" && fieldName == "DeveloperName" {
+					return dmlErrorf("DUPLICATE_DEVELOPER_NAME", []string{fieldName}, "This Template Unique Name already exists or has been previously used.  Please choose a different name.")
+				}
 				sort.Slice(conflicts, func(i, j int) bool { return conflicts[i].String() < conflicts[j].String() })
 				return dmlErrorf("DUPLICATE_VALUE", nil, "duplicate value found: %s duplicates value on record with id: %s", fieldName, conflicts[0])
 			}
@@ -2328,6 +2451,8 @@ type uniqueBatchContext struct {
 	finalKeys map[string]map[storage.ID]map[string]bool
 }
 
+// Compute the keys of this run after before-save automation has edited them.
+// NATIVE mixed_run_checks/org.tsv:4 and mixed_key_exchange/org.tsv:2-3.
 func (e *Engine) beginUniqueBatchContext(records []storage.Record) func() {
 	if e == nil || !e.Options.AllowBatchUniqueValueSwap || len(records) < 2 {
 		return func() {}
@@ -2506,6 +2631,17 @@ func addUniqueIndexValue(index map[string]map[storage.ID]bool, field storage.Fie
 }
 
 func uniqueValueKeys(field storage.Field, value storage.Value) []string {
+	// Match reference lookup for both ID and string inputs. Text keys
+	// keep their full value and the field's case policy.
+	// NATIVE partial_insert_neighbors/org.tsv:2-5 resources, reverseResources.
+	if field.Type == storage.FieldReference || field.Type == storage.FieldID {
+		if id := idFromStorageValue(value); len(id) == 15 || len(id) == 18 {
+			return []string{"id:" + string(storage.IDIdentityKey(id))}
+		}
+	}
+	if number, ok := storage.NumberKey(value); ok {
+		return []string{"number:" + number}
+	}
 	switch value.Kind {
 	case storage.ValueString:
 		keys := []string{"text:" + value.String}
@@ -2521,8 +2657,6 @@ func uniqueValueKeys(field storage.Field, value storage.Value) []string {
 		return []string{string(value.Kind) + ":" + value.String}
 	case storage.ValueDecimal:
 		return []string{"decimal:" + value.Decimal}
-	case storage.ValueInteger:
-		return []string{"integer:" + strconv.FormatInt(value.Integer, 10)}
 	case storage.ValueBoolean:
 		return []string{"boolean:" + strconv.FormatBool(value.Boolean)}
 	default:
@@ -2568,7 +2702,7 @@ func (e *Engine) validationRuleError(rule storage.ValidationRule, definition sto
 		}
 		fields = []string{field}
 	}
-	return dmlErrorf("FIELD_CUSTOM_VALIDATION_EXCEPTION", fields, "%s", message)
+	return dmlError{code: "FIELD_CUSTOM_VALIDATION_EXCEPTION", fields: fields, message: message, retryPartialTriggers: !isNew && !ownRollups}
 }
 
 func validationRuleErrorMessage(message string) string {

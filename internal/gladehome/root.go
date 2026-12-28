@@ -85,6 +85,11 @@ func findActiveToolchainRoot() (string, string, error) {
 	if root, ok := explicitToolchainRoot(); ok {
 		return root, "ok (explicit)", nil
 	}
+	if root, ok, err := activePackagedRoot(); err != nil {
+		return "", "", err
+	} else if ok {
+		return root, "ok (packaged)", nil
+	}
 	if root, ok := userShareRoot(); ok {
 		return root, "ok (global)", nil
 	}
@@ -121,6 +126,9 @@ func EnsureRootContext(ctx context.Context) (string, error) {
 		if err == nil {
 			defer release()
 		}
+		return root, err
+	}
+	if root, ok, err := activePackagedRoot(); err != nil || ok {
 		return root, err
 	}
 	if err := requireManagedShare(); err != nil {

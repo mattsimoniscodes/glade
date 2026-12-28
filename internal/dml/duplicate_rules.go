@@ -745,7 +745,9 @@ func activeDuplicateRules(org *storage.OrgState, object, subtype string, default
 			rules = append(rules, rule)
 		}
 	}
-	sort.SliceStable(rules, func(i, j int) bool { return rules[i].SortOrder < rules[j].SortOrder })
+	if len(rules) > 1 {
+		sort.SliceStable(rules, func(i, j int) bool { return rules[i].SortOrder < rules[j].SortOrder })
+	}
 	return rules
 }
 
@@ -1035,12 +1037,12 @@ func customFuzzyFieldsChanged(rule storage.DuplicateRule, record storage.Record,
 		if matchBlanks {
 			// Native SGATE_mb/SGATE_mbBlank: an Exact MatchBlanks item runs
 			// the rule when its value changes, including a change to blank.
-			if duplicateBlank(before, beforeOK) != duplicateBlank(after, ok) || (!duplicateBlank(after, ok) && !storageValuesEqual(storage.Field{}, before, after)) {
+			if duplicateBlank(before, beforeOK) != duplicateBlank(after, ok) || (!duplicateBlank(after, ok) && !storage.FieldValuesEqual(storage.Field{}, before, after)) {
 				changed = true
 			}
 			continue
 		}
-		if !duplicateBlank(after, ok) && !storageValuesEqual(storage.Field{}, before, after) {
+		if !duplicateBlank(after, ok) && !storage.FieldValuesEqual(storage.Field{}, before, after) {
 			changed = true
 		}
 	}
@@ -1060,7 +1062,7 @@ func upsertExactMatchChanged(rule storage.DuplicateRule, record storage.Record, 
 	if duplicateBlank(before, beforeOK) {
 		return false
 	}
-	return beforeOK != afterOK || !storageValuesEqual(storage.Field{}, before, after)
+	return beforeOK != afterOK || !storage.FieldValuesEqual(storage.Field{}, before, after)
 }
 
 // The upsert captures cover one nonblank Contact Email exact match, not

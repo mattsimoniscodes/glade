@@ -115,7 +115,7 @@ func standardRESTRecordField(record storage.Record, objectName string, id storag
 		return value
 	}
 	if value, ok := record.GetField(name); ok {
-		return storageValueJSON(value)
+		return restRecordValueJSON(value)
 	}
 	if record.HasExplicitNull(name) {
 		return nil

@@ -3,6 +3,7 @@ package dml
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strconv"
@@ -29,6 +30,9 @@ type ProcessFailure struct {
 	Failed map[storage.ID]bool
 	// RowResults holds distinct errors when captured interviews fail together.
 	RowResults map[storage.ID]Result
+	// refused names the verb of a Flow element whose target's trigger refused
+	// the row, until the record-triggered flow words the failure.
+	refused string
 }
 
 type capturedCaseMissingOwnerError struct{}
@@ -89,6 +93,14 @@ func (e *Engine) CreatedAutomationIDs(ids []storage.ID) map[storage.ID]bool {
 	return created
 }
 
+// CreatedWorkflowRecords keeps the creation events for the later flow phase.
+func (e *Engine) CreatedWorkflowRecords(records []storage.Record) map[storage.ID]bool {
+	if len(e.pendingCreatedAutomation) == 0 {
+		return nil
+	}
+	return e.CreatedAutomationIDs(recordIDs(records))
+}
+
 func (e *Engine) RestoreCreatedAutomation(created map[storage.ID]bool) {
 	for id := range created {
 		if e.pendingCreatedAutomation == nil {
@@ -117,7 +129,17 @@ func (e *Engine) ApplyWorkflowPhase(objectName string, id storage.ID) (bool, err
 	}
 	// A field update that leaves every value as it was refires no trigger
 	// (ord, seq upd rows).
-	return !reflect.DeepEqual(before, e.storedRecordFields(objectName, id)), nil
+	return !sameStoredFields(before, e.storedRecordFields(objectName, id)), nil
+}
+
+// sameStoredFields compares numbers by value: 1 and 1.00 are the same.
+func sameStoredFields(before, after map[string]storage.Value) bool {
+	number := func(value storage.Value) bool {
+		return value.Kind == storage.ValueInteger || value.Kind == storage.ValueDecimal
+	}
+	return maps.EqualFunc(before, after, func(a, b storage.Value) bool {
+		return reflect.DeepEqual(a, b) || number(a) && number(b) && summaryValuesEqual(a, b)
+	})
 }
 
 func (e *Engine) storedRecordFields(objectName string, id storage.ID) map[string]storage.Value {
@@ -156,7 +178,7 @@ func (e *Engine) ApplyAfterSaveFlowPhase(objectName string, records []storage.Re
 			snapshots := make([]storage.Record, len(records))
 			for i, record := range records {
 				if _, stored, found := storage.LookupRecordByID(object.Records, record.ID); found {
-					snapshots[i] = stored.Clone()
+					snapshots[i] = e.automationRecord(objectName, stored)
 					snapshots[i].Object = objectName
 					if snapshots[i].System.OwnerID != "" {
 						if snapshots[i].Fields == nil {
@@ -194,7 +216,7 @@ func (e *Engine) ApplyAfterSaveFlowPhase(objectName string, records []storage.Re
 		snapshots := make([]storage.Record, len(records))
 		for i, record := range records {
 			if _, stored, found := storage.LookupRecordByID(object.Records, record.ID); found {
-				snapshots[i] = stored.Clone()
+				snapshots[i] = e.automationRecord(objectName, stored)
 				snapshots[i].Object = objectName
 			}
 		}
@@ -222,7 +244,7 @@ func (e *Engine) ApplyAfterSaveFlowPhase(objectName string, records []storage.Re
 				snapshots := make([]storage.Record, len(records))
 				for i, record := range records {
 					if _, stored, found := storage.LookupRecordByID(object.Records, record.ID); found {
-						snapshots[i] = stored.Clone()
+						snapshots[i] = e.automationRecord(objectName, stored)
 						snapshots[i].Object = objectName
 					}
 				}
@@ -291,11 +313,15 @@ func (e *Engine) ApplyAfterSaveFlowPhase(objectName string, records []storage.Re
 			return e.runFlowActionBatch(rules[0], action, objectName, object.Definition, records, previous, after)
 		}
 	}
+	var refusals ProcessFailure
 	for i, input := range records {
 		restore := e.beginCreatedAutomation(input.ID)
 		updated, err := e.applyFlowFieldUpdates(objectName, input.ID)
 		restore()
 		if err != nil {
+			if refusals.CollectFlowCustomError(input.ID, err) {
+				continue
+			}
 			return err
 		}
 		if after != nil {
@@ -303,6 +329,9 @@ func (e *Engine) ApplyAfterSaveFlowPhase(objectName string, records []storage.Re
 				return err
 			}
 		}
+	}
+	if len(refusals.Failed) > 0 {
+		return &refusals
 	}
 	return nil
 }
@@ -386,7 +415,7 @@ func (e *Engine) runProcess(rule storage.FlowRule, objectName string, records []
 		if !found || stored.System.IsDeleted {
 			continue
 		}
-		record := stored.Clone()
+		record := e.automationRecord(objectName, stored)
 		record.Object = objectName
 		if record.Fields == nil {
 			record.Fields = make(map[string]storage.Value)
@@ -626,7 +655,7 @@ func (e *Engine) refreshProcessInterview(objectName string, interview *processIn
 		interview.frame, interview.stack, interview.waiting = nil, nil, false
 		return
 	}
-	record := stored.Clone()
+	record := e.automationRecord(objectName, stored)
 	record.Object = objectName
 	if record.Fields == nil {
 		record.Fields = make(map[string]storage.Value)
@@ -1008,6 +1037,10 @@ type processTarget struct {
 	sources []storage.ID
 }
 
+func sameFlowEdits(a, b storage.Record) bool {
+	return reflect.DeepEqual(a.Fields, b.Fields) && reflect.DeepEqual(a.ExplicitNulls, b.ExplicitNulls)
+}
+
 // placeProcessTarget batches an element's targets (mergep and sibmerge rows). A
 // target with the same values as any earlier entry saves once. A new value
 // for a target saves in a later DML, after its earlier values. A new target
@@ -1021,7 +1054,7 @@ func placeProcessTarget(batches [][]processTarget, latest map[storage.ID]int, re
 				if entry.record.ID != record.ID {
 					continue
 				}
-				if reflect.DeepEqual(entry.record.Fields, record.Fields) && reflect.DeepEqual(entry.record.ExplicitNulls, record.ExplicitNulls) {
+				if sameFlowEdits(entry.record, record) {
 					entry.sources = append(entry.sources, source)
 					return batches
 				}

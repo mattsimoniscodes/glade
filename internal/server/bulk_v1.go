@@ -4,19 +4,25 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/glade-sh/glade/internal/dml"
 	"github.com/glade-sh/glade/internal/storage"
+	"github.com/glade-sh/glade/internal/vm"
 )
 
 const bulkV1Namespace = "http://www.force.com/2009/06/asyncapi/dataload"
 
 type bulkV1Job struct {
+	creator         storage.ID
+	created         time.Time
 	ID              string
 	Operation       string
 	Object          string
@@ -31,6 +37,7 @@ type bulkV1Batch struct {
 	JobID   string
 	State   string
 	Results []bulkCSVResult
+	created time.Time
 }
 
 type bulkCSVResult struct {
@@ -90,13 +97,13 @@ func (s *Server) handleBulkV1Routes(w http.ResponseWriter, r *http.Request, part
 			writeMethodNotAllowed(w, http.MethodGet)
 			return
 		}
-		s.writeBulkV1BatchStatus(w, parts[2], parts[4])
+		s.writeBulkV1BatchStatus(w, r, parts[2], parts[4])
 	case len(parts) == 6 && parts[1] == "job" && parts[3] == "batch" && parts[5] == "result":
 		if r.Method != http.MethodGet {
 			writeMethodNotAllowed(w, http.MethodGet)
 			return
 		}
-		s.writeBulkV1BatchResult(w, parts[2], parts[4])
+		s.writeBulkV1BatchResult(w, r, parts[2], parts[4])
 	default:
 		writeSalesforceError(w, errUnknownEndpoint)
 	}
@@ -137,8 +144,10 @@ func (s *Server) createBulkV1Job(w http.ResponseWriter, r *http.Request) {
 		s.bulkV1Jobs = make(map[string]bulkV1Job)
 	}
 	s.nextBulkV1JobID++
-	id := fmt.Sprintf("750%012d", s.nextBulkV1JobID)
+	id := s.localJobID("750", s.nextBulkV1JobID)
 	job := bulkV1Job{
+		creator:         s.currentUser(r, "").ID,
+		created:         time.Now(),
 		ID:              id,
 		Operation:       operation,
 		Object:          objectName,
@@ -152,7 +161,7 @@ func (s *Server) createBulkV1Job(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateBulkV1Job(w http.ResponseWriter, r *http.Request, jobID string) {
-	job, ok := s.bulkV1Jobs[jobID]
+	job, ok := s.findBulkV1Job(r, jobID)
 	if !ok {
 		writeSalesforceError(w, errUnknownRecord, "Bulk API v1 job not found")
 		return
@@ -171,7 +180,7 @@ func (s *Server) updateBulkV1Job(w http.ResponseWriter, r *http.Request, jobID s
 }
 
 func (s *Server) createBulkV1Batch(w http.ResponseWriter, r *http.Request, jobID string) {
-	job, ok := s.bulkV1Jobs[jobID]
+	job, ok := s.findBulkV1Job(r, jobID)
 	if !ok {
 		writeSalesforceError(w, errUnknownRecord, "Bulk API v1 job not found")
 		return
@@ -184,15 +193,15 @@ func (s *Server) createBulkV1Batch(w http.ResponseWriter, r *http.Request, jobID
 	if !ok {
 		return
 	}
-	batchID := fmt.Sprintf("751%012d", len(job.Batches)+1)
-	batch := bulkV1Batch{ID: batchID, JobID: job.ID, State: "Completed", Results: results}
+	batchID := s.localJobID("751", len(job.Batches)+1)
+	batch := bulkV1Batch{ID: batchID, JobID: job.ID, State: "Completed", Results: results, created: time.Now()}
 	job.Batches[batchID] = batch
 	s.bulkV1Jobs[jobID] = job
 	writeBulkV1XML(w, http.StatusCreated, bulkV1BatchXML(batch))
 }
 
-func (s *Server) writeBulkV1BatchStatus(w http.ResponseWriter, jobID, batchID string) {
-	batch, ok := s.lookupBulkV1Batch(jobID, batchID)
+func (s *Server) writeBulkV1BatchStatus(w http.ResponseWriter, r *http.Request, jobID, batchID string) {
+	batch, ok := s.lookupBulkV1Batch(r, jobID, batchID)
 	if !ok {
 		writeSalesforceError(w, errUnknownRecord, "Bulk API v1 batch not found")
 		return
@@ -200,8 +209,8 @@ func (s *Server) writeBulkV1BatchStatus(w http.ResponseWriter, jobID, batchID st
 	writeBulkV1XML(w, http.StatusOK, bulkV1BatchXML(batch))
 }
 
-func (s *Server) writeBulkV1BatchResult(w http.ResponseWriter, jobID, batchID string) {
-	batch, ok := s.lookupBulkV1Batch(jobID, batchID)
+func (s *Server) writeBulkV1BatchResult(w http.ResponseWriter, r *http.Request, jobID, batchID string) {
+	batch, ok := s.lookupBulkV1Batch(r, jobID, batchID)
 	if !ok {
 		writeSalesforceError(w, errUnknownRecord, "Bulk API v1 batch not found")
 		return
@@ -233,14 +242,21 @@ func (s *Server) runBulkV1CSVBatch(w http.ResponseWriter, r *http.Request, job b
 	return s.runBulkCSVRows(w, r, job.Operation, job.Object, job.ExternalIDField, rows, false, nil)
 }
 
+var errUnknownRelationshipKey = errors.New(nativeRESTResourceNotFoundMessage)
+
 func (s *Server) runBulkCSVRows(w http.ResponseWriter, r *http.Request, operation, objectName, externalIDField string, rows [][]string, bulkV2 bool, admitResults func([]bulkCSVResult) bool) ([]bulkCSVResult, bool) {
 	results := make([]bulkCSVResult, len(rows)-1)
 	records := make([]storage.Record, 0, len(rows)-1)
 	recordRows := make([]int, 0, len(rows)-1)
+	a := s.dataAccess(r)
 	for i, row := range rows[1:] {
-		record, err := s.bulkRecordFromCSVRow(objectName, rows[0], row, bulkV2)
+		record, err := s.bulkRecordFromCSVRow(a, objectName, rows[0], row, bulkV2)
 		if err != nil {
-			results[i] = bulkCSVResult{Error: err.Error(), StatusCode: salesforceErrorCode(errDMLFailure)}
+			code := salesforceErrorCode(errDMLFailure)
+			if errors.Is(err, errUnknownRelationshipKey) {
+				code = salesforceErrorCode(errUnknownRecord)
+			}
+			results[i] = bulkCSVResult{Error: err.Error(), StatusCode: code}
 			continue
 		}
 		records = append(records, record)
@@ -253,17 +269,10 @@ func (s *Server) runBulkCSVRows(w http.ResponseWriter, r *http.Request, operatio
 		return results, admitResults == nil || admitResults(results)
 	}
 	next := s.Org.CloneCopyOnWrite()
-	engine := s.newDMLEngine(r, &next)
 	var dmlResults []dml.Result
 	switch operation {
-	case "insert":
-		dmlResults = engine.Insert(records)
-	case "update":
-		dmlResults = engine.Update(records)
-	case "delete":
-		dmlResults = engine.Delete(records)
-	case "upsert":
-		dmlResults = engine.UpsertWithExternalID(records, externalIDField)
+	case "insert", "update", "delete", "upsert":
+		dmlResults = s.saveCollection(r, &next, operation, records, false, externalIDField, false)
 	default:
 		writeSalesforceError(w, errUnsupportedFeature, "Bulk CSV "+operation+" jobs are not implemented in the local server")
 		return nil, false
@@ -303,9 +312,10 @@ func (s *Server) runBulkCSVRows(w http.ResponseWriter, r *http.Request, operatio
 	return results, true
 }
 
-func (s *Server) bulkRecordFromCSVRow(objectName string, headers, row []string, bulkV2 bool) (storage.Record, error) {
+func (s *Server) bulkRecordFromCSVRow(a *vm.DataAccess, objectName string, headers, row []string, bulkV2 bool) (storage.Record, error) {
 	object := s.Org.Objects[objectName]
 	record := storage.Record{Object: objectName, Fields: make(map[string]storage.Value), ExplicitNulls: make(map[string]bool)}
+	var relationships []int
 	for i, header := range headers {
 		fieldName := strings.TrimSpace(header)
 		if fieldName == "" {
@@ -324,9 +334,7 @@ func (s *Server) bulkRecordFromCSVRow(objectName string, headers, row []string, 
 			continue
 		}
 		if strings.Contains(fieldName, ".") {
-			if err := s.applyBulkV1RelationshipCSVField(&record, object.Definition, fieldName, value); err != nil {
-				return storage.Record{}, err
-			}
+			relationships = append(relationships, i)
 			continue
 		}
 		canonical, ok := storage.ResolveFieldName(object.Definition, s.Org.Namespace, fieldName)
@@ -342,10 +350,21 @@ func (s *Server) bulkRecordFromCSVRow(objectName string, headers, row []string, 
 		record.Fields[canonical] = bulkV1StorageValue(field, value)
 		delete(record.ExplicitNulls, canonical)
 	}
+	// Only a column of the field itself outranks a relationship column.
+	given := storage.Record{Fields: maps.Clone(record.Fields), ExplicitNulls: maps.Clone(record.ExplicitNulls)}
+	for _, i := range relationships {
+		value := ""
+		if i < len(row) {
+			value = row[i]
+		}
+		if err := s.applyBulkV1RelationshipCSVField(a, &record, given, object.Definition, strings.TrimSpace(headers[i]), value); err != nil {
+			return storage.Record{}, err
+		}
+	}
 	return record, nil
 }
 
-func (s *Server) applyBulkV1RelationshipCSVField(record *storage.Record, definition storage.ObjectDefinition, header, raw string) error {
+func (s *Server) applyBulkV1RelationshipCSVField(a *vm.DataAccess, record *storage.Record, given storage.Record, definition storage.ObjectDefinition, header, raw string) error {
 	parts := strings.SplitN(header, ".", 2)
 	if len(parts) != 2 {
 		return nil
@@ -353,6 +372,9 @@ func (s *Server) applyBulkV1RelationshipCSVField(record *storage.Record, definit
 	lookupFieldName, lookupField, ok := bulkV1RelationshipLookupField(definition, s.Org.Namespace, parts[0])
 	if !ok {
 		return fmt.Errorf("unknown relationship field %s", header)
+	}
+	if suppliesReference(given, lookupFieldName) {
+		return nil
 	}
 	if len(lookupField.ReferenceTo) == 0 {
 		return fmt.Errorf("relationship field %s has no reference target", header)
@@ -363,11 +385,17 @@ func (s *Server) applyBulkV1RelationshipCSVField(record *storage.Record, definit
 	}
 	parentObject := s.Org.Objects[parentObjectName]
 	externalFieldName, ok := storage.ResolveFieldName(parentObject.Definition, s.Org.Namespace, parts[1])
+	if a != nil && (!ok || !readableKey(a, parentObjectName, externalFieldName) || !readableKey(a, definition.APIName, lookupFieldName)) {
+		return errUnknownRelationshipKey
+	}
 	if !ok {
 		return fmt.Errorf("unknown external id field %s.%s", parentObjectName, parts[1])
 	}
 	externalField := parentObject.Definition.Fields[externalFieldName]
-	parent, id, matches := findExternalIDRecord(parentObject, externalFieldName, externalField, bulkV1StorageValue(externalField, raw))
+	parent, id, matches := findExternalIDRecord(a, parentObject, externalFieldName, externalField, bulkV1StorageValue(externalField, raw))
+	if a != nil && matches == 0 {
+		return errUnknownRelationshipKey
+	}
 	if matches != 1 {
 		return fmt.Errorf("external id %s.%s matched %d records", parentObjectName, externalFieldName, matches)
 	}
@@ -422,7 +450,7 @@ func bulkV1StorageValue(field storage.Field, raw string) storage.Value {
 			return storage.BooleanValue(value)
 		}
 	case storage.FieldDecimal:
-		return storage.DecimalValue(raw)
+		return storage.NumberValue(raw)
 	case storage.FieldDate:
 		return storage.DateValue(raw)
 	case storage.FieldDateTime:
@@ -499,8 +527,8 @@ func bulkV1BatchXML(batch bulkV1Batch) bulkV1BatchInfoXML {
 	}
 }
 
-func (s *Server) lookupBulkV1Batch(jobID, batchID string) (bulkV1Batch, bool) {
-	job, ok := s.bulkV1Jobs[jobID]
+func (s *Server) lookupBulkV1Batch(r *http.Request, jobID, batchID string) (bulkV1Batch, bool) {
+	job, ok := s.findBulkV1Job(r, jobID)
 	if !ok {
 		return bulkV1Batch{}, false
 	}
