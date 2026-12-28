@@ -79,8 +79,9 @@ func applyFieldDefaults(org *storage.OrgState, definition storage.ObjectDefiniti
 		record.Fields = make(map[string]storage.Value)
 	}
 	retainDefaults := definition.APIName == "Lead" || definition.APIName == "Task"
+	held := storage.NewFieldFilter(*record)
 	for name, field := range definition.Fields {
-		if existing, ok := formulaRecordField(*record, name); ok {
+		if existing, ok := heldField(&held, *record, definition, name); ok {
 			if shouldRefreshRecordTypeDerivedDefault(definition, *record, field, existing) {
 				if value, ok := defaultValueForRecordFieldWithOptions(org, definition, *record, field, FormulaEvaluationOptions{UserID: userID, PermissionUserFields: permissionFields}); ok {
 					record.Fields[name] = value
@@ -96,6 +97,7 @@ func applyFieldDefaults(org *storage.OrgState, definition storage.ObjectDefiniti
 		}
 		if name == "RowCause" && (definition.APIName == "AccountShare" || definition.APIName == "CaseShare") {
 			record.Fields[name] = storage.StringValue("Manual")
+			held.Add(name)
 			continue
 		}
 		// A calculated field without a formula is computed by the platform
@@ -113,11 +115,19 @@ func applyFieldDefaults(org *storage.OrgState, definition storage.ObjectDefiniti
 				value = LeadInsertFieldDefault(org, definition, *record, field, value)
 			}
 			record.Fields[name] = value
+			held.Add(name)
 			if retainDefaults {
 				record.MarkInsertDefault(name, value)
 			}
 		}
 	}
+}
+
+func heldField(held *storage.FieldFilter, record storage.Record, definition storage.ObjectDefinition, name string) (storage.Value, bool) {
+	if !held.MayHold(name) {
+		return storage.Value{}, false
+	}
+	return formulaStoredField(record, definition, name)
 }
 
 func shouldRefreshRecordTypeDerivedDefault(definition storage.ObjectDefinition, record storage.Record, field storage.Field, existing storage.Value) bool {
@@ -461,8 +471,12 @@ func (e *Engine) insertPlatformRecord(record storage.Record) (storage.ID, error)
 	if err != nil {
 		return "", err
 	}
+	storedDateTimes(object.Definition, record)
 	applyFieldDefaults(e.Org, object.Definition, &record, e.systemUserID(), e.PermissionUserFields)
 	if err := validateFields(object.Definition, e.Org.Namespace, record); err != nil {
+		return "", err
+	}
+	if err := e.validateCapturedPicklist(object.Definition, record); err != nil {
 		return "", err
 	}
 	if err := e.validateObjectID(object.Definition, record); err != nil {

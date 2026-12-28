@@ -59,12 +59,30 @@ func RefreshStandardObjectFieldOverlay(definition *ObjectDefinition) bool {
 	if !applied {
 		return refreshAssignmentStateFields(definition)
 	}
-	if !standardObjectFieldsNeedWrite(*definition, featureSignature) {
+	if !appliedOverlayNeedsWrite(definition, featureSignature) {
 		return false
 	}
 	*definition = definition.Clone()
 	EnsureStandardObjectFieldsForFeatures(definition, strings.Split(featureSignature, ","))
 	return true
+}
+
+// The answer about a definition that tests share is kept: each save asks again.
+// What standardObjectFieldsNeedWrite reads besides the fields, relationships,
+// name and metadata is part of the question.
+const askOverlayNeedsWrite = 120 // to 123
+
+func appliedOverlayNeedsWrite(definition *ObjectDefinition, featureSignature string) bool {
+	question := uint8(askOverlayNeedsWrite)
+	if definition.EnableSearch {
+		question++
+	}
+	if standardFieldPolicyHasRecordTypes(*definition) {
+		question += 2
+	}
+	return AskDefinition(definition, question, "", definition.SharingModel, func() DefinitionAnswer {
+		return DefinitionAnswer{OK: standardObjectFieldsNeedWrite(*definition, featureSignature)}
+	}).OK
 }
 
 // Deterministic assignment fixtures can contain just the lookups, without a
@@ -977,6 +995,9 @@ func StandardObjectPrepared(org *OrgState, objectName string) bool {
 }
 
 func EnsureStandardObject(org *OrgState, objectName string) {
+	if org != nil && org.fixedSchema {
+		return
+	}
 	if org == nil || objectName == "" {
 		return
 	}
@@ -1001,6 +1022,9 @@ func ensureStandardObjectWithProfile(org *OrgState, objectName string, profile [
 // ensureCanonicalStandardObjectWithProfile accepts a name already resolved
 // against the immutable standard catalog.
 func ensureCanonicalStandardObjectWithProfile(org *OrgState, objectName string, profile []string) {
+	if org != nil && org.fixedSchema {
+		return
+	}
 	if org.Objects == nil {
 		org.Objects = make(map[string]ObjectState)
 	}
@@ -2183,6 +2207,25 @@ func applyStandardObjectCompatibilityOverlays(definition *ObjectDefinition) {
 		ensureField(definition, Field{APIName: "OptionsRequireHttps", Label: "Require HTTPS", Type: FieldBoolean, DisplayType: "BOOLEAN"})
 	case stringsEqualFold(definition.APIName, "Note"):
 		markFieldWriteable(definition, "ParentId")
+	case stringsEqualFold(definition.APIName, "PayGroup"):
+		// NATIVE null_order_setup/org.tsv L4Pay.PayGroup_desc istest 66.0-68.0
+		ensureField(definition, Field{APIName: "IsDefault", Type: FieldBoolean, DisplayType: "BOOLEAN",
+			Createable: BoolFlag(false), Accessible: BoolFlag(false), Nillable: BoolFlag(false),
+			DefaultValue: "false", DefaultedOnCreate: BoolFlag(true)})
+	case stringsEqualFold(definition.APIName, "Workload"):
+		// NATIVE null_order_setup/org.tsv L2Load and L2Misc istest 50.0-68.0
+		for _, input := range []Field{
+			{APIName: "Name", Type: FieldString, DisplayType: "STRING"},
+			{APIName: "StartDateTime", Type: FieldDateTime, DisplayType: "DATETIME"},
+			{APIName: "EndDateTime", Type: FieldDateTime, DisplayType: "DATETIME"},
+		} {
+			ensureField(definition, input)
+			field := definition.Fields[input.APIName]
+			field.Createable = BoolFlag(true)
+			field.Nillable = BoolFlag(false)
+			field.DefaultedOnCreate = BoolFlag(false)
+			definition.Fields[input.APIName] = field
+		}
 	case stringsEqualFold(definition.APIName, "EmailTemplate"):
 		ensureFieldDefault(definition, "TemplateStyle", "none")
 		ensureFieldDefault(definition, "TemplateType", "text")
@@ -2802,7 +2845,7 @@ func (l *standardFieldLookup) resolve(definition *ObjectDefinition, name string)
 	return ResolveFieldName(*definition, "", name)
 }
 
-// Hash the same simple-fold representatives as objectNameFoldKey, without
+// Hash the same simple-fold representatives as FoldKey, without
 // allocating a string for each field. Collisions only cause an extra scan.
 func standardFieldFilterBit(name string) (uint32, uint64) {
 	hash := uint32(2166136261)

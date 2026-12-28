@@ -32,19 +32,29 @@ func (e *Engine) validateDeleteReferences(objectName string, id storage.ID, seen
 		for _, childID := range childrenByParent[deleteRelationIndexKey(relation, id)] {
 			childObject := e.Org.Objects[relation.childObject]
 			childRecord, ok := childObject.Records[childID]
-			if !ok || childRecord.System.IsDeleted && !(customLookup(relation) && seen[relation.childObject+":"+string(childID)] &&
-				!e.aboveInCascade(cascadeParent, relation.childObject, childID)) {
-				continue
-			}
-			if account && accountDeleteCascades(relation.childObject, relation.field, childRecord) {
-				continue
-			}
-			if e.ownsDeleteReference(objectName, id, childRecord, relation.field) {
+			if ok && e.blocksDelete(objectName, id, relation, childID, childRecord, seen, cascadeParent) {
+				if text, ok := e.restrictedByNamedChildren(objectName, id, seen, ctx, cascadeParent); ok {
+					// Salesforce names no field here.
+					return dmlErrorf("DELETE_FAILED", nil, "%s", text)
+				}
 				return dmlErrorf("DELETE_FAILED", []string{relation.field}, "dml: cannot delete %s %s because %s records reference it", objectName, id, relation.childObject)
 			}
 		}
 	}
 	return nil
+}
+
+// blocksDelete reports that a record on a restricting relation forbids the
+// delete of the record that it names.
+func (e *Engine) blocksDelete(objectName string, id storage.ID, relation deleteRelation, childID storage.ID, child storage.Record, seen map[string]bool, cascadeParent *cascadeDeleteParent) bool {
+	if child.System.IsDeleted && !(customLookup(relation) && seen[relation.childObject+":"+string(childID)] &&
+		!e.aboveInCascade(cascadeParent, relation.childObject, childID)) {
+		return false
+	}
+	if strings.EqualFold(objectName, "Account") && accountDeleteCascades(relation.childObject, relation.field, child) {
+		return false
+	}
+	return e.ownsDeleteReference(objectName, id, child, relation.field)
 }
 
 // aboveInCascade reports that the cascade reached the target through this record.
@@ -89,11 +99,34 @@ func (e *Engine) linkedEmailTask(message storage.Record) storage.ID {
 // articleVersions relates an article to the versions that go and come back with it.
 var articleVersions = deleteRelation{childObject: "Knowledge__kav", field: "KnowledgeArticleId"}
 
+// recordPosts relates a record to its feed posts, which go and come back with
+// it. NATIVE internal/vm/testdata/conformance/custom_feed_object/org.tsv a_rows.
+var recordPosts = deleteRelation{childObject: "FeedItem", field: "ParentId"}
+
+// postIndex lists the feed posts by record. It reads every post, so one delete
+// statement builds it once.
+func (e *Engine) postIndex(ctx *deleteContext) map[storage.ID][]storage.ID {
+	if ctx == nil {
+		return e.indexReferences(recordPosts, false)
+	}
+	index, ok := ctx.referenceIndex[recordPosts]
+	if !ok {
+		index = e.indexReferences(recordPosts, false)
+		ctx.referenceIndex[recordPosts] = index
+	}
+	return index
+}
+
 func (e *Engine) cascadeDeleteChildren(objectName string, id storage.ID, seen map[string]bool, ctx *deleteContext) error {
 	if objectName == "Knowledge__ka" {
 		// An article takes all its versions with it. The describe result does not
 		// call this a cascade, and the versions are not counted as DML rows.
 		if err := e.cascadeDeleteRelation(objectName, id, articleVersions, e.referenceIndexForRelation(articleVersions, nil), seen, ctx); err != nil {
+			return err
+		}
+	}
+	if objectName != "FeedItem" && len(e.Org.Objects["FeedItem"].Records) != 0 {
+		if err := e.cascadeDeleteRelation(objectName, id, recordPosts, e.postIndex(ctx), seen, ctx); err != nil {
 			return err
 		}
 	}
@@ -213,6 +246,9 @@ func (e *Engine) restoreCascadeDeletedChildren(objectName string, id storage.ID)
 // active. It returns them and whether one had to wait.
 func (e *Engine) restoreCascadeDeletedRelations(objectName string, id storage.ID) (restored []cascadeParent, waiting bool) {
 	relations := e.cascadeDeleteRelations(objectName, nil)
+	if objectName != "FeedItem" {
+		relations = append(relations, recordPosts)
+	}
 	emailActivity := deleteRelation{childObject: "Task"}
 	if objectName == "EmailMessage" {
 		relations = append(relations, emailActivity)
@@ -437,6 +473,32 @@ func (e *Engine) cascadeDeleteRelations(objectName string, ctx *deleteContext) [
 	return sortDeleteRelations(out)
 }
 
+// CascadeObjects returns the objects of which a delete can take records: the
+// named ones and all that cascade from them. It reads only the definitions.
+func (e *Engine) CascadeObjects(objects []string) []string {
+	children := make(map[string][]string)
+	for child, object := range e.Org.Objects {
+		for _, relation := range object.Definition.Relations {
+			if !relation.CascadeDelete {
+				continue
+			}
+			for _, parent := range relation.ParentObjects {
+				children[parent] = append(children[parent], child)
+			}
+		}
+	}
+	seen := make(map[string]bool)
+	reached := slices.Clone(objects)
+	for i := 0; i < len(reached); i++ {
+		if seen[reached[i]] {
+			continue
+		}
+		seen[reached[i]] = true
+		reached = append(reached, children[reached[i]]...)
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
 func (e *Engine) referenceIndexForRelation(relation deleteRelation, ctx *deleteContext) map[storage.ID][]storage.ID {
 	if ctx != nil {
 		return ctx.referenceIndex[relation]
@@ -495,17 +557,27 @@ func (e *Engine) applyBeforeDeleteFlowsWithReferences(objectName string, record 
 	if ctx == nil {
 		return e.applyBeforeDeleteFlows(objectName, record)
 	}
-	// Ordinary delete and set-null writes only remove candidates, which the
-	// readers already recheck. Flow can also add or move them.
-	before := make(map[string]storage.RecordsToken)
-	for relation := range ctx.referenceIndex {
-		if _, captured := before[relation.childObject]; !captured {
-			before[relation.childObject], _ = e.Org.Objects[relation.childObject].RecordsToken()
-		}
-	}
+	before := e.deleteReferenceTokens(ctx)
 	if err := e.applyBeforeDeleteFlows(objectName, record); err != nil {
 		return err
 	}
+	e.refreshChangedReferences(ctx, before)
+	return nil
+}
+
+func (e *Engine) deleteReferenceTokens(ctx *deleteContext) map[string]storage.RecordsToken {
+	tokens := make(map[string]storage.RecordsToken)
+	for relation := range ctx.referenceIndex {
+		if _, captured := tokens[relation.childObject]; !captured {
+			tokens[relation.childObject], _ = e.Org.Objects[relation.childObject].RecordsToken()
+		}
+	}
+	return tokens
+}
+
+// Ordinary delete and set-null writes only remove candidates, which the
+// readers already recheck. Flow can also add or move them.
+func (e *Engine) refreshChangedReferences(ctx *deleteContext, before map[string]storage.RecordsToken) {
 	for relation := range ctx.referenceIndex {
 		token, versioned := e.Org.Objects[relation.childObject].RecordsToken()
 		if versioned && token == before[relation.childObject] {
@@ -514,7 +586,6 @@ func (e *Engine) applyBeforeDeleteFlowsWithReferences(objectName string, record 
 		ctx.referenceIndex[relation] = e.referenceIndexForRelation(relation, nil)
 		ctx.referenceRefreshes++
 	}
-	return nil
 }
 
 func upsertExternalID(definition storage.ObjectDefinition, namespace string, record storage.Record, externalIDField string, allowIDLookup bool) (string, storage.Value, bool, error) {

@@ -45,6 +45,9 @@ func (vm *VM) customMetadataTypeAccess(objectName string) (granted, applicable b
 // entityAccessGranted reports a SetupEntityAccess row for a custom metadata
 // type or custom setting, held by the profile's own set or an assigned one.
 func (vm *VM) entityAccessGranted(user Value, canonical string) bool {
+	if vm.assumesGrant(canonical, "", "isAccessible") {
+		return true
+	}
 	parents := vm.customEntityParents(canonical)
 	if len(parents) == 0 {
 		return false

@@ -18,6 +18,9 @@ type ExecutionContext struct {
 	ScratchUngrantedRecordTypes bool
 	// RESTProjection builds nested parent records and retains selected nulls.
 	RESTProjection bool
+	// RollupTotalFirst returns the grand total of an unordered one-field
+	// ROLLUP before its groups, as the REST query routes do.
+	RollupTotalFirst bool
 	// CommittedQueryPopulation indicates that the candidate records reflect
 	// the committed population used to choose a name-index or table scan.
 	CommittedQueryPopulation bool
@@ -44,13 +47,18 @@ type ExecutionContext struct {
 	UserRecordAccess       func(objectName string, record storage.Record) storage.Record
 	NestedUserRecordAccess func(objectName string, record storage.Record) storage.Record
 	ChildRecordVisible     func(objectName string, record storage.Record) bool
-	ChildFieldReadable     func(objectName, field string) bool
+	// ParentVisible answers for a parent whose fields the query returns; nil
+	// shows every parent.
+	ParentVisible      func(objectName string, record storage.Record) bool
+	ChildFieldReadable func(objectName, field string) bool
 	// CatalogFieldReadable checks the underlying field when projecting calculated
 	// custom fields through EntityDefinition.Fields under Apex secure defaults.
 	CatalogFieldReadable func(objectName, fieldName string) bool
 	// AdditionalChildLookup enables implicit lookup projection on other query routes.
 	AdditionalChildLookup func(objectName, field string, hasCasingVariant bool) bool
 	WindowRecordVisible   func(objectName string, record storage.Record) bool
+	// SemiJoinFilter chooses the inner object's sharing filter for IN and NOT IN.
+	SemiJoinFilter func(Query) func(storage.Record) bool
 	// RecordVisible filters the matching records of the queried object itself,
 	// before windows and aggregates; subqueries and child queries keep theirs.
 	RecordVisible func(record storage.Record) bool

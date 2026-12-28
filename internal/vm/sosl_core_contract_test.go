@@ -195,7 +195,7 @@ func TestCaseSnippetPreservesOtherFieldSnippets(t *testing.T) {
 		"Subject":     storage.StringValue("copper qzx"),
 		"Description": storage.StringValue("extra copper"),
 	}}
-	snippet, fields := soslSnippetsForRecord(record, true, []sosl.SearchTerm{{Text: "copper"}})
+	snippet, fields := soslSnippetsForRecord(record, true, []sosl.SearchTerm{{Text: "copper"}}, nil)
 	// NATIVE snip_case sosl_search_matrix/org.tsv:258 anonymous 50.0
 	if snippet != "<mark>copper</mark> qzx" {
 		t.Errorf("default snippet = %q", snippet)
@@ -203,6 +203,21 @@ func TestCaseSnippetPreservesOtherFieldSnippets(t *testing.T) {
 	for field, want := range map[string]string{"Subject": "", "Description": "extra copper"} {
 		if value := fields.Coll.GetMap()[mapKey(String(field))]; value.Kind != ValueString || value.Text != want {
 			t.Errorf("%s snippet = %#v, want %q", field, value, want)
+		}
+	}
+}
+
+// No row has a Subject that the user may not read.
+func TestCaseSnippetWithoutReadableSubject(t *testing.T) {
+	record := storage.Record{Object: "Case", Fields: map[string]storage.Value{
+		"Subject":     storage.StringValue("copper secret"),
+		"Description": storage.StringValue("extra copper"),
+	}}
+	terms := []sosl.SearchTerm{{Text: "copper"}}
+	for hidden, want := range map[string]string{"Subject": "extra copper", "Description": "<mark>copper</mark> secret"} {
+		snippet, fields := soslSnippetsForRecord(record, true, terms, func(field string) bool { return field != hidden })
+		if _, found := fields.Coll.GetMap()[mapKey(String(hidden))]; snippet != want || found {
+			t.Errorf("%s hidden: snippet %q, by field %#v", hidden, snippet, fields)
 		}
 	}
 }

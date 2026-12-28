@@ -294,27 +294,7 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
-	index := typesys.Index{Project: typesys.ProjectInfo{
-		Root:             s.Source.Project.Root,
-		Namespace:        s.Source.Project.Namespace,
-		SourceAPIVersion: s.Source.Project.SourceAPIVersion,
-	}}
-	if s.Index != nil {
-		index = *s.Index
-	} else if s.Org != nil {
-		// Without a project, the live org is the only schema. Its fields are
-		// not in the index, so open each org object instead of rejecting
-		// fields that the org defines.
-		for name := range s.Org.Objects {
-			index.Objects = append(index.Objects, schema.Object{Name: name, Partial: true})
-		}
-		sort.Slice(index.Objects, func(i, j int) bool { return index.Objects[i].Name < index.Objects[j].Name })
-	}
-	// Anonymous execution targets the live org, which can differ from the
-	// project scratch definition. Keep the shared project index immutable.
-	if s.Org != nil {
-		index.OrgShapeFeatures = append([]string(nil), s.Org.Features...)
-	}
+	index := s.anonymousIndex()
 	// The endpoint keeps its own number for the response and the log. The body
 	// runs as every other source does, at the floor when its version is below.
 	sourceVersion := apexversion.Execution(apiVersion)
@@ -359,7 +339,7 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 		}
 		visibleIndex = sema.WithoutAnonymousHiddenFields(index, hidden)
 	}
-	analysis := sema.AnalyzeAnonymousWithAccess(visibleIndex, source, sourceVersion, communityCaseDeleteDenied, probe.AnonymousConstructorFieldHidden)
+	analysis := sema.AnalyzeAnonymousSavedAt(visibleIndex, source, sourceVersion, apiVersion, communityCaseDeleteDenied, probe.AnonymousConstructorFieldHidden)
 	if len(analysis.Diagnostics) > 0 {
 		first := analysis.Diagnostics[0]
 		// The API 50 Tooling GET response starts the FIELDS query excerpt on its own line.
@@ -414,7 +394,7 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 		prepared.Runtime.Classes = slices.DeleteFunc(prepared.Runtime.Classes, func(class vm.Class) bool {
 			return class.PlatformType && loadedClasses[strings.ToLower(class.Name)]
 		})
-		if err := apextest.RegisterCompiledProjectRuntimeForRequest(machine, prepared.Runtime); err != nil {
+		if err := prepared.RegisterRuntime(machine); err != nil {
 			writeResult(executeAnonymousFailure(false, err.Error(), nil))
 			return
 		}
@@ -455,7 +435,21 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 	if debugOnly {
 		machine.SetLogCodeUnitTracing(&s.Source.ToolingOrg)
 	}
+	call := s.newApexAction(machine)
+	// Runs after the last drain has added its output, on every way out.
+	var logged *vm.Result
+	defer func() {
+		if logged != nil {
+			_, jobs := logged.SplitJobLogs()
+			s.keepJobLogs(jobs, apiVersion, currentUser)
+		}
+	}()
+	defer call.drainSubscribers()
+	restore := call.stageMetadata(s.Source.Project.ListViewFiles)
 	result, err := machine.Execute(program)
+	if route == debugAnonymousSOAP {
+		logged, call.result = &result, &result
+	}
 	var usage vm.Limits
 	var caps vm.LimitCaps
 	if debugOnly {
@@ -463,8 +457,9 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 		machine.SetLogCodeUnitTracing(nil)
 	}
 	responseLogs := func(runErr error) []string {
+		// A SOAP log is the submitting transaction's alone (soap_job_logs).
 		if debugOnly {
-			profile := result
+			profile, _ := result.SplitJobLogs()
 			profile.Limits = usage
 			var zone, offset string
 			switch apiVersion {
@@ -482,11 +477,13 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 			})}
 		}
 		if route == debugAnonymousSOAP {
-			return []string{apexlog.Format(&result, runErr, apexlog.Options{APIVersion: apiVersion})}
+			caller, _ := result.SplitJobLogs()
+			return []string{apexlog.Format(&caller, runErr, apexlog.Options{APIVersion: apiVersion})}
 		}
 		return result.Debug
 	}
 	if err != nil {
+		logPermissionHint(machine, err)
 		failure := executeAnonymousFailure(true, err.Error(), responseLogs(err))
 		toolingGET68 := toolingGET && apiVersion == "68.0"
 		var runtimeErr *vm.RuntimeError
@@ -558,12 +555,8 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 	if machine.HasPendingCommittedAsyncWork() {
 		var subscriber *storage.Record
 		if toolingGET && (apiVersion == "62.0" || (apexversion.Range{Since: 65, Until: 69}).Allows(apiVersion)) {
-			subscriber = &storage.Record{}
-			forPlatformUser(next.Objects["User"], false, func(user storage.Record) {
-				if userString(user, "Name", "") == "Automated Process" {
-					*subscriber = user
-				}
-			})
+			actor := projectedEventSubscriber(next.Objects["User"])
+			subscriber = &actor
 		}
 		if err := machine.DrainAsyncBeforeCommit(&result, subscriber, apiVersion); err != nil {
 			writeSalesforceError(w, errStoreFailure, err.Error())
@@ -573,10 +566,13 @@ func (s *Server) handleExecuteAnonymous(w http.ResponseWriter, r *http.Request, 
 		writeResult(executeAnonymousFailure(true, err.Error(), responseLogs(err)))
 		return
 	}
+	restore()
 	if err := s.commitOrg(next); err != nil {
 		writeSalesforceError(w, errStoreFailure, err.Error())
 		return
 	}
+	call.result = &result
+	call.drainSubscribers()
 	writeResult(map[string]any{
 		"compiled":            true,
 		"success":             true,
@@ -608,6 +604,31 @@ func capturedAnonymousCalloutException(apiVersion string, program ir.Program, fa
 	return statement.Op == ir.OpThrow && constructor.Kind == ir.ExprCall && strings.EqualFold(constructor.Callee, "new:CalloutException") &&
 		len(constructor.Args) == 1 && len(constructor.NamedArgs) == 0 &&
 		constructor.Args[0].Kind == ir.ExprLiteral && strings.HasPrefix(constructor.Args[0].Value, "'")
+}
+
+func (s *Server) anonymousIndex() typesys.Index {
+	index := typesys.Index{Project: typesys.ProjectInfo{
+		Root:             s.Source.Project.Root,
+		Namespace:        s.Source.Project.Namespace,
+		SourceAPIVersion: s.Source.Project.SourceAPIVersion,
+	}}
+	if s.Index != nil {
+		index = *s.Index
+	} else if s.Org != nil {
+		// Without a project, the live org is the only schema. Its fields are
+		// not in the index, so open each org object instead of rejecting
+		// fields that the org defines.
+		for name := range s.Org.Objects {
+			index.Objects = append(index.Objects, schema.Object{Name: name, Partial: true})
+		}
+		sort.Slice(index.Objects, func(i, j int) bool { return index.Objects[i].Name < index.Objects[j].Name })
+	}
+	// Anonymous execution targets the live org, which can differ from the
+	// project scratch definition. Keep the shared project index immutable.
+	if s.Org != nil {
+		index.OrgShapeFeatures = append([]string(nil), s.Org.Features...)
+	}
+	return index
 }
 
 func executeAnonymousBodySource(r *http.Request) (string, error) {
@@ -824,6 +845,7 @@ type compositeBatchSubresponse struct {
 func (s *Server) compositeChild(org *storage.OrgState) Server {
 	return Server{
 		Org:                    org,
+		generation:             s.generation,
 		Source:                 s.Source,
 		LimitProfile:           s.LimitProfile,
 		LimitMode:              s.LimitMode,
@@ -833,6 +855,7 @@ func (s *Server) compositeChild(org *storage.OrgState) Server {
 		runtimeErr:             s.runtimeErr,
 		queryLocators:          maps.Clone(s.queryLocators),
 		nextQueryID:            s.nextQueryID,
+		earlierCursors:         s.earlierCursors,
 		bulkQueryJobs:          cloneBulkQueryJobs(s.bulkQueryJobs),
 		nextBulkJobID:          s.nextBulkJobID,
 		lightning:              s.lightning,
@@ -840,12 +863,26 @@ func (s *Server) compositeChild(org *storage.OrgState) Server {
 		nextMetadataDeployID:   s.nextMetadataDeployID,
 		nextMetadataRetrieveID: s.nextMetadataRetrieveID,
 		queryOrder: queryLocatorOrder{
-			expiries:   s.queryOrder.expiries.clone(),
-			active:     append([]string(nil), s.queryOrder.active...),
-			historical: append([]string(nil), s.queryOrder.historical...),
-			completed:  append([]string(nil), s.queryOrder.completed...),
+			expiries:  s.queryOrder.expiries.clone(),
+			active:    append([]string(nil), s.queryOrder.active...),
+			completed: append([]string(nil), s.queryOrder.completed...),
 		},
 	}
+}
+
+// keepHandles takes over the query pages and jobs that child's answers name.
+func (s *Server) keepHandles(child *Server) {
+	s.queryLocators = child.queryLocators
+	s.queryOrder = child.queryOrder
+	s.bulkQueryJobs = child.bulkQueryJobs
+	s.skipHandles(child)
+}
+
+// skipHandles drops what child stored but never issues its ids again. The
+// client already has them, and one must not open the page of a later query.
+func (s *Server) skipHandles(child *Server) {
+	s.nextQueryID = child.nextQueryID
+	s.nextBulkJobID = child.nextBulkJobID
 }
 
 func cloneBulkQueryJobs(jobs map[string]bulkQueryJob) map[string]bulkQueryJob {
@@ -896,11 +933,7 @@ func (s *Server) handleCompositeBatch(w http.ResponseWriter, r *http.Request, ve
 			break
 		}
 	}
-	s.queryLocators = child.queryLocators
-	s.queryOrder = child.queryOrder
-	s.nextQueryID = child.nextQueryID
-	s.bulkQueryJobs = child.bulkQueryJobs
-	s.nextBulkJobID = child.nextBulkJobID
+	s.keepHandles(&child)
 	if hasMutation {
 		if err := s.commitOrg(next); err != nil {
 			writeSalesforceError(w, errStoreFailure, err.Error())
@@ -940,12 +973,10 @@ func (s *Server) handleGenericComposite(w http.ResponseWriter, r *http.Request, 
 		}
 		responses = append(responses, response)
 	}
-	if !body.AllOrNone || !hasFailure {
-		s.queryLocators = child.queryLocators
-		s.queryOrder = child.queryOrder
-		s.nextQueryID = child.nextQueryID
-		s.bulkQueryJobs = child.bulkQueryJobs
-		s.nextBulkJobID = child.nextBulkJobID
+	if !body.AllOrNone || !hasFailure || !hasMutation {
+		s.keepHandles(&child)
+	} else {
+		s.skipHandles(&child)
 	}
 	if hasMutation && (!body.AllOrNone || !hasFailure) {
 		if err := s.commitOrg(next); err != nil {
@@ -981,6 +1012,9 @@ func (s *Server) executeCompositeSubrequest(parent *http.Request, version string
 		}
 	}
 	for name, value := range subrequest.HTTPHeaders {
+		if strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "X-GLADE-User-Id") {
+			continue
+		}
 		req.Header.Set(name, value)
 	}
 	rec := httptest.NewRecorder()
@@ -1221,24 +1255,22 @@ func (s *Server) handleCompositeSObjects(w http.ResponseWriter, r *http.Request,
 }
 
 func (s *Server) handleCompositeSObjectInsert(w http.ResponseWriter, r *http.Request) {
-	body, ok := decodeCompositeSObjectBody(w, r, false)
+	body, ok := s.decodeCompositeSObjectBody(w, r, false)
 	if !ok {
 		return
 	}
 	next := s.Org.CloneCopyOnWrite()
-	engine := s.newDMLEngine(r, &next)
-	results := engine.Insert(body.Records)
+	results := body.results(s.saveCollection(r, &next, "insert", body.Records, body.AllOrNone, "", body.Mixed))
 	s.writeCompositeMutationResults(w, next, compositeMutationInsert, body.AllOrNone, results, body.ReferenceIDs)
 }
 
 func (s *Server) handleCompositeSObjectUpdate(w http.ResponseWriter, r *http.Request) {
-	body, ok := decodeCompositeSObjectBody(w, r, true)
+	body, ok := s.decodeCompositeSObjectBody(w, r, true)
 	if !ok {
 		return
 	}
 	next := s.Org.CloneCopyOnWrite()
-	engine := s.newDMLEngine(r, &next)
-	results := engine.Update(body.Records)
+	results := body.results(s.saveCollection(r, &next, "update", body.Records, body.AllOrNone, "", body.Mixed))
 	s.writeCompositeMutationResults(w, next, compositeMutationUpdate, body.AllOrNone, results, body.ReferenceIDs)
 }
 
@@ -1257,6 +1289,7 @@ func (s *Server) prepareCompositeDelete(r *http.Request) (func(http.ResponseWrit
 	allOrNone := strings.EqualFold(r.URL.Query().Get("allOrNone"), "true")
 	ids := strings.Split(idsParam, ",")
 	records := make([]storage.Record, 0, len(ids))
+	mixed := false
 	for _, rawID := range ids {
 		id := storage.ID(strings.TrimSpace(rawID))
 		if id == "" {
@@ -1265,11 +1298,11 @@ func (s *Server) prepareCompositeDelete(r *http.Request) (func(http.ResponseWrit
 			}, false
 		}
 		objectName := s.objectNameForRecordID(id)
+		mixed = mixed || len(records) > 0 && objectName != records[0].Object
 		records = append(records, storage.Record{Object: objectName, ID: id})
 	}
 	next := s.Org.CloneCopyOnWrite()
-	engine := s.newDMLEngine(r, &next)
-	results := engine.Delete(records)
+	results := s.saveCollection(r, &next, "delete", records, allOrNone, "", mixed)
 	for i := range results {
 		if results[i].Success || results[i].StatusCode != "ENTITY_IS_DELETED" {
 			continue
@@ -1349,6 +1382,7 @@ func (s *Server) handleCompositeSObjectTypedRetrieve(w http.ResponseWriter, r *h
 	}
 	ids := strings.Split(idsParam, ",")
 	records := make([]map[string]any, 0, len(ids))
+	a := s.dataAccess(r)
 	fields, hasProjection, ok := compositeRetrieveFields(w, object.Definition, s.Org.Namespace, r.URL.Query().Get("fields"))
 	if !ok {
 		return
@@ -1364,11 +1398,14 @@ func (s *Server) handleCompositeSObjectTypedRetrieve(w http.ResponseWriter, r *h
 			writeSalesforceError(w, errUnknownRecord, "record not found: "+string(id))
 			return
 		}
+		if !allowRecord(w, a, resolvedObjectName, record, fields) {
+			return
+		}
 		if hasProjection {
 			records = append(records, projectedRecordPayload(record, version, resolvedObjectName, id, fields))
 			continue
 		}
-		records = append(records, recordPayload(record, version, resolvedObjectName, id))
+		records = append(records, readablePayload(a, resolvedObjectName, recordPayload(record, version, resolvedObjectName, id)))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"records": records})
 }
@@ -1384,6 +1421,10 @@ func (s *Server) handleCompositeSObjectTypedUpsert(w http.ResponseWriter, r *htt
 	if canonical, ok := storage.ResolveFieldName(object.Definition, s.Org.Namespace, externalIDField); ok {
 		fieldName = canonical
 	}
+	if !readableKey(s.dataAccess(r), objectName, fieldName) {
+		writeSalesforceError(w, errUnknownRecord, nativeRESTResourceNotFoundMessage)
+		return
+	}
 	field, ok := object.Definition.Fields[fieldName]
 	if !ok {
 		writeSalesforceError(w, errInvalidField, "unknown external id field "+objectName+"."+externalIDField)
@@ -1395,8 +1436,8 @@ func (s *Server) handleCompositeSObjectTypedUpsert(w http.ResponseWriter, r *htt
 	}
 
 	var body struct {
-		AllOrNone bool                          `json:"allOrNone"`
-		Records   *[]map[string]json.RawMessage `json:"records"`
+		AllOrNone bool             `json:"allOrNone"`
+		Records   *[]requestFields `json:"records"`
 	}
 	if !decodeCompositeJSONBody(w, r, &body) {
 		return
@@ -1405,7 +1446,8 @@ func (s *Server) handleCompositeSObjectTypedUpsert(w http.ResponseWriter, r *htt
 		writeSalesforceError(w, errRequiredFieldMissing, "records is required and must contain at least one row")
 		return
 	}
-	records := make([]storage.Record, 0, len(*body.Records))
+	batch := compositeSObjectBody{Records: make([]storage.Record, 0, len(*body.Records))}
+	access := s.dataAccess(r)
 	referenceIDs := make([]string, 0, len(*body.Records))
 	for i, raw := range *body.Records {
 		referenceID := ""
@@ -1430,13 +1472,12 @@ func (s *Server) handleCompositeSObjectTypedUpsert(w http.ResponseWriter, r *htt
 			writeSalesforceError(w, errMalformedJSON, err.Error())
 			return
 		}
-		records = append(records, record)
+		batch.add(s.Org, access, record, raw)
 		referenceIDs = append(referenceIDs, referenceID)
 	}
 
 	next := s.Org.CloneCopyOnWrite()
-	engine := s.newDMLEngine(r, &next)
-	results := engine.UpsertWithExternalID(records, fieldName)
+	results := batch.results(s.saveCollection(r, &next, "upsert", batch.Records, body.AllOrNone, fieldName, false))
 	hasFailure := false
 	hasSuccess := false
 	for _, result := range results {
@@ -1466,15 +1507,17 @@ func (s *Server) handleCompositeSObjectTypedUpsert(w http.ResponseWriter, r *htt
 }
 
 type compositeSObjectBody struct {
+	Mixed        bool
 	AllOrNone    bool
 	Records      []storage.Record
 	ReferenceIDs []string
+	failed       map[int]dml.Result
 }
 
-func decodeCompositeSObjectBody(w http.ResponseWriter, r *http.Request, requireID bool) (compositeSObjectBody, bool) {
+func (s *Server) decodeCompositeSObjectBody(w http.ResponseWriter, r *http.Request, requireID bool) (compositeSObjectBody, bool) {
 	var rawBody struct {
-		AllOrNone bool                          `json:"allOrNone"`
-		Records   *[]map[string]json.RawMessage `json:"records"`
+		AllOrNone bool             `json:"allOrNone"`
+		Records   *[]requestFields `json:"records"`
 	}
 	if !decodeCompositeJSONBody(w, r, &rawBody) {
 		return compositeSObjectBody{}, false
@@ -1484,6 +1527,7 @@ func decodeCompositeSObjectBody(w http.ResponseWriter, r *http.Request, requireI
 		return compositeSObjectBody{}, false
 	}
 	body := compositeSObjectBody{AllOrNone: rawBody.AllOrNone, Records: make([]storage.Record, 0, len(*rawBody.Records)), ReferenceIDs: make([]string, 0, len(*rawBody.Records))}
+	access := s.dataAccess(r)
 	for i, raw := range *rawBody.Records {
 		objectName := ""
 		referenceID := ""
@@ -1526,7 +1570,8 @@ func decodeCompositeSObjectBody(w http.ResponseWriter, r *http.Request, requireI
 			writeSalesforceError(w, errMalformedJSON, err.Error())
 			return compositeSObjectBody{}, false
 		}
-		body.Records = append(body.Records, record)
+		body.Mixed = body.Mixed || len(body.Records) > 0 && record.Object != body.Records[0].Object
+		body.add(s.Org, access, record, raw)
 		body.ReferenceIDs = append(body.ReferenceIDs, referenceID)
 	}
 	return body, true

@@ -20,7 +20,7 @@ var (
 	typeContractRawCollectionConstructor = regexp.MustCompile(`(?i)\bnew\s+(list|map|set)\s*\(\s*\)`)
 	typeContractScientificLiteral        = regexp.MustCompile(`\b\d+(?:\.\d+)?[eE][+-]?\d+\b`)
 	typeContractIntegerLiteral           = regexp.MustCompile(`\b\d{10,}\b`)
-	typeContractSafeAssignment           = regexp.MustCompile(`\?\.\s*[A-Za-z_][A-Za-z0-9_]*\s*=(?:[^=]|$)`)
+	typeContractSafeAssignment           = regexp.MustCompile(`\?\.\s*[A-Za-z_][A-Za-z0-9_]*\s*=(?:[^=>]|$)`)
 	typeContractIterableBooleanLocal     = regexp.MustCompile(`(?i)^\s*boolean\s+[a-z_][a-z0-9_]*\s*=\s*`)
 )
 
@@ -98,12 +98,6 @@ func typeContractSourceDiagnostics(typ typesys.TypeSymbol, facts *sourceFacts) (
 		if err != nil || value > 2147483647 {
 			diagnostics = append(diagnostics, typeContractDiagnostic(typ, typesys.MemberSymbol{}, "unsuffixed integer literal exceeds the Integer range", match[0], match[1], source))
 		}
-	}
-	for _, match := range typeContractSafeAssignmentMatches(source) {
-		if !spans.contains(match[0]) {
-			continue
-		}
-		diagnostics = append(diagnostics, typeContractDiagnostic(typ, typesys.MemberSymbol{}, "safe navigation cannot be an assignment target", match[0], match[1], source))
 	}
 	return diagnostics
 }
@@ -222,7 +216,18 @@ func typeContractPropertyAssignmentDiagnostic(typ typesys.TypeSymbol, member typ
 	}
 	d := typeContractDiagnostic(typ, member, "property has no setter", start, end, source)
 	d.NativeMessage = "Variable is not visible: " + target.owner + "." + target.member.Name
+	if typeContractPropertyHasAccessor(target.member, "set") {
+		d.Message = d.NativeMessage
+	}
 	return d
+}
+
+const nativeCoalescePrefix = "Incompatible types in null coalescing operator: "
+
+// CoalesceTypeRefusal reports that a native message is the one for two operands
+// of ?? that have no common type.
+func CoalesceTypeRefusal(message string) bool {
+	return strings.HasPrefix(message, nativeCoalescePrefix)
 }
 
 func (a *Analyzer) checkIRExpressionContract(typ typesys.TypeSymbol, member typesys.MemberSymbol, inst ir.Instruction, scope irSemaScope, bodyOffset int, source string, model *semaTypeMemberView) []diagnostic.Diagnostic {
@@ -457,13 +462,12 @@ func (a *Analyzer) checkIRExpressionContract(typ typesys.TypeSymbol, member type
 				}
 			}
 			if strings.HasPrefix(current.Callee, "__assignField:") && current.Left != nil {
-				if strings.HasPrefix(current.Left.Callee, "__safe_field:") {
-					appendDiagnostic("safe navigation cannot be an assignment target")
-				}
 				receiverType := a.inferIRExprType(*current.Left, scope, model, typ.Name)
 				field := strings.TrimPrefix(current.Callee, "__assignField:")
-				if target, ok := semaResolveFieldPath(model, receiverType, field); ok && target.member.Kind == apexast.DeclarationProperty && !typeContractPropertyAssignmentAllowed(typ, member, target, false, semaIRExprLooksLikeTypeReceiver(*current.Left, scope, model), model) {
-					appendDiagnostic("property has no setter")
+				if target, ok := semaResolveFieldPath(model, receiverType, field); ok && target.member.Kind == apexast.DeclarationProperty && !typeContractPropertyAssignmentAllowed(typ, member, target, false, semaIRExprLooksLikeTypeReceiver(*current.Left, scope, model), model) &&
+					// A record of a standard object can share its name with a class.
+					!a.semaMayReadSObject(*current.Left, scope, model, typ.Name) {
+					diagnostics = append(diagnostics, typeContractPropertyAssignmentDiagnostic(typ, member, target, false, bodyOffset+pos, bodyOffset+pos+len(field), source))
 				}
 			}
 			if strings.HasPrefix(current.Callee, "__field:") && current.Left != nil {
@@ -484,7 +488,11 @@ func (a *Analyzer) checkIRExpressionContract(typ typesys.TypeSymbol, member type
 				value := a.inferIRExprType(current.Args[0], scope, model, typ.Name)
 				responseUpcast := strings.EqualFold(target, "commercepayments.GatewayResponse") && strings.EqualFold(value, "commercepayments.SaleResponse") &&
 					typ.IsTest && member.IsTest && semaPaymentFlowInterfaceAssignment(typ, member, model, target, value)
-				if value != "" && !runtimeCompatible(target, value) && !semaPaymentAdapterInterface(value, target, model) && !responseUpcast && !semaParameterizedInterfaceCastCompatible(typ.Name, target, value, model) && !semaIteratorCastCompatible(target, value) && !semaListSObjectDirectQueryCast(target, value, current, scope, model) && !semaCollectionCastAllowed(target, value, model) {
+				allowed, checked := semaCollectionCast(target, value, model)
+				if checked && !allowed {
+					appendDiagnostic("cast is incompatible with its operand")
+					diagnostics[len(diagnostics)-1].NativeMessage = "Incompatible types since an instance of " + semaCanonicalAssignableType(value) + " is never an instance of " + semaCanonicalAssignableType(target)
+				} else if value != "" && !allowed && !runtimeCompatible(target, value) && !semaPaymentAdapterInterface(value, target, model) && !responseUpcast && !semaParameterizedInterfaceCastCompatible(typ.Name, target, value, model) && !semaIteratorCastCompatible(target, value) && !semaListSObjectDirectQueryCast(target, value, current, scope, model) {
 					if message, reports := semaReportsCastMessage(target, value, model); reports {
 						diagnostics = append(diagnostics, semaReportsDiagnostic(typ, "GLADESEMA019", message, bodyOffset+pos, bodyOffset+pos+1, source))
 					} else if message := semaListSObjectCastMessage(target, value, model); message != "" {
@@ -503,7 +511,7 @@ func (a *Analyzer) checkIRExpressionContract(typ typesys.TypeSymbol, member type
 						}
 					} else {
 						appendDiagnostic("cast is incompatible with its operand")
-						if target == "Integer" && value == "String" && !semaProjectTypeShadowsPlatform(model, target) && !semaProjectTypeShadowsPlatform(model, value) {
+						if strings.EqualFold(target, "Integer") && strings.EqualFold(value, "String") && !semaProjectTypeShadowsPlatform(model, target) && !semaProjectTypeShadowsPlatform(model, value) {
 							diagnostics[len(diagnostics)-1].NativeMessage = "Incompatible types since an instance of String is never an instance of Integer"
 							if receiverDependencyLiteralCastControl(typ, current.Args[0], model) {
 								diagnostics[len(diagnostics)-1].Code = "receiver_expression_literal_cast"
@@ -517,6 +525,16 @@ func (a *Analyzer) checkIRExpressionContract(typ typesys.TypeSymbol, member type
 				right := a.inferIRExprType(current.Args[1], scope, model, typ.Name)
 				if !compatible(left, right) && !semaCoalesceSOQLSingletonAssignable(current.Args[0], left, right, model) {
 					appendDiagnostic("coalesce operands do not share a compatible type")
+					if left != "" && right != "" {
+						d := &diagnostics[len(diagnostics)-1]
+						d.NativeMessage = nativeCoalescePrefix + qualifiedDiagnosticType(model, typ.Name, left) + ", " + qualifiedDiagnosticType(model, typ.Name, right)
+						// Salesforce points to the left operand.
+						// NATIVE member_receiver_ternary/positions.tsv WishCoalesce_integerText.
+						if at := int(current.Args[0].TokenPos); at > 0 {
+							position := semaPosition(source, bodyOffset+at)
+							d.NativePosition = &position
+						}
+					}
 				}
 			}
 		case ir.ExprVariable:
@@ -795,6 +813,16 @@ func nativeIterableInstanceofText(model *semaTypeMemberView, owner, left, target
 
 func typeContractPropertyAssignmentAllowed(typ typesys.TypeSymbol, member typesys.MemberSymbol, target resolvedMember, unqualified, typeReceiver bool, model *semaTypeMemberView) bool {
 	if typeContractPropertyHasAccessor(target.member, "set") {
+		for _, accessor := range target.member.Accessors {
+			if strings.EqualFold(accessor.Kind, "set") && accessModifier(accessor.Modifiers) != "" && restrictedSetterChecked(typ, model, target) {
+				if typ.IsTest && hasModifier(target.member.Modifiers, "testvisible") {
+					return true
+				}
+				target.member.Modifiers = accessor.Modifiers
+				_, blocked := checkSemaMemberAccess(typ, member, target.member.Name, target, 0, 0, "", model)
+				return !blocked
+			}
+		}
 		return true
 	}
 	if !hasModifier(target.member.Modifiers, "static") ||
@@ -847,7 +875,7 @@ func dateOperandDiagnosticMessage(left string) string {
 	}
 }
 
-// The four source-wide contract patterns run on every analyzed file. Each
+// The source contract scans can reject most files before matching. Each
 // match function first checks a necessary condition that a byte scan can
 // establish and only then runs the pattern, so the result is the pattern's.
 

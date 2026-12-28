@@ -1,6 +1,9 @@
 const apiBase = "/services/data/v65.0/glade/db-manager";
 const root = document.getElementById("app");
 
+// Keep the generation of the page even when a lookup finishes later.
+const generation = root.dataset.generation;
+
 const state = {
   objects: [],
   selectedObject: "",
@@ -14,11 +17,15 @@ const state = {
   selectedRecordId: "",
   editing: null,
   error: "",
+  notice: "",
   fieldErrors: [],
   saving: false
 };
 
 const searchTimers = new Map();
+
+// The edit that the form on the page belongs to.
+let drawnEditing = null;
 
 function escapeHTML(value) {
   return String(value ?? "")
@@ -201,11 +208,17 @@ function picklistValues(field) {
 
 async function json(url, options = {}) {
   const response = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options
+    ...options,
+    headers: { "Content-Type": "application/json", ...options.headers, "X-Glade-DB-Generation": generation }
   });
   const text = await response.text();
-  const data = text ? JSON.parse(text) : {};
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    // A busy or stopping server answers in plain text.
+    data = { message: text.trim() };
+  }
   if (!response.ok) {
     const message = data.message || data[0]?.message || response.statusText;
     const error = new Error(message);
@@ -304,16 +317,25 @@ async function createRecord(objectNameValue, payload) {
   });
 }
 
+// The state of the record that the open form shows. The server refuses to save
+// or delete over a later one.
+function shownVersion(id) {
+  const record = state.editing?.record;
+  return record?.id === id && record.version ? { "X-Glade-Record-Version": record.version } : {};
+}
+
 async function updateRecord(objectNameValue, id, payload) {
   return json(`${apiBase}/objects/${encodeURIComponent(objectNameValue)}/records/${encodeURIComponent(id)}`, {
     method: "PATCH",
+    headers: shownVersion(id),
     body: JSON.stringify(payload)
   });
 }
 
 async function deleteRecord(objectNameValue, id) {
   return json(`${apiBase}/objects/${encodeURIComponent(objectNameValue)}/records/${encodeURIComponent(id)}`, {
-    method: "DELETE"
+    method: "DELETE",
+    headers: shownVersion(id)
   });
 }
 
@@ -335,14 +357,14 @@ async function saveDrawer() {
   if (!state.editing || !state.selectedObject) {
     return;
   }
-  const form = root.querySelector(".dbm-form");
-  if (!form) {
+  if (!root.querySelector(".dbm-form")) {
     return;
   }
   state.saving = true;
   state.error = "";
   state.fieldErrors = [];
   render();
+  const form = root.querySelector(".dbm-form");
   try {
     const fields = {};
     for (const field of state.objectDetail?.fields || []) {
@@ -368,10 +390,12 @@ async function saveDrawer() {
     const payload = { fields };
     if (state.editing.mode === "create") {
       const result = await createRecord(state.selectedObject, payload);
+      state.notice = result.notice || "";
       state.selectedRecordId = result.id || result.record?.id || "";
     } else {
       const id = state.editing.record?.id || state.selectedRecordId;
-      await updateRecord(state.selectedObject, id, payload);
+      const result = await updateRecord(state.selectedObject, id, payload);
+      state.notice = result.notice || "";
       state.selectedRecordId = id;
     }
     state.editing = null;
@@ -379,10 +403,54 @@ async function saveDrawer() {
     await loadRecords();
   } catch (error) {
     state.error = error.message;
-    state.fieldErrors = error.payload?.fields || [];
+    state.fieldErrors = (error.payload?.[0] || error.payload)?.fields || [];
+    if (recordChanged(error)) {
+      await showChangedRecord("Save");
+    }
   } finally {
     state.saving = false;
     render();
+  }
+}
+
+function recordChanged(error) {
+  return error.payload?.[0]?.errorCode === "RECORD_CHANGED";
+}
+
+// Loads the record that another save changed into the open form. Fields that
+// were edited keep what was typed, and the message says what is saved now, so
+// the next click on the same button replaces it knowingly.
+async function showChangedRecord(button) {
+  const editing = state.editing;
+  const before = editing.record;
+  let saved;
+  try {
+    saved = await json(`${apiBase}/objects/${encodeURIComponent(before.object)}/records/${encodeURIComponent(before.id)}`);
+  } catch (error) {
+    state.error += ` The record could not be loaded again: ${error.message}`;
+    return;
+  }
+  if (state.editing !== editing) {
+    return;
+  }
+  editing.record = saved;
+  for (const field of state.objectDetail?.fields || []) {
+    const name = getFieldName(field);
+    if (JSON.stringify(fieldValue(before, field) ?? "") !== JSON.stringify(fieldValue(saved, field) ?? "")) {
+      const value = String(formatCellValue(fieldValue(saved, field)));
+      const text = value.length > 80 ? `${value.slice(0, 80)}...` : value;
+      state.fieldErrors.push(name);
+      state.error += ` ${getFieldLabel(field)} is now ${text === "" ? "empty" : `"${text}"`}.`;
+    }
+    const row = root.querySelector(`[data-field-row="${cssEscape(name)}"]`);
+    if (row && row.dataset.dirty !== "true") {
+      row.outerHTML = renderFieldRow(field, saved);
+    }
+  }
+  if (recordDeleted(saved) && !recordDeleted(before)) {
+    state.error += " The record is now deleted.";
+  } else {
+    state.error += ` Your edits are still in the form. ${button} again to replace what is saved.`;
   }
 }
 
@@ -390,7 +458,21 @@ async function deleteSelectedRecord(id) {
   if (!state.selectedObject || !id) {
     return;
   }
-  await deleteRecord(state.selectedObject, id);
+  state.error = "";
+  state.fieldErrors = [];
+  let result;
+  try {
+    result = await deleteRecord(state.selectedObject, id);
+  } catch (error) {
+    if (!recordChanged(error) || !state.editing) {
+      throw error;
+    }
+    state.error = error.message;
+    await showChangedRecord("Delete");
+    render();
+    return;
+  }
+  state.notice = result.notice || "";
   state.editing = null;
   state.selectedRecordId = "";
   await loadObjects();
@@ -402,7 +484,8 @@ async function undeleteSelectedRecord(id) {
   if (!state.selectedObject || !id) {
     return;
   }
-  await undeleteRecord(state.selectedObject, id);
+  const result = await undeleteRecord(state.selectedObject, id);
+  state.notice = result.notice || "";
   await loadObjects();
   await loadRecords();
   if (state.editing?.record?.id === id) {
@@ -415,6 +498,10 @@ async function undeleteSelectedRecord(id) {
 function render() {
   const selected = state.objectDetail || state.objects.find((object) => objectName(object) === state.selectedObject);
   const title = selected ? objectLabel(selected) : "Local Data";
+  // Another draw of the same edit, as after a refused save, keeps its fields
+  // with what was typed.
+  const typed = state.editing && state.editing === drawnEditing ? root.querySelector(".dbm-field-list") : null;
+  drawnEditing = state.editing;
   root.dataset.loading = "false";
   root.innerHTML = `
     <main class="dbm-shell">
@@ -431,11 +518,22 @@ function render() {
       ${renderObjectRail()}
       <section class="dbm-main" aria-live="polite">
         ${state.error && !state.editing ? `<div class="dbm-alert">${escapeHTML(state.error)}</div>` : ""}
+        ${state.notice ? `<div class="dbm-capability-note" role="status">${escapeHTML(state.notice)}</div>` : ""}
         ${renderRecordTable()}
       </section>
       ${renderRecordForm()}
     </main>
   `;
+  if (typed) {
+    for (const row of typed.querySelectorAll("[data-field-row]")) {
+      row.dataset.error = String(fieldHasError(row.dataset.fieldRow));
+    }
+    root.querySelector(".dbm-field-list")?.replaceWith(typed);
+  }
+}
+
+function fieldHasError(name) {
+  return state.fieldErrors.some((fieldName) => normalizeName(fieldName) === normalizeName(name));
 }
 
 function renderObjectRail() {
@@ -612,9 +710,8 @@ function renderFieldRow(field, record) {
   const value = fieldValue(record, field) ?? defaultFieldValue(field);
   const required = field.required || field.nillable === false;
   const editable = fieldIsEditable(field);
-  const hasError = state.fieldErrors.some((fieldName) => normalizeName(fieldName) === normalizeName(name));
   return `
-    <label class="dbm-field" data-field-row="${attr(name)}" data-control="${attr(control)}" data-error="${hasError}">
+    <label class="dbm-field" data-field-row="${attr(name)}" data-control="${attr(control)}" data-error="${fieldHasError(name)}">
       <span>
         ${escapeHTML(getFieldLabel(field))}
         ${required ? `<strong title="Required">*</strong>` : ""}
@@ -627,9 +724,21 @@ function renderFieldRow(field, record) {
 
 function renderFieldControl(field, value, editable) {
   const name = getFieldName(field);
-  const control = editable ? getFieldControl(field) : "readonly";
+  let control = editable ? getFieldControl(field) : "readonly";
+  // Imported text can contain line breaks even without display metadata.
+  if (control === "text" && typeof value === "string" && /[\r\n\0]/.test(value)) {
+    control = "textarea";
+  }
   switch (control) {
   case "textarea":
+    if (typeof value?.base64 === "string") {
+      return `<span>File bytes (base64)</span><textarea data-field="${attr(name)}" data-encoding="base64" spellcheck="false">${escapeHTML(value.base64)}</textarea>`;
+    }
+    // HTML normalizes CR and NUL and drops a textarea's first newline.
+    if (typeof value === "string" && /[\r\0]|^\n/.test(value)) {
+      const text = value.replaceAll("\\", "\\\\").replaceAll("\r", "\\r").replaceAll("\0", "\\0").replace(/^\n/, "\\n");
+      return `<span>Text (escaped \\r, \\n, \\0 and \\\\)</span><textarea data-field="${attr(name)}" data-encoding="escaped" spellcheck="false">${escapeHTML(text)}</textarea>`;
+    }
     return `<textarea data-field="${attr(name)}">${escapeHTML(value)}</textarea>`;
   case "number":
     return `<input data-field="${attr(name)}" inputmode="decimal" value="${attr(value)}">`;
@@ -714,6 +823,13 @@ function fieldInputPayload(field, row) {
   }
   const element = row.querySelector("[data-field]");
   const value = element?.value ?? "";
+  if (element?.dataset.encoding === "base64" && value !== "") {
+    return { state: "value", value: { base64: value } };
+  }
+  if (element?.dataset.encoding === "escaped" && value !== "") {
+    const escapes = { r: "\r", n: "\n", 0: "\0", "\\": "\\" };
+    return { state: "value", value: value.replace(/\\([rn0\\])/g, (_, key) => escapes[key]) };
+  }
   return value === "" ? { state: "null" } : { state: "value", value };
 }
 
@@ -739,6 +855,9 @@ function formatCellValue(value) {
     return value.join("; ");
   }
   if (typeof value === "object") {
+    if (typeof value.base64 === "string") {
+      return "File bytes (base64)";
+    }
     return value.title || value.name || value.id || JSON.stringify(value);
   }
   if (typeof value === "boolean") {
@@ -770,6 +889,7 @@ root.addEventListener("click", async (event) => {
     return;
   }
   const action = actionTarget.dataset.action;
+  state.notice = "";
   try {
     if (action === "select-object") {
       await selectObject(actionTarget.dataset.object);

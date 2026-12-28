@@ -2,20 +2,1076 @@
 
 ## Unreleased
 
-<a name="v054"></a>
 
-## v0.5.4 - 2026-12-26
+- Apex queries now raise the errors Salesforce raises in these cases, so a
+  test that relied on an answer can fail: `FOR UPDATE` on `User`; a quoted
+  value compared with a datetime field; an aliased `toLabel()` in
+  `Database.query` of a `Name`, number, date, checkbox, lookup, email, phone,
+  URL or long text field of a standard object; and a `WITH SECURITY_ENFORCED`
+  child query whose lookup to the parent the user cannot read, also for an
+  administrator without a grant on a custom lookup.
 
-Glade 0.5.4 treats parent records, roll-up summary fields and new record Ids like
-Salesforce, and fixes a compound assignment that changed the wrong list element.
+- You can select a relationship's `Id`, such as `Owner.Id`, and group by it.
 
-### Behavior changes / upgrading
+- You can update a list element or the field of a returned object with an
+  operator such as `+=` in a `for` loop step or inside an expression, for
+  example `Integer n = order.total += 1;`. As on Salesforce, reading the
+  value of `+=` on a list of numbers, dates, datetimes, times or strings
+  raises an internal error. Use a separate statement to read the element.
 
-- Stop local servers and test daemons before upgrading, then upgrade the CLI
-  and test daemon together. The first run rebuilds the derived caches: the
-  release uses `sema-v114`, `salesforce-platform-v90` and
-  `apextest-runtime-v77`, up from `sema-v113`, `salesforce-platform-v89` and
-  `apextest-runtime-v76` in v0.5.3.
+- In anonymous Apex, `++` and `--` now work before any numeric list element
+  or field, including inside local methods and when debugging a script.
+  A local method can update either list in a declaration such as
+  `List<Integer> first, second;`. A method parameter hides an outer
+  variable even when their names differ only in capitalization.
+
+- In a trigger, `this.name` reads the outer variable even when a block
+  or loop declares its own `name`. A query bind such as `:this.name` fails
+  at runtime. Writing through `this` or passing `this.name` to a method
+  can also change the value a comparison sees. Use `name` directly.
+
+- Glade checks Apex field initializers for invalid writes, collection
+  comparisons, copies and list indexes. It also checks setter access
+  when you use `++` or `--` on a property.
+
+- Glade checks older `Iterable` assignments at the API version of your code.
+  Sets work from API 58, and lists allow wider element types from API 60.
+
+- Glade reports unknown annotations on methods declared inside triggers.
+
+- Glade reports comparisons between sets with different element types
+  and maps with different key types.
+
+- When you copy a list into a new list or set, Glade checks that the
+  declared element types match.
+
+- Glade flags unused sums and calls to `void` methods used in arithmetic
+  or as the operand of `instanceof`.
+
+- Glade checks safe navigation on field `addError` calls against the
+  class API version. You can still use `?.` on a record or call your own
+  `addError` method when a class shares a name with a Salesforce object.
+
+- Glade reports a loop variable that narrows a collection of generic records
+  to a specific record type.
+
+- Glade reports ambiguous batch `execute` methods when several record types
+  compete for the same `List<SObject>` scope. From API 60, it also flags
+  competing `List<SObject>` and `Iterable<SObject>` overloads.
+
+- Glade flags `items[null]` when reading, writing or incrementing a list element.
+
+- Glade reports an explicit call to an inaccessible `Exception` constructor
+  when you save a custom exception class.
+
+- Glade reports static fields and methods used through an instance, including
+  a list element or a method result. You can still pass an inline SOQL query
+  to an instance method that takes a single record.
+
+- Glade flags a `Decimal` amount passed to a payment request constructor
+  that takes a `Double`, including in field initializers and classes called
+  by tests. It also checks when the constructor became available.
+
+- Apex access checks now treat class members without an access modifier
+  as private. A test can read a field marked `@TestVisible` without gaining
+  access to private members or setters on the object it holds.
+  When a parameter or local variable hides a field, Glade checks setter
+  access on the variable's type.
+
+- Glade reports `Expression cannot be assigned` when an Apex assignment,
+  increment or decrement writes through `?.`. You can still use `?.` to read
+  a value, including inside a list index or a method argument.
+- Customer Community Plus and Partner users can now receive shares through
+  their portal role groups. New portal roles leave `PortalAccountId` empty.
+
+- Creating users or roles now preserves imported groups, roles, shares,
+  logins and permission set assignments even when their IDs are ahead of
+  the local counter. `System.runAs` also keeps a new user separate from
+  an imported user with the next ID.
+
+- In system mode, an internal user can now transfer a private Case, Lead
+  or queue-enabled custom record between users without edit access.
+  Changing other fields at the same time still requires edit access.
+
+- Sharing sets now follow lookups through related records. Moving a
+  parent to another account changes which community users can see its children.
+
+- Adding a high-volume community user to an account team now fails
+  without saving a team member. Plus and Partner users can still join.
+
+- When sharing applies, changing an optional lookup to a hidden custom
+  record can now fail on update or upsert, even when you can read both
+  masters of a junction record. Keeping the same ID or clearing it still
+  works. Site guests and high-volume community users also need access to
+  an Account when setting a lookup to it. A community user can link to
+  their own Account with either a 15- or 18-character Contact ID.
+
+- In projects with profiles or permission sets, non-admin users can now
+  update another user's product with an edit grant. User-mode queries and
+  writes respect read-only objects and custom setting grants in older Apex.
+  Users with a custom profile or Minimum Access can write tasks and events
+  with the corresponding edit permissions. Expired assignments stop granting
+  access. Removing a permission set from a group leaves direct grants intact.
+  Custom profiles with View All Data can still read assets and contracts.
+  On private custom objects with hierarchy access enabled, managers with
+  object edit permission can edit records owned by users below them.
+  `UserRecordAccess` reports that access and counts duplicate IDs toward
+  the 200-ID limit.
+- When casting a number or Boolean held in an Object to Id fails, the
+  TypeException now names the invalid value, for example `Invalid id: 42`.
+
+- Changing the size of the list returned by `DmlException.getDmlFieldNames`
+  now raises `System.UnexpectedException`. You can still replace a name
+  or clone the list before adding or removing names.
+
+- List comparisons now see changes made by an element’s `equals` method.
+  Comparisons and assertions call the left element’s `equals(Object)`
+  even when the corresponding element on the right is null.
+  If the next index no longer exists in the right list, Apex stops with
+  a `System.UnexpectedException`.
+
+- When a list is viewed through a wider type, `addAll` checks the first
+  element of an Object or SObject list before copying the rest. A later
+  mixed value no longer stops the copy. Numbers copied from a `List<Object>`
+  keep their original types, including the first number.
+
+- After `addAll` copies text into a `List<Id>`, a `List<Object>` view
+  shows the original text in every position. Reading an Id by index,
+  `get` or `Iterator.next` shows the full Id. Invalid text in a
+  `List<String>` stops the copy. Invalid text copied from a `List<Object>`
+  raises a `StringException` when read as an Id. With `remove`, the entry
+  is already gone when the exception is raised.
+  Casting a text list to `List<Id>` also leaves the original text intact.
+  You can find a copied Id with `contains` or `indexOf`. Passing the list
+  to `keySet().retainAll` keeps the matching map entries.
+
+- `Map.putAll` can now throw a TypeException even for an empty map when
+  the source was created for Object or SObject values and the destination
+  requires a narrower type. No entries change on that error.
+
+- `Map.remove` now finds the same entry as `get` when you pass a String
+  to an Id key or an Id to a String key. In a map with Object keys, an Id
+  and its 18-character text share one entry. Its 15-character text stays
+  separate, even when you created the Id from that text. List searches
+  and membership in a Set of Objects use the same distinction.
+  If a list key contains an Id, you can use a second list with its full
+  text to find, update or remove the same map entry.
+  For a set key, looking up the entry with the Id replaced by its full
+  text can miss even when the two sets compare equal.
+
+- In a typed set, `remove` now accepts the same Id text and numeric
+  arguments as `contains`. You can remove an Id with its 15-character
+  text. Invalid Id text raises a `StringException` and leaves the set alone.
+- `glade playground --reset-on-start` stops if another Glade session has
+  your database open, even for reading. It also checks the workspace and
+  cache for open databases, including with `--no-db`. If cleanup fails,
+  Glade tries to restore the database file. Reset deletes a database only
+  when `--db` names the file by its path. It keeps a database given as a
+  `file:` URI or with a query string, as before.
+  You can reset a closed database in the workspace or cache through a
+  symbolic link or with different capitalization on a case-insensitive drive.
+
+- Loading a playground example or project now stops if it would delete
+  an open Glade database in the scratch workspace.
+
+- In VS Code, Export Local Data now shows the destination only after the
+  whole file is ready. If another program creates that file during export,
+  Glade leaves it alone and asks you to choose a new name.
+- If a local save fails after an Apex request, a Queueable chain that
+  reaches its limit no longer prevents a pending future from running. You
+  can reuse a consumed schedule's name, and a batch error subscriber's
+  records survive a failed save of the batch status. The server logs
+  failed callback saves and discards unsaved email and deferred event
+  receipts.
+
+- When you publish an immediate event, a failed local save no longer
+  discards an independent subscriber's records, Flow or queued job.
+  This also applies to anonymous Apex and Lightning actions. If the
+  subscriber links to a record you just created, both save together.
+  Rolling back a snapshot in `glade exec` now rolls back the Apex
+  subscriber's job with its records.
+
+- Visualforce remote actions, queued Apex jobs and REST queries can use
+  your project's list views. Deleting one view keeps the other filters
+  working. Repeated Apex calls and callback saves reuse the loaded views.
+
+- Opening a static page no longer needs a database write when your project
+  has a change-event trigger.
+
+- With a local database, you can create the first record of an object
+  after Lightning loads its fields. You can also read those fields through
+  REST, update them in Lightning and open related lists after creating a
+  record. Lightning deletes now follow the relationships you looked up.
+
+- Opening a Visualforce page no longer saves project list views to the
+  database. Removing a view from the project removes it from the page
+  after a restart.
+
+- If another process saves first and Glade rejects your Composite Graph
+  request, none of its graphs are left on disk. When the save succeeds,
+  a graph with invalid records still rolls back on its own.
+
+- When you use a local database, records you change by opening a
+  Visualforce page or using Lightning Data Service now survive a restart
+  without another save. If the database cannot save an edit, the page
+  or component reports the error and leaves the previous record in place.
+- `glade db reset` and server data resets keep project and deployed metadata,
+  including static resources, Visualforce pages, custom metadata records,
+  email templates, named credentials, folders, documents, reports and
+  dashboards. Resets remove fixture rows even from those same tables.
+  Loading a fixture in replace mode still replaces the rows.
+
+- A Metadata REST multipart deploy can save Apex classes, triggers and static
+  resources together. The local server runs the saved code immediately and
+  after restart. Project files stay unchanged. A failed deploy or a check-only
+  request leaves the previous version in place.
+- Record writes through the local APIs and Visualforce Remote Objects run
+  active Apex triggers. Saves in the database manager and upserts by external
+  ID do not. Inactive triggers stay disabled after deployment and restart.
+  Deploying an active platform event trigger makes its subscriber visible
+  immediately.
+- Deploys support `NoTestRun`, `RunSpecifiedTests`, `RunLocalTests` and
+  `RunAllTestsInOrg`. Tests see the uploaded resources and code. The result
+  includes test failures, coverage warnings and compile errors in dependent
+  package classes. An unknown test level returns `JSON_PARSER_ERROR`.
+  Supplying `runTests` without `RunSpecifiedTests`, or that level without
+  `runTests`, returns `INVALID_OPERATION`.
+
+- Coverage warnings under `RunSpecifiedTests` show up to three decimals, as
+  Salesforce does, for example `57.143%`.
+
+- In `glade db ui`, editing descriptions and other multiline fields keeps
+  the line breaks you saved.
+
+- In `glade db ui`, editing a text file preserves its original line endings
+  and null bytes. The editor shows escapes for characters it would change.
+  Text files still use their original size limit. Files with invalid UTF-8
+  display editable base64.
+
+- Saving and reopening a database or exporting and importing fixtures
+  preserves binary files, including `ContentVersion.VersionData`. Blobs that
+  contain invalid UTF-8 use a `base64` field in JSON. Existing text stays
+  literal. Reimport the original files if a previous save damaged them.
+
+- Reloading project sharing rules updates public group labels and manager
+  access settings, including unchanged groups in older databases. Glade
+  keeps saved overrides when it can distinguish them from project defaults.
+
+- New custom metadata records skip IDs already used by imported rows,
+  including IDs saved in their 18-character form.
+
+- Deploying new objects or custom metadata types from Apex keeps existing
+  record IDs tied to the right object, even when the new name sorts first.
+
+- Restarting the local server and saving again keeps imported
+  `AutomatedProcess` users and their profile assignments. Changing the
+  org ID or replacing data no longer adds a second Automated Process user
+  to REST query results, including when you reopen an older database.
+  REST queries supply missing platform profile IDs after a partial import
+  and show the two users even when an import omits names and aliases.
+  When you publish an event through the Tooling API, the after-commit
+  trigger sees the same profile ID as REST.
+  Importing Data.com Clean no longer changes who runs event triggers,
+  even in older databases. Loading a fixture updates the generated login
+  to point to the imported Automated Process user.
+- Reopening a saved database now repairs broken Site guest links,
+  profiles, licenses and permission assignments. A deleted assignment no
+  longer hides or replaces a live one. A new assignment gets the
+  permissions declared on the guest profile. A grant you deleted from an
+  assigned guest stays deleted. Adding several Sites at once
+  keeps existing guests with their Sites, even after a login change.
+  Deleted Sites no longer take a live Site's guest or reserve its login.
+  Changing one Site's activity no longer deactivates another Site's guest.
+
+- Code that reads a label of a package, such as `Label.pkg.Greeting`, now
+  needs the project to declare that package, as Salesforce needs it
+  installed. Name the package's source, or an artifact built from it, in
+  `glade.yml`:
+
+  ```yaml
+  project:
+    managedPackageDependencies: ["pkg:../pkg-source"]
+  ```
+
+  If your project is the package itself, set `"namespace": "pkg"` in
+  `sfdx-project.json`. With `project.externalNamespaces: [pkg]` alone the code
+  compiles, but a test that reads the label fails.
+
+- Tests can read public custom label text from newly built package
+  artifacts. Rebuild older artifacts from source to include the text.
+  Repeated test runs see updated text after a rebuild. An artifact can no
+  longer supply a missing local label or translation. Lightning imports
+  under the package name no longer pick up a subscriber's label.
+  Apex in a source package reads its own labels when a subscriber
+  uses the same label names.
+  Package comparison now reports changes to label values.
+
+- Glade now finds Sites under hidden source folders when the project has
+  no `.forceignore`. Tests can see those Sites and their guest users.
+
+- A Visualforce page that looks up a missing label with `$Label[key]` now
+  reports the missing field. Apex can catch the `VisualforceException`
+  from `getContent()`, including when the key is an empty string.
+- Apex tests and queueables can submit supported project reports with
+  `Reports.ReportManager.runAsyncReport` and look up their instances.
+  Read completed results and metadata after `Test.stopTest()`. A saved
+  instance ID can no longer return a different report in a later request.
+- DataWeave scripts can map leaves with their object and array paths and
+  compare ordered objects, arrays and scalar values with `diff`.
+- DataWeave can parse media types, build multipart fields, read URI parts
+  and compose encoded URLs. `Mime::fromString` reports the runtime version
+  requirement on resources using API 61.0 and earlier. Project checks
+  catch unavailable Math and Mime references even in branches that never run.
+  Importing an unrelated project module no longer hides these errors.
+  If two imports provide the same function, the first one takes precedence.
+- DataWeave can write YAML and `application/dw`. Pretty JSON indents empty
+  collections. NDJSON output declarations raise a catchable script error
+  with the media type and source location, including in files saved with
+  carriage returns. Multiline YAML preserves leading spaces, and literal
+  dollar signs stay literal when you read DataWeave output back.
+- DataWeave now handles integer base conversions, scalar conversions, type
+  predicates, trigonometry, square roots and decimal arithmetic. Apex can
+  catch a bad radix or digit as `System.TypeException`. Converting
+  `"1e3"` with `toNumber` now writes `1E+3` in JSON. Importing Math no
+  longer changes the precision of `sqrt`.
+- Local DataWeave scripts can construct calendar dates and periods, find the
+  beginning of an hour, day, week, month or year, and read epoch milliseconds.
+  Negative periods such as `days(-1)` now survive an `as Period` cast.
+  Date arithmetic respects the sign of each component.
+- `ConnectApi.ChatterFeeds.getFeedElementBatch` reads stored posts in request
+  order, including repeated IDs. A wrong record type returns an error for that
+  item without losing the other results.
+- When a shared Apex action or Send Email fails, every record that reached
+  the action follows its fault path. A failed send leaves no logged email.
+- Two Update Records steps on the triggering record run its update
+  triggers twice, including after an Apex action and on a partial save.
+
+- When you save more than 200 records, record-triggered flows now see
+  changes from earlier batches. Flows that update the same parent run in
+  order across each batch. Get Records and filtered writes count toward
+  the SOQL limit.
+
+- Tests can query the paused `FlowInterview` of a Pause element that waits
+  for an alarm or a platform event, not only for a length of time.
+- A platform event flow shares its starting Apex action across events.
+  If the action throws, each interview takes its fault path without calling
+  Apex again. If a later step fails without a fault path, the flow rolls
+  back the batch and retries only the events that succeeded.
+- `interview.result` now reads the variable of a started
+  `Flow.Interview.MyFlow`. It returned null before.
+- Records that a flow creates from a record collection now have their Ids,
+  so a later element can update or delete them.
+- An Apex action that throws in a flow keeps none of its writes, also when
+  a fault path handles the exception.
+- Your `EmailMessage` triggers now run for the email that a record-triggered
+  flow logs. If one refuses the message or throws, the flow takes the fault
+  path, or the save fails. A test that passed before can fail.
+- When an after-save flow rejects several records with Custom Error,
+  `DmlException` reports each rejected row. A partial update returns a
+  failed `SaveResult` for each one and saves the other records.
+- A partial `Database.upsert` of one record now returns a failed result when a
+  trigger throws, instead of throwing a `DmlException`.
+- When you save a list of different object types, each consecutive group runs
+  its triggers before the next group starts. A later error still rolls back
+  the whole all-or-none save, including pending after-commit events.
+- Mixed updates and upserts check unique values after before triggers run.
+  To swap two values, keep the records together. A record of another type
+  between them causes a duplicate-value error.
+- A validation or duplicate-value error in one group no longer skips the
+  triggers for later groups. An all-or-none save still rolls back every group.
+- Deleting a long `List<SObject>` no longer scans unchanged child tables
+  again for every 200 records.
+- A partial upsert now runs contact relationship triggers with the contacts
+  that caused them. An overlong text value no longer reaches the upsert trigger.
+- If a trigger calls `addError` and then throws an uncaught exception, the
+  exception now fails the entire trigger batch.
+- Workflow field updates run update triggers once for the changed rows in a
+  batch, before the parent’s roll-up triggers.
+- A workflow rule that only creates a task no longer runs the record's update
+  triggers a second time.
+- When an update Flow ends in Create Records and its fault connector creates a recovery record, only failed interviews enter the recovery batch.
+- When an after-save Flow cannot create a record, the next update batch still runs and sees the failed batch rolled back.
+- Lead conversion rolls back the rejected conversion’s records and reports its position in the original list. Independent subscriber work survives.
+- When a later tree record fails, earlier tree writes roll back without erasing independent event subscribers’ changes.
+- A rejected merge now restores both records and related links, including when an after trigger rejects it. Independently delivered event work survives.
+- Workflow tasks run Task insert triggers. A refused task now reports the error on its source record during a partial update.
+- A trigger that rejects a save now leaves the queueable duplicate signature reserved for the transaction.
+- When an after-save Flow runs on updates only, its bulk creates follow record ID order within each consecutive group of the same object type.
+- Delete triggers now run in batches of 200 for generic SObject lists. Typed lists and undeletes keep their original batch sizes.
+- After-save Flows now run for the valid rows of a rejected update before a partial save retries them.
+- If workflow changes a field back, the next roll-up uses the final value.
+  A temporary increase no longer triggers an ancestor validation error.
+- A Flow that gets its triggering parent again sees the same roll-up
+  totals when filtering, sorting and reading the result.
+- A mixed update now returns both errors when a trigger rejects one record
+  and a nested roll-up rejects another.
+- Event publish callbacks now report which after-commit events a failed
+  save discarded. Immediate events still report success.
+- Bulk inserts, updates, and deletes run faster when many child records
+  contribute to the same roll-up summary.
+- You can follow REST query pages at another API version and replay the
+  last page. Opening more queries no longer drops earlier pages at older
+  versions. Tooling can continue a REST query when both APIs expose the
+  object. Record links use the route and version you followed.
+- Creating a 51st Apex cursor or pagination cursor now reports the
+  Salesforce limit message in strict mode.
+
+- REST `query` and `queryAll` work at API 50.0 to 61.0.
+- Tooling queries answer more like Salesforce. `CustomObject` lists the
+  org's custom objects, and `DeveloperName` has no `__c` or namespace.
+  `ApexClass` without any class returns no records, and `CreatedBy.Name`
+  can be selected.
+- A Tooling query of a custom object's records, or of `Profile.Name` on
+  `User`, now fails as in Salesforce. Query records with the REST `query`
+  endpoint.
+- REST queries answer more like Salesforce. Parent fields and `TYPEOF`
+  results are nested objects at every API version. The Automated Process
+  and Data.com Clean users have their alias, time zone, locale and active
+  flag, and share a profile ID. A `ROLLUP` on one field with no `ORDER BY`
+  returns the grand total first. An aggregate aliased `attributes` replaces
+  that member.
+- Some REST query requests that could pass before now fail as in
+  Salesforce: a count aliased `Id` returns a broken body that ends in
+  `JSON_PARSER_ERROR`, and an aliased `toLabel` of an owner's name or a
+  custom object's name is refused. Rejected queries no longer start with
+  `soql:`, and `TYPEOF` on a field that is not polymorphic reports
+  `INVALID_FIELD`.
+- When you sign in to the local server with a profile from your project,
+  you see the fields and records you can read. Counts and pages use the same
+  access rules. You can only change records you have permission to edit,
+  and another user cannot open your query pages.
+  Administrators can search with a SOSL RETURNING clause at API 60.0 and
+  65.0 to 68.0.
+  Lightning shows the related lists and lookup targets you can read.
+  Task queries show the contact or account you can read even when you
+  cannot see other kinds of records the same lookup can point to.
+  Changing column widths or wrapping keeps settings on other columns.
+  You can edit a junction record without sending both parent IDs again.
+  When a composite save includes both a lookup ID and a related record
+  key, the ID wins. Revoked or expired grants no longer allow activity edits.
+  Visualforce Remote Objects use the user configured for the page.
+  When you transfer a private record, the save still returns its ID
+  even if you can no longer open it.
+- With a local database, recurring Apex schedules now wait for their next
+  run and repeat after a successful callback. A scheduled batch waits for
+  its delay and keeps the requested batch size across server restarts.
+  A scheduled batch appears in `AsyncApexJob` when the worker takes it
+  for execution. After a one-time schedule finishes, a Queueable it
+  started can reuse the schedule name.
+
+- Outside a project, `glade server --db` runs delayed callbacks declared
+  in anonymous Apex or saved through Tooling. Jobs submitted by `glade exec`
+  keep its field access rules. With an in-memory database, `glade exec`
+  runs recurring schedules once before it exits.
+
+- Platform event triggers run as Automated Process
+  when a delayed job publishes an event. Jobs submitted by those triggers
+  keep that identity across server restarts.
+
+- On a map keyed by Id, `get`, `containsKey` and `remove` now throw a
+  catchable `StringException` for invalid ID strings. Tests that look up a
+  batch worker's placeholder cursor as an ID can now fail at that lookup.
+
+- Batch Apex now chooses the matching `execute` overload when a record
+  list competes with a single `SObject` or an `Iterable<SObject>` parameter.
+  A mixed batch passes every record to the selected list parameter in order.
+
+- Visualforce page loads and postbacks now run immediate jobs after the
+  page changes are saved. A failed callback leaves the page changes intact.
+  Pausing or resuming a schedule from a page survives a restart and
+  lets other jobs run.
+- With Communities enabled, updates and upserts preserve an active
+  account's partner status when you send `IsPartner = false`. Before
+  triggers see the supplied value and other edits still save.
+- In Apex saved at API 67 or later, `Database.insert(rows, false)`
+  reports an inaccessible loaded group owner on each affected row.
+  Reading a restricted pay group default before inserting can also
+  cause a field access error. A rejected setup row no longer hides
+  these errors. Reusing the same record in the list still stops the
+  whole insert, and other rows keep their record type checks.
+  Methods and classes declared in anonymous Apex can still insert
+  groups with loaded owners.
+- Describing a field inside `System.runAs` or a `SeeAllData` test
+  no longer fails because another test cached a different field list.
+- Email template inserts now reject missing folders and duplicate
+  developer names. Service resource inserts reject duplicate related
+  records even when one row uses a 15-character ID and another uses
+  the 18-character version. A failed row leaves its key available for
+  the next row.
+- Workload inserts now report a missing name, start time or end time
+  for each incomplete row.
+- You can replace an entry in `DmlException.getDmlFieldNames()`. To add
+  or remove entries, clone the list first.
+- Queuing a future method leaves its class initializer for the job to run.
+- SOAP DebugOnly logs keep trigger usage counters after long Apex loops.
+- When you clear a parent relationship, `getPopulatedFieldsAsMap()`
+  keeps the null entry on a queried record and omits it on a trigger record.
+- When a query reads a polymorphic parent, `getSObjectType()` returns
+  `Name`. Use `TYPEOF` to select fields specific to a target.
+  Dynamic SOQL checks the same parent fields whether you use the
+  object name, an alias or the relationship alone. This also works with
+  bind maps, query locators, cursors and child queries. The check
+  now follows longer paths such as `Event.What.Industry` from
+  `EventRelation`, while `Event.What.Name` remains available.
+- With enhanced notes enabled, Apex can read the AttachedContentNotes
+  relationship without first loading its object type.
+- Before API 55, querying WorkCapacityLimit now reports the unavailable
+  object before checking its fields.
+
+- Looking up or removing an invalid text key in a map keyed by `Id` now
+  raises `StringException`, even when the map is empty.
+- When an inherited static field shares a name with a class, reads and
+  writes now agree on the class member. An instance method can still call
+  a method on the inherited field. Nested calls find enclosing classes.
+  You can use field tokens like `Account.Fields.Name` when a base class
+  declares a static variable named `account`.
+- In plain Developer orgs, anonymous Apex and tests now list the same
+  history fields for accounts and time sheet entries. They also agree on
+  account sources, lead sources and case choices.
+
+- Apex keeps the `Long` result type when an `Integer` branch of `?:` or
+  `??` is selected. List comparisons now see changes made by `equals`.
+
+- Standard lookups without a child relationship name now return null for
+  that name. Dynamic SOQL no longer accepts a custom `__r` suffix on a standard
+  child name.
+- Strict JSON rejects unnamed child relationships even in a namespace.
+  When child records omit `totalSize` or `done`, serializing them again
+  supplies `0` or `false`, respectively.
+- Apex describes now include versioned fields on time sheet change events,
+  feeds and history. Each class sees the change event fields for its own
+  API version, regardless of call order. A literal picklist default no
+  longer appears as a formula.
+
+- Reading a field through a null record returned by a getter now respects
+  where the getter was called. SOQL raises a null pointer exception for a
+  null `LIMIT` or `OFFSET` bind.
+- Field maps in a Developer org now include more required picklists. You
+  can describe their fields even when only the global catalog lists the object.
+
+- Each call to `Schema.getGlobalDescribe()` returns a distinct map. Page
+  parameters and headers share their contents across distinct maps. Changes
+  to a record type map by name stay with that describe result.
+
+- In Apex, an overload such as `equals(Card)` still works when called directly.
+  Comparisons and collection lookups use `equals(Object)`.
+- A deep copy of a record with a circular parent relationship now compares
+  unequal to the original. JSON serialization reports a circular record
+  instead of silently cutting off its parent.
+- Heap readings in anonymous Apex, tests and their jobs now count the
+  first use of `Pattern` and `Matcher` and the objects you keep between
+  calls. Repeated readings stay consistent even with custom governor
+  limits. They no longer scan every retained expression in an unchanged
+  list or rescan a growing list in a helper that holds an expression.
+
+- A test fixture no longer uses the reserved name `aux`, which could
+  prevent Git from checking out the source on Windows.
+
+- After a reset or a change by another process, `glade db ui` asks you to
+  reload before saving or deleting a record. An old page can no longer
+  change a replacement record that has the same ID.
+
+- In child queries, use a different alias for `toLabel` than the name of
+  the parent lookup. Tooling now returns HTTP 500 when those names match
+  exactly on a returned child row whose label is not null.
+
+- Apex queries now hide revoked and expired permission set assignments,
+  including in child queries and `IN` and `NOT IN` subqueries. Use `ALL ROWS`
+  to include them. They still prevent duplicate assignments.
+
+- For administrators on a default Developer org, `User` describe outside
+  tests now follows the API version of the running Apex code even after
+  you change your language or locale.
+
+- A role in your project now has the same `Role` and
+  `RoleAndSubordinatesInternal` groups as a role inserted in Apex.
+
+- In a subclass, you can read and write a type's static fields even when
+  a superclass declares a static field or property with the same name as
+  the type. In static code, a call like `Test.isRunningTest()` also uses
+  the type. In instance code, the call starts at the inherited field or
+  property, including in a chain like `Settings.data.get('key')`.
+
+- In saved Apex, use the class name to access a static member. Glade now
+  reports unambiguous static access through a variable, `this` or `super`,
+  including paths like `Holder.other.NAME` where `other` holds an instance.
+- Queries, formulas and Apex keep the fields of a declared package separate
+  from local fields with the same short name. Inserting a packaged record no
+  longer runs the trigger on a local object of the same name. Newly built package artifacts
+  carry public label values. A missing translation uses the original label
+  from the same package or project.
+- Changing capitalization in a query no longer switches between package and
+  local objects. Custom metadata records in nested projects load into the
+  right table. Apex can read and write a source stub's inferred fields by
+  their package names.
+- Apex field maps for standard feed, history and sharing tables no longer
+  include audit fields that Salesforce leaves out, such as `CreatedById`
+  on a sharing table.
+- A test that describes every field of every object of the global describe no
+  longer stops with `Schema field describe unknown object`. When a reference
+  has no named target, `getReferenceTo()` returns an empty list instead of
+  listing `SObject`.
+- A local REST describe gives every field its type in lower case (`string`,
+  `id`, `reference`, not `STRING`), with `soapType`, `byteLength` and
+  `dependentPicklist`. Ids and lookups have length 18, and each value of a
+  dependent picklist has its `validFor`, as in Salesforce. A client that
+  compared the upper-case names must change.
+- A REST list view describe names each column by its field path and label,
+  gives its type and sort labels, and adds the hidden columns Salesforce adds
+  (`Id`, the timestamps and the keys of lookups). A custom lookup shows the
+  name field of its target (`Case__r.CaseNumber`), and the results of the view
+  hold the listed columns. A list view describe includes its sort order,
+  scope and filters in both the response and the SOQL query for supported
+  views. The collection uses `sobjectType` and `nextRecordsUrl` and lists
+  `soqlCompatible` for each view.
+- A REST describe of a Knowledge article or version now shows the article ID
+  label and field lengths. Version describes list publication statuses and
+  languages, plus the article generation source from API 66.
+- A local REST describe types a roll-up summary by its result.
+- A list view of a custom object with a text record name may show
+  `CREATED_DATE` and `LAST_UPDATE`. `glade server` and `glade dev vf` no longer
+  stop on them.
+- Two calls of `getParameters` or `getHeaders` on a `PageReference`, or of
+  `Schema.getGlobalDescribe()`, give two map objects, so `===` between them is
+  false as in Salesforce. The page's maps still share their entries.
+- A query, `getSObjects` or JSON read no longer accepts a child relationship
+  Salesforce does not have, such as `(SELECT Id FROM Contacts) FROM User`.
+  `CreatedById`, `LastModifiedById` and `OwnerId` give no child relationship
+  name. A describe returns null, not an empty string, for an unnamed one.
+  Code that used such a name now fails here as it does in Salesforce.
+- `getRecordTypeInfosByName`, `ByDeveloperName` and `ById` return one map per
+  describe result, so your changes to it stay, as in Salesforce.
+- With `enhancedNotesSettings.enableEnhancedNotes` in the scratch definition,
+  `AttachedContentNotes` works in code that never names the object.
+- With Territory2 switched on, the describe of `Group.RelatedId` names
+  `Territory2`.
+- A list view of a custom metadata type may show `IsProtected`, `Label` and
+  `Language`. `glade dev vf` and `glade server` no longer stop on them.
+- An Apex overload such as `equals(Key)` still works when called directly.
+  Calls through an Object field, comparisons, assertions and collection
+  lookups use `equals(Object)`.
+  Without that override, distinct instances remain separate keys and
+  `System.assertEquals` fails for them.
+  If a class defines both overloads but no `hashCode()`, a `Set<Key>`
+  keeps distinct instances as separate keys.
+
+- A static method call inside a nested class now uses the enclosing
+  class’s nested type before a same-named type inherited from a base class.
+  A top-level class in the same namespace leaves the inherited type in scope.
+  Passing the result to an overloaded method now uses that same return type.
+
+- When a subclass has no written constructor, its field initializers
+  now see the changes made by the parent constructor. A call on an
+  inherited field can still encounter null with a written constructor.
+
+- When a subclass hides a field, a parent reference now reads and writes
+  the parent’s field. In an inherited method, `label` and `this.label`
+  refer to the same field even if a grandparent declared it. Inside an
+  override, `this` still updates the subclass’s field.
+  A write like `super.box.label = 'changed'` uses the same box as a
+  read, even through a grandparent reference. Private fields keep separate
+  values even when their names differ only in capitalization. A custom
+  exception’s parent and child fields also stay separate from its built-in
+  message.
+
+- Queuing a future method no longer runs its class’s static initializers
+  in the caller. They run on first use, which can be in the job itself.
+
+- Older Apex callers now select the Object overload when a Set cannot
+  match Iterable (before API 58) or a List needs a wider element type
+  (before API 60). Lists of records can still match `Iterable<SObject>`.
+
+- When `?:` or `??` combines an Integer and a Long, assigning the result
+  to Object now preserves the Long type whichever operand supplies the value.
+  Checking the result type leaves unused properties out of code coverage.
+
+- When a subclass and its parent have properties with the same name,
+  code coverage now credits only the property whose getter ran.
+- `TimeZone.getTimeZone` knows every time zone ID that Java knows. Names such
+  as `America/Sao_Paulo`, `PST` and `GMT+530` no longer read as GMT.
+  `getDisplayName`, offsets and the `z` and `zzzz` patterns follow Salesforce.
+- Deleting a record now deletes its feed posts, and undeleting it brings them
+  back. `ALL ROWS` on a custom object's `__Feed` still returns them.
+- `commercepayments` setters compile from the API versions Salesforce accepts
+  them in. `PostAuthorizationResponse.setCardPaymentMethodResponse` and
+  `setPaymentMethodDetailsResponse` no longer compile.
+- `JSON.deserialize` reads an `Owner` without an ID that can be a user or a
+  group by its `attributes.type`, as Salesforce does. A missing or unknown type,
+  or a field that type does not have, now throws `JSONException`. An empty `Owner`, or
+  such an `Owner` read into an `SObject` target, fails with an
+  `UnexpectedException` that Apex cannot catch.
+- A JSON `null` read as a `Datetime` or `Time` now throws `JSONException`.
+  A number or Boolean read as `System.Address` reports Salesforce's message,
+  and a deserialized address prints its getters.
+- `Messaging.sendEmail` with a record ID in `toAddresses` that matches no
+  record now returns `INVALID_ID_FIELD`, also for a `User` ID and with one
+  CC address.
+- Before 1583, `Datetime.format` shows the Julian weekday for more locales at
+  API 50 to 61, and named time zones use their standard offset. The default
+  date and time format now matches Salesforce for `es_ES` and `ja_JP`.
+
+- When you save many records, after-save Flows can update related records
+  together, even with a separate Assignment afterward. An update that
+  includes its own starting record no longer starts the same Flow again.
+- With partial saves, a failed Flow update now reports the error on the
+  records that requested that change, even after the first 200 targets.
+- Passing a record by Id to a subflow now respects the parent Flow's
+  sharing mode. Update Records can also use the full collection returned
+  by Get Records without a separate record variable.
+- If a trigger rejects a save in an invocable Flow action, the failed
+  action now rolls back its earlier saves too.
+- When a Flow saves a record collection, your Apex triggers see batches
+  of up to 200 records. Each batch counts as one DML statement. A delete
+  from a Get Records result now honors trigger errors.
+- When a platform event Flow ends by creating a record for each event,
+  Apex triggers can now receive those records together. Later subscribers
+  can find records created by earlier subscribers in the same delivery.
+- Flow actions, filters, sorts and sums can read Apex-defined fields.
+  Assigning a count to a nested field updates the value you see in
+  formulas and in the returned object.
+
+- Flows started with `Invocable.Action` now carry user mode and sharing
+  into subflows. Updates and deletes by criteria run Apex triggers and
+  count toward your DML limits even in nested subflows.
+- When a trigger rejects a Flow insert, update or delete, you can handle
+  it with a fault connector, catch a `FlowException` from `start()`, or
+  read the error from the invocable action result.
+- Flow formulas and `getVariableValue` now see edits to nested Apex
+  fields and lists. Adding an item keeps references to the items already
+  in the list. Loops and counts include null entries.
+- Local DataWeave scripts can import `dw::core::URL` (`encodeURI`,
+  `encodeURIComponent`, `decodeURI`, `decodeURIComponent`) and `dw::Crypto`
+  (`MD5`, `SHA1`, `hashWith`, `HMACBinary`, `HMACWith`).
+- At API 66 and later, a Lightning component that imports a template with an
+  object shorthand, such as `{{a}}`, `{({a})}` or `{fmt({a})}`, now fails to
+  compile with `LWC1002`, as it does on Salesforce. Before, Glade accepted it
+  and wrote a module the browser could
+  not load. Write the property out, as in `{({a: a})}`.
+- A workflow rule that only creates a task no longer runs the record's update
+  triggers a second time.
+- When an update Flow ends in Create Records and its fault connector creates a recovery record, only failed interviews enter the recovery batch.
+- When an after-save Flow cannot create a record, the next update batch still runs and sees the failed batch rolled back.
+- Lead conversion rolls back the rejected conversion’s records and reports its position in the original list. Independent subscriber work survives.
+- When a later tree record fails, earlier tree writes roll back without erasing independent event subscribers’ changes.
+- A rejected merge now restores both records and related links, including when an after trigger rejects it. Independently delivered event work survives.
+- Workflow tasks run Task insert triggers. A refused task now reports the error on its source record during a partial update.
+- A trigger that rejects a save now leaves the queueable duplicate signature reserved for the transaction.
+- When an after-save Flow runs on updates only, its bulk creates follow record ID order within each consecutive group of the same object type.
+- Delete triggers now run in batches of 200 for generic SObject lists. Typed lists and undeletes keep their original batch sizes.
+- After-save Flows now run for the valid rows of a rejected update before a partial save retries them.
+- If workflow changes a field back, the next roll-up uses the final value.
+  A temporary increase no longer triggers an ancestor validation error.
+- A Flow that gets its triggering parent again sees the same roll-up
+  totals when filtering, sorting and reading the result.
+- A mixed update now returns both errors when a trigger rejects one record
+  and a nested roll-up rejects another.
+- Event publish callbacks now report which after-commit events a failed
+  save discarded. Immediate events still report success.
+- You can declare classes, interfaces, enums and properties inside a trigger.
+  A class in a trigger can share a name with a nested class in your project.
+  The debugger and error messages show the trigger and class names you wrote.
+  Map keys in the debugger show those names and keep your field values intact.
+  Writing through a trigger property calls its getter once.
+  `glade test` runs the trigger and counts its member lines in code coverage.
+- `Limits.getHeapSize()` now counts equal Apex text literals once, including
+  pairs joined with `+`. It also accounts for more values held by callers,
+  loaded classes and asynchronous callbacks.
+- Heap readings now preserve literal sharing in record fields and after a
+  cache restart. They also account for the active query page, filtered
+  PermissionSet licenses and nested batch lists. Literal sharing in a
+  reading leaves heap limit checks unchanged.
+- In saved Apex tests, `Limits.getHeapSize()` now accounts for shared
+  field names and owner lookups in parent queries, the lifetime of a
+  dynamic query loop, child query results and Id text read from a row.
+
+- If a Visualforce page action or remoting call throws an unhandled
+  exception, its record changes, after-commit events, email and queued jobs
+  roll back. Successful calls in the same remoting request still commit.
+  Changes made by a successful subscriber to an immediately published
+  event also survive the failure, even when both updated the same record.
+
+- Delayed Queueables and future-dated Apex jobs saved by `glade exec` or a
+  server request now run when due, even after a restart. Keep `glade server`
+  or `glade dev lwc` open on the same database. Both show how many jobs
+  are waiting. Use `--no-jobs` to pause this worker. `glade db ui` leaves
+  jobs waiting. Servers sharing a database run one delayed job at a time.
+  If a worker stops mid-job or cannot save its changes, check the failure
+  in `AsyncApexJob.ExtendedStatus` before submitting it again. Glade won't
+  repeat the callback. Long-running jobs keep sessions on other servers
+  signed in while the worker renews its lease. If another server takes
+  over while your computer sleeps, the interrupted job fails and its
+  pending changes are discarded.
+- `Limits.getHeapSize()` now counts objects held as map keys once, even
+  when a list or set also holds them. Running other tests first no longer
+  changes the cost of an object key.
+
+- Recalculating a formula now preserves a separate field with the same
+  name in another namespace, including a field defined in your org.
+
+- Adding a Site no longer changes which user you get from
+  `SELECT Id FROM User WHERE Id != :UserInfo.getUserId() LIMIT 1`.
+  SOQL and SOSL return Site guests last unless you specify an order
+  or filter by user type or profile.
+
+- Apex inserts with custom lookups work again for local guests without
+  a guest profile, Customer Community Plus users and Partner Community
+  users. Site guests and Customer Community users can again fill required
+  lookups. With sharing, an optional lookup to a hidden custom record
+  still fails for those two users.
+
+- A call reads its receiver before an argument replaces it, even when a
+  local variable shares a class name.
+- If an argument replaces the record in `row.addError(message())`,
+  `check.row.addError(check.message())` or `drafts[0].row.addError(drafts[0].message())`,
+  the original record gets the error, and the new record stays in its place.
+- `values[i++] += ++n` on a null element of a List<Integer> throws before the
+  right side runs.
+- If the right side of `rows[0].Parent.Name += suffix()` replaces the parent,
+  the new parent gets the result.
+- **You can walk a chain of parents even when it ends early.** Selecting
+  `Parent.Parent.Name` also lets you read `ParentId` at each step. The last
+  lookup is null when there is no next parent. Custom lookups work the same way.
+- When you delete a parent, optional lookups you can set between child
+  records deleted with it clear. Undeleting the parent restores those links.
+  This includes `ReportsToId` between contacts on the same account.
+- **`list[index] += value` changes the right element.** An index that changes
+  something, as in `counts[i++] += 5` or `rows[next()].Amount__c -= 1`, was
+  evaluated twice: Glade took the value of another element and moved `i` by two,
+  without an error. The same held for `-=`, `*=` and the other compound
+  assignments, for a map key from a call and for a list or record from a call.
+  Each part runs once now, so a test can change its result.
+- If a partial save retries, the jobs it discards no longer use up your
+  queueable limit. Jobs queued before the save still count.
+- Workflow alerts no longer count as Apex email calls or run update triggers
+  again on their own. A failed save gives back the queries and query rows
+  used by the discarded work.
+- When Process Builder retries an update, records and jobs saved by an
+  immediate event subscriber survive the rejected update.
+- A rejected single-record upsert now rolls back work its trigger started,
+  including related records, email and queued jobs.
+- When a parent's before update trigger changes a field that rolls up to
+  another record, the next parent now sees the new total in one update.
+  A filtered count can reject a delete that takes a row out of the count.
+- When you delete or restore a master, parent triggers now run once per
+  affected child object. A Flow that checks whether a total changed sees
+  that change once. Queries with `ALL ROWS` show the total at deletion.
+- A rejected detail no longer makes a valid sibling fail in a mixed delete.
+  A rejected Opportunity line item no longer stays saved. If you delete a
+  detail before its master, the master can still reject the change.
+- When a row fails validation or a trigger rejects it, the other rows can
+  still run their triggers and update roll-up parents before rollback.
+  A retry discards workflow email alerts and nested DML charges from the
+  failed attempt. The submitted rows still count.
+- In Apex tests, event delivery includes events and callbacks from a parent
+  update that rolled back. Explicit delivery runs each success callback for
+  the delivered events. `EventBus.publish` with a callback must use one topic.
+  Local subscribers keep their own committed event receipts.
+- Process Builder no longer repeats successful updates an extra time when
+  it retries a partial save.
+- Update and delete triggers now see records in Id order within each batch.
+  Your list, save results and error indexes keep their original order.
+- **A running server picks up records saved by another process.** After
+  `glade exec`, `glade db seed` or another server writes to the same database,
+  `glade server`, `glade db ui` and `glade dev lwc --db` reload the database
+  and project on the next request. Open Bulk and Metadata jobs, query cursors,
+  Visualforce forms and access tokens expire. Your browser stays signed in.
+  Preview updates and platform events keep arriving after a reload. If a
+  write is refused, check what was saved before you try again.
+- When the server opens a database or loads a fixture, new records get IDs
+  past imported records, including deleted records and approval history.
+  IDs near the end of the range leave lower numbers available for new records
+  and jobs. Inserts and fixture merges recognize the same ID written with
+  15 or 18 characters. If both spellings are already stored, a fixture merge
+  updates the exact ID you supplied.
+- New approvals leave imported approvals and their history intact, even
+  when the next ID is already in use.
+- Apex REST refuses to save a change that depends on an unsaved page
+  record. This keeps a lookup from pointing to a different record on disk.
+- Press Ctrl+C to stop the local server, database UI or development
+  preview. It waits for writes in progress to finish. Press Ctrl+C again
+  to quit immediately.
+- When you set a parent by external ID, insert, update and upsert now report
+  `DUPLICATE_EXTERNAL_ID` if several live records match and `INVALID_FIELD`
+  if none match. Deleted parents do not count. An update looks up the
+  stored parent even when another row changes its key.
+- You can link a parent by a standard lookup key such as `Contact.Email`.
+  If no parent matches, insert and update report the missing key.
+- Anonymous Apex needs read access to use an optional custom Text field,
+  including when you call `get` or `put` with the field name.
+- In a partial upsert, a missing parent fails that row. Another row with
+  the same key can still save. Two valid rows with the same external text
+  key in one batch both report `DUPLICATE_VALUE`. An existing child cannot
+  link by key to a new parent in the same partial upsert. Save the parent first.
+
+- Before-insert triggers see the default owner. The original record keeps
+  the OwnerId you supplied, or stays blank if you omitted it. Its text
+  shows the new Id after the other fields.
+
+- In an instance method, a field named `JSON`, `Math`, `EncodingUtil` or
+  `Type` can receive calls such as `JSON.serialize(value)`. Use
+  `System.JSON.serialize` to call the platform class explicitly.
+  `System.assert`, `System.assertEquals` and `System.assertNotEquals`
+  always run the platform checks.
+
+- Comparing two maps with `==` or `!=` calls `equals` in the order of the
+  left map’s entries and stops at the first difference.
+- Assigning an Integer to a Decimal list slot returns the Integer. Reading
+  the slot gives you a Decimal.
+- A Decimal list literal throws `MathException` for infinity or NaN.
+  Writing infinity with `add`, `set`, `put` or an index also throws
+  `MathException` and leaves the list or map unchanged.
+- When you store a query result in a list or map, you can catch
+  `QueryException` if the query returns zero or multiple rows.
+- Assigning a map of strings to a map of Ids checks the existing values.
+  Valid Ids support `to15()`. Invalid text throws `StringException`.
+- A collection keeps its original type when you use it through a wider
+  variable. You can read integers as decimals without changing the original
+  list. If a conversion fails during `addAll` or `putAll`, earlier entries
+  stay unchanged.
+- Casting an untyped JSON array or a `List<Object>` to a list of strings,
+  booleans or numbers throws `TypeException`, even for an empty array.
+- Glade reports a compile error for `deepClone()` on lists of numbers,
+  strings, Ids, Objects or Apex class instances, even if the call never runs.
+- Casting a numeric list to a narrower integer type throws `TypeException`
+  even when the list is empty. Reading a Double as a Decimal keeps its scale.
+- Invalid text written to an Id list or passed to `put` on an Id-valued map
+  throws `StringException` and leaves the collection unchanged. A `putAll`
+  through a String view of the map copies the text as supplied.
+- Lists returned by `String.split` keep their String type, so you can sort
+  the result directly with a Collator.
+- You can sort a list of strings with `Collator.getInstance()` in a helper
+  class as well as in a test.
+- An Edit share or owner rule lets you change fields on a private record.
+  Changing its owner in user mode also requires transfer access. A rule can
+  grant access to records owned by a queue by naming the queue directly.
+  A rule cannot let you take ownership of a Contact without an Account.
+- Transferring an Account, Case, Contact, Lead, Opportunity or custom record
+  removes manual shares unless your org keeps them. The new owner's own
+  manual share is always removed.
+- Child queries now respect sharing even in system mode when the calling
+  class enforces sharing. Cases shared with your group appear under their
+  Accounts. Query locators keep the original reader's access
+  when you fetch a page. Cursors and locators return the Owner share rows
+  they counted. Both skip rolled-back records even if the rollback also
+  removed the user who opened the query.
+- Keeping the original reader's access on a cursor or query locator no
+  longer adds to the heap size you see in `Limits.getHeapSize()`.
+- When an upsert creates a record, Glade checks access to the master or
+  lookup record just as it does for an insert. In a partial save, other
+  valid rows still succeed.
+- Searching many Contacts that share an Account now checks the Account
+  once per search.
+- Owner sharing rules now let roles and public groups read or edit private
+  Accounts, Cases, Opportunities, Leads and Contacts in Apex. An Account
+  rule can also let you read related Cases, Opportunities and Contacts.
+  A Contact without an Account stays private even when a rule appears in
+  `ContactShare`. Queries and updates reflect owner and group changes in
+  the same transaction.
+- In `System.runAs` and its jobs, inserts that enforce sharing now fail if
+  a detail needs more access to its master than the user has, or a lookup
+  or share points to a hidden custom record. With `Database.insert(rows, false)`,
+  only those rows fail with `INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY`.
+- Hidden records no longer use up `LIMIT` or `OFFSET` in `COUNT()` queries.
+  `IN (SELECT ...)` and `NOT IN (SELECT ...)` honor sharing even in a child
+  query. Custom settings stay visible to users who can query them.
+- Account owners can see Contacts whose sharing follows the Account. A group
+  share on a master now counts when you insert a junction record in user mode.
+  If a test changes your role inside a nested `System.runAs`, queries and
+  reference checks use the new role when the outer block resumes.
+
+- In list saves, `Limits.getHeapSize()` counts the current trigger batch
+  and the fields Apex writes to its records. Keeping `Trigger.new` in a
+  local or passing it to a handler no longer counts the records twice.
+  The saving methods can use different API versions from the trigger.
+  Copies of a trigger heap reading share one Integer across calls.
+  Taking a local alias of a record in a retained trigger list keeps its
+  price unchanged. Writes through nested triggers count on the original row.
+  The heap limit includes the original text still held by the trigger.
+- A class first used after a heap reading adds five bytes per non-final
+  static Boolean initialized with a literal.
+- In anonymous Apex, a string on the left of `+` counts toward the heap
+  while the right side runs, including calls to a class.
+- When you delete a parent, optional lookups between child records deleted
+  with it clear. Undeleting the parent restores those links. This includes
+  `ReportsToId` between contacts on the same account.
+- **New records get their Ids when the insert or upsert finishes.** An after
+  trigger sees the Ids in `Trigger.new`. If it reads your original list, even
+  records in earlier batches still have no new Id. A failed save leaves no
+  new Ids on your records. A partial save gives Ids only to the rows it saves.
+- **A child row updates its parent also when the roll-up stays the same.** A new,
+  changed, moved, deleted or undeleted child row updates the parent when it counts
+  for one of its roll-up summary fields, as in your org: a row that adds 0 to a
+  SUM, two changes that add up to nothing, one of two rows with the same MAX, or
+  any row that comes out of the recycle bin. The triggers, validation rules and
+  record-triggered flows of the parent run then, and a parent that already breaks
+  one of its rules refuses the row. Tests that count trigger runs, or save such
+  rows, can change their result. When another roll-up filters out that parent,
+  the change does not run the grandparent’s triggers.
+- **A record without children counts as 0 in a roll-up over its own roll-up.** Its
+  empty SUM or COUNT was left out of a MIN or MAX one level higher.
+- **A child row that would update its parent cannot be saved in the parent's own
+  before update trigger.** It fails with `SELF_REFERENCE_FROM_TRIGGER`, as in your
+  org. Save it in the after update trigger.
+- **A MIN or MAX over a formula leaves blank results out** when the formula treats
+  blank fields as blank. They counted as 0.
+- **The playground no longer removes records of another process.** When another
+  process has written to its database, it refuses the next save and asks you to
+  restart it.
+- **A saved playground run always runs.** Running the same code twice with saving
+  on showed the first result again and saved nothing the second time.
+- **`glade dev lwc --db` leaves no hidden folder in the project.** It left a
+  `.glade-apex-` folder when the database held a class saved through the Tooling
+  API.
+- **Casting a list held in an Object to a record throws a TypeException.**
+  A direct query or child field such as `a.Contacts` can still supply one record.
+  You can change the list you read from a child field, but cannot replace the field.
+  After an insert, `getSObjects` returns null for children you did not query.
+- **Rows from one query share the same parent record.** Changing a parent through
+  one row also changes what you read through another row with that parent
+  on the same relationship path, including queries with `TYPEOF`.
+- **Apex describe properties and getters return the same list.** Changes to
+  child relationships, record types and picklist values stay on that result,
+  even when you sort the list.
+  Later describes of the same field see changes to its reference targets
+  within the test or request.
+- At APIs 50 through 66, a nested `System.runAs` sees updated field permissions
+  for any profile. Returning to the outer block restores the field access it
+  saw for that object, even when a helper uses a different API version.
+- **When Apex starts a Flow directly, updates and deletes by criteria run
+  Apex triggers**, even when the filter specifies a record Id. Each batch of up
+  to 200 matches counts as one DML statement. In user mode, only records the
+  user can see reach the triggers or change. This does not apply to subflows.
+  A descending record loop now visits the last record first.
+- **Flow interviews distinguish an omitted input from a null list.** An
+  input with the wrong capitalization stays unset. You can assign a collection
+  of Apex objects to an output, count it and loop over it. If the loop edits a
+  field, the object returned to Apex still has the original value.
+- **Inherited methods keep their class references.** A subclass field or
+  property with the same name as a class no longer intercepts a call to its
+  static method or a read or write of its static field.
+- **List sorting can detect changes made during comparisons.** If `compareTo`
+  or a `Comparator` clears a list of more than six items, the sort can now end
+  with an uncatchable `System.UnexpectedException`.
+- **Some casts from Object now throw `System.TypeException`.** For example,
+  if an Object holds a `Set<Id>`, the cast to `Set<Object>` fails and
+  `instanceof Set<Object>` returns false. The same applies to a
+  `Map<Id, String>` cast to `Map<Object, String>`.
+- **A batch of `System.scheduleBatch` inside `System.runAs` runs as that user** in
+  tests, from API 59.0. Below that it runs as the user who runs the tests. `glade
+  test` always used the latter, so a batch could see private records that it does
+  not see in your org. The user of a job no longer changes when the test assigns
+  another `Id` to the `User` variable, and `CronTrigger.CreatedById` has a value.
+- **A list of Accounts rejects a Contact written through a `List<SObject>`.**
+  With `List<SObject> rows = accounts;`, both `rows[0] = new Contact();`
+  and `rows.set(0, new Contact());` raise a collection store exception.
+  A `Map<Id, Account>` held as a `Map<Id, SObject>` also rejects a Contact
+  supplied through `putAll`.
+- **A method of a trigger keeps the variable of the trigger** when a block, a loop
+  or a `catch` declares the same name with other capitals. With `String token` in
+  the trigger and `String Token` in an `if`, the method could read either one.
+- A list that holds itself no longer ends the whole run when you compare it with
+  another one or bind it in a dynamic query. The comparison gives an answer, the
+  query a `QueryException`.
 - **A trigger reads null for a parent that it did not query.**
   `contact.Account.Name` on a record of `Trigger.new`, `Trigger.old` or their
   maps gave the name of the stored account. It is null now, as in Salesforce, for
@@ -33,144 +1089,21 @@ Salesforce, and fixes a compound assignment that changed the wrong list element.
   `new Contact(LastName = 'x', Account = acc)` with a saved account used to
   copy its Id. A system-mode insert now leaves `AccountId` empty. A user-mode
   insert rejects the saved account with `INVALID_FIELD`.
-- **Insert the parent first when linking by external Id.** For example,
-  inserting a contact with `Account = new Account(Ext__c = 'x')` now gives
-  `INVALID_FIELD` if there is no matching account and the account comes later
-  in the list. Use a unique external Id.
-- **`list[index] += value` changes the right element.** An index that changes
-  something, as in `counts[i++] += 5` or `rows[next()].Amount__c -= 1`, was
-  evaluated twice: Glade took the value of another element and moved `i` by two,
-  without an error. The same held for `-=`, `*=` and the other compound
-  assignments, for a map key from a call and for a list or record from a call.
-  Each part runs once now, so a test can change its result.
-- **A child row updates its parent also when the roll-up stays the same.** A new,
-  changed, moved, deleted or undeleted child row updates the parent when it counts
-  for one of its roll-up summary fields, as in your org: a row that adds 0 to a
-  SUM, two changes that add up to nothing, one of two rows with the same MAX, or
-  any row that comes out of the recycle bin. The triggers, validation rules and
-  record-triggered flows of the parent run then, and a parent that already breaks
-  one of its rules refuses the row. Tests that count trigger runs, or save such
-  rows, can change their result. When another roll-up filters out that parent,
-  the change does not run the grandparent’s triggers.
-- **A child row that would update its parent cannot be saved in the parent's own
-  before update trigger.** It fails with `SELF_REFERENCE_FROM_TRIGGER`, as in your
-  org. Save it in the after update trigger.
-- **New records get their Ids when the insert or upsert finishes.** An after
-  trigger sees the Ids in `Trigger.new`. If it reads your original list, even
-  records in earlier batches still have no new Id. A failed save leaves no
-  new Ids on your records. A partial save gives Ids only to the rows it saves.
-- **Rows from one query share the same parent record.** Changing a parent through
-  one row also changes what you read through another row with that parent
-  on the same relationship path, including queries with `TYPEOF`.
+- In anonymous Apex, inserting a clone keeps the copied parent available in
+  memory. The lookup on the new row comes from the lookup Id on the clone.
 - **An insert can run the same trigger twice.** If you insert an account,
   an unrelated contact and another account in one list, the first account's
   triggers finish before the contact's start. The account triggers run again
   for the second account.
-- **When Apex starts a Flow directly, updates and deletes by criteria run
-  Apex triggers**, even when the filter specifies a record Id. Each batch of up
-  to 200 matches counts as one DML statement. In user mode, only records the
-  user can see reach the triggers or change. This does not apply to subflows.
-  A descending record loop now visits the last record first.
-- **A batch of `System.scheduleBatch` inside `System.runAs` runs as that user** in
-  tests, from API 59.0. Below that it runs as the user who runs the tests. `glade
-  test` always used the latter, so a batch could see private records that it does
-  not see in your org. The user of a job no longer changes when the test assigns
-  another `Id` to the `User` variable, and `CronTrigger.CreatedById` has a value.
-- At APIs 50 through 66, a nested `System.runAs` sees updated field permissions
-  for any profile. Returning to the outer block restores the field access it
-  saw for that object, even when a helper uses a different API version.
-- **Some casts from Object now throw `System.TypeException`.** For example,
-  if an Object holds a `Set<Id>`, the cast to `Set<Object>` fails and
-  `instanceof Set<Object>` returns false. The same applies to a
-  `Map<Id, String>` cast to `Map<Object, String>`.
-- **A list of Accounts rejects a Contact written through a `List<SObject>`.**
-  With `List<SObject> rows = accounts;`, both `rows[0] = new Contact();`
-  and `rows.set(0, new Contact());` raise a collection store exception.
-  A `Map<Id, Account>` held as a `Map<Id, SObject>` also rejects a Contact
-  supplied through `putAll`.
-- **Casting a list held in an Object to a record throws a TypeException.**
-  A direct query or child field such as `a.Contacts` can still supply one record.
-  You can change the list you read from a child field, but cannot replace the field.
-  After an insert, `getSObjects` returns null for children you did not query.
-- **List sorting can detect changes made during comparisons.** If `compareTo`
-  or a `Comparator` clears a list of more than six items, the sort can now end
-  with an uncatchable `System.UnexpectedException`.
+- **Insert the parent first when linking by external Id.** For example,
+  inserting a contact with `Account = new Account(Ext__c = 'x')` now gives
+  `INVALID_FIELD` if there is no matching account and the account comes later
+  in the list. Use a unique external Id.
+- `new Contact(Account = [SELECT Id FROM Account LIMIT 1])` holds the queried
+  account. It held a list, and the insert ended the test with an error of Glade.
 - `getSObjects('Contacts')` returns null for a record made in Apex, also after its
   insert. It returned an empty list after a save. `account.Contacts` stays an empty
   list for every record whose query did not ask for the contacts.
-
-### Fixed
-
-- **You can walk a chain of parents even when it ends early.** Selecting
-  `Parent.Parent.Name` also lets you read `ParentId` at each step. The last
-  lookup is null when there is no next parent. Custom lookups work the same way.
-- When you delete a parent, optional lookups you can set between child
-  records deleted with it clear. Undeleting the parent restores those links.
-  This includes `ReportsToId` between contacts on the same account.
-- **A record without children counts as 0 in a roll-up over its own roll-up.** Its
-  empty SUM or COUNT was left out of a MIN or MAX one level higher.
-- **A MIN or MAX over a formula leaves blank results out** when the formula treats
-  blank fields as blank. They counted as 0.
-- **The playground no longer removes records of another process.** When another
-  process has written to its database, it refuses the next save and asks you to
-  restart it.
-- **A saved playground run always runs.** Running the same code twice with saving
-  on showed the first result again and saved nothing the second time.
-- **`glade dev lwc --db` leaves no hidden folder in the project.** It left a
-  `.glade-apex-` folder when the database held a class saved through the Tooling
-  API.
-- **Apex describe properties and getters return the same list.** Changes to
-  child relationships, record types and picklist values stay on that result,
-  even when you sort the list.
-  Later describes of the same field see changes to its reference targets
-  within the test or request.
-- **Flow interviews distinguish an omitted input from a null list.** An
-  input with the wrong capitalization stays unset. You can assign a collection
-  of Apex objects to an output, count it and loop over it. If the loop edits a
-  field, the object returned to Apex still has the original value.
-- **Inherited methods keep their class references.** A subclass field or
-  property with the same name as a class no longer intercepts a call to its
-  static method or a read or write of its static field.
-- **A method of a trigger keeps the variable of the trigger** when a block, a loop
-  or a `catch` declares the same name with other capitals. With `String token` in
-  the trigger and `String Token` in an `if`, the method could read either one.
-- A list that holds itself no longer ends the whole run when you compare it with
-  another one or bind it in a dynamic query. The comparison gives an answer, the
-  query a `QueryException`.
-- In anonymous Apex, inserting a clone keeps the copied parent available in
-  memory. The lookup on the new row comes from the lookup Id on the clone.
-- `new Contact(Account = [SELECT Id FROM Account LIMIT 1])` holds the queried
-  account. It held a list, and the insert ended the test with an error of Glade.
-
-### Known issues
-
-The [known issues](https://github.com/glade-sh/glade/blob/main/docs/KNOWN-ISSUES.md)
-describe these and older limits in full.
-
-- Triggers get the rows of an `update` or `delete` in the order of the list.
-  Salesforce sorts them by Id. The triggers of roll-up parents do not always run as
-  often as in Salesforce.
-- A class, enum, interface or property that is declared in a trigger is refused;
-  Salesforce accepts it.
-- A flow that another flow starts as a subflow can read and change records that the
-  user cannot see, and its updates and deletes by criteria skip Apex triggers.
-- An insert of several objects without triggers and roll-ups saves all rows before
-  the flows of the first object run.
-- `rows[0].Parent.Name += move()` changes the previous parent when `move()` itself
-  gives the record another parent.
-- A running local server refuses to save after another process has written to its
-  database; restart it.
-- A pending job that needs a service Glade does not have, such as Reports, can make
-  a test fail that passes in Salesforce.
-
-### Release validation
-
-- 1,554 recorded Salesforce checks ran at each API version from 50.0 to 68.0.
-  None is open, and none that matched before differs now.
-- The Apex tests of 11 private projects were compared with v0.5.3. No test that
-  passed fails now.
-- Two large public test suites gave the same results as with v0.5.3, and the
-  tests of 103 public projects show no new failure.
 
 <a name="v053"></a>
 
