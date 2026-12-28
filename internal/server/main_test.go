@@ -9,7 +9,7 @@ import (
 	"github.com/glade-sh/glade/internal/vm"
 )
 
-func TestMain(m *testing.M) {
+func chunkOrigTestMain(m *testing.M) {
 	cleanupPrivateTemp := preparePrivateTestTemp()
 	// Server tests exercise the checked-out runtime assets. Authorize that
 	// checkout explicitly when the caller has not selected a toolchain.
