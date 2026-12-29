@@ -17,7 +17,7 @@ func (vm *VM) orgWithRunAsTabDefinitions(org *storage.OrgState) *storage.OrgStat
 	}
 
 	parents := make(map[string]bool)
-	for _, id := range vm.assignedPermissionSetIDsFiltered(vm.currentUserID(), true) {
+	for _, id := range vm.assignedPermissionSetIDs(vm.currentUserID()) {
 		parents[canonicalIDMapKey(id)] = true
 	}
 	visible := make(map[string]bool)

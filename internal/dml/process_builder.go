@@ -3,10 +3,12 @@ package dml
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/glade-sh/glade/internal/storage"
 )
@@ -32,6 +34,8 @@ type ProcessFailure struct {
 	// refused names the verb of a Flow element whose target's trigger refused
 	// the row, until the record-triggered flow words the failure.
 	refused string
+	// cause is the refusal that a flow's update of its own record met.
+	cause error
 }
 
 type capturedCaseMissingOwnerError struct{}
@@ -128,7 +132,17 @@ func (e *Engine) ApplyWorkflowPhase(objectName string, id storage.ID) (bool, err
 	}
 	// A field update that leaves every value as it was refires no trigger
 	// (ord, seq upd rows).
-	return !reflect.DeepEqual(before, e.storedRecordFields(objectName, id)), nil
+	return !sameStoredFields(before, e.storedRecordFields(objectName, id)), nil
+}
+
+// sameStoredFields compares numbers by value: 1 and 1.00 are the same.
+func sameStoredFields(before, after map[string]storage.Value) bool {
+	number := func(value storage.Value) bool {
+		return value.Kind == storage.ValueInteger || value.Kind == storage.ValueDecimal
+	}
+	return maps.EqualFunc(before, after, func(a, b storage.Value) bool {
+		return reflect.DeepEqual(a, b) || number(a) && number(b) && summaryValuesEqual(a, b)
+	})
 }
 
 func (e *Engine) storedRecordFields(objectName string, id storage.ID) map[string]storage.Value {
@@ -1168,7 +1182,22 @@ func flowCohortCreateFailure(rule storage.FlowRule, cohort []*processInterview, 
 }
 
 func processFailureMessage(rule storage.FlowRule, detail string) string {
-	return "We can't save this record because the “" + processFlowLabel(rule) + "” process failed. Give your Salesforce admin these details. " + detail
+	return "We can't save this record because the “" + processFlowLabel(rule) + "” process failed. Give your Salesforce admin these details. " + shortFlowDetail(detail)
+}
+
+// shortFlowDetail leaves out the middle of details with more than 1,000 characters. The
+// last one is a line feed that the message does not show.
+// NATIVE save_ends_texts/org.tsv istest 62.0, for flows at 62.0 and 67.0.
+func shortFlowDetail(detail string) string {
+	const limit, tail, gap = 1000, 99, "..."
+	if len(detail) < limit {
+		return detail
+	}
+	units := utf16.Encode([]rune(detail))
+	if len(units) < limit {
+		return detail
+	}
+	return string(utf16.Decode(units[:limit-1-tail-len(gap)])) + gap + string(utf16.Decode(units[len(units)-tail:]))
 }
 
 func processUpdateDetail(result Result) string {

@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -168,9 +169,9 @@ type FormulaEvaluationOptions struct {
 	Template             bool
 	UserID               storage.ID
 	PermissionUserFields map[string]storage.Value
-	// AssignmentActive, when set, drops the assignments it rejects from a
-	// $Permission lookup (a test-made assignment the context does not apply yet).
-	AssignmentActive func(storage.Record) bool
+	// PermissionSources, when set, returns the permission sets that count for a
+	// user, for $Permission. Without it the rows and the clock of the org decide.
+	PermissionSources func(storage.ID) []storage.GrantSource
 	// SetupUserID selects hierarchy settings without changing other global variables.
 	SetupUserID storage.ID
 	// FormulaSurface selects FormulaEval/recalculateFormulas result semantics.
@@ -194,7 +195,9 @@ type FormulaEvaluationOptions struct {
 	// FlowContext evaluates for a flow: LineFeedBR, and a stored formula field
 	// a flow formula references reads as its finished value (org capture
 	// flow_br_surfaces: LEN of $Record.<formula with BR()> is 3 in an after-save flow).
-	FlowContext                   bool
+	FlowContext bool
+	// FlowRecordID gives a flow the Id of its record, with 18 characters.
+	FlowRecordID                  bool
 	capturedAfterSaveSystemFields bool
 	capturedAfterSavePrior        *storage.Record
 	Error                         *FormulaError
@@ -255,13 +258,14 @@ func parseRecordFormulaValue(formula string, field storage.Field, org *storage.O
 		blankNumericAsZero:            currencyFormulaBlankAsZero(field) && !options.PreserveNumericNull,
 		formulaSurface:                options.FormulaSurface,
 		flowFinishFields:              options.FlowContext,
+		flowRecordID:                  options.FlowRecordID,
 		prior:                         options.capturedAfterSavePrior,
 		capturedAfterSaveSystemFields: options.capturedAfterSaveSystemFields,
 		failure:                       options.Error,
 		storedFormula:                 options.FormulaSurface && field.Type == storage.FieldCalculated,
 		userID:                        options.UserID,
 		permissionUserFields:          options.PermissionUserFields,
-		assignmentActive:              options.AssignmentActive,
+		permissionSources:             options.PermissionSources,
 		setupUserID:                   options.SetupUserID,
 		defaultValueFormula:           options.DefaultValueFormula,
 		triggerRecord:                 options.TriggerRecord,
@@ -622,7 +626,9 @@ func tokenizeFormula(input string) []formulaToken {
 		if isFormulaIdentStart(ch) {
 			start := i
 			i++
-			for i < len(input) && isFormulaIdentPart(input[i]) {
+			// A lookup to several objects names the one that it reads:
+			// Owner:User.Email is one path.
+			for i < len(input) && (isFormulaIdentPart(input[i]) || input[i] == ':' && i+1 < len(input) && isFormulaIdentStart(input[i+1])) {
 				i++
 			}
 			tokens = append(tokens, formulaToken{typ: formulaTokenIdent, text: input[start:i]})
@@ -681,6 +687,7 @@ type formulaParser struct {
 	storedFormula       bool
 	flowTextNulls       bool
 	flowRecordContext   bool
+	flowRecordID        bool
 	// flowFinishFields reads a stored formula field as its finished value
 	// (BR() as a line feed) when a flow formula references it.
 	flowFinishFields              bool
@@ -688,7 +695,7 @@ type formulaParser struct {
 	flowReference                 func(string) (formulaValue, bool, bool)
 	userID                        storage.ID
 	permissionUserFields          map[string]storage.Value
-	assignmentActive              func(storage.Record) bool
+	permissionSources             func(storage.ID) []storage.GrantSource
 	setupUserID                   storage.ID
 	defaultValueFormula           bool
 	// triggerRecord reads the record's own roll-ups from the record.
@@ -1216,6 +1223,9 @@ func (p *formulaParser) valueForRecordField(record storage.Record, field string)
 	if p.flowRecordContext && len(field) > len("$Record.") && strings.EqualFold(field[:len("$Record.")], "$Record.") {
 		field = field[len("$Record."):]
 	}
+	if p.flowRecordID && strings.EqualFold(field, "Id") && record.ID != "" {
+		return formulaValue{kind: formulaString, text: storage.ID18(string(record.ID))}
+	}
 	if strings.EqualFold(field, "$User.Id") {
 		id := p.userID
 		if id == "" {
@@ -1288,6 +1298,7 @@ func (p *formulaParser) valueForRecordField(record storage.Record, field string)
 					isNew:                p.isNew,
 					userID:               p.userID,
 					permissionUserFields: p.permissionUserFields,
+					permissionSources:    p.permissionSources,
 					blankNumericAsZero:   currencyFormulaBlankAsZero(fieldDef),
 					setupUserID:          p.setupUserID,
 					flowFinishFields:     p.flowFinishFields,
@@ -2035,6 +2046,9 @@ func formulaRelationshipFieldValue(org *storage.OrgState, definition storage.Obj
 		value, ok := formulaStoredField(currentRecord, currentDefinition, lookupField.APIName)
 		if !ok && !currentRecord.HasExplicitNull(lookupField.APIName) {
 			value, ok = existingSystemFieldValue(currentRecord, lookupField.APIName)
+			if !ok && lookupField.APIName == "OwnerId" && currentRecord.System.OwnerID != "" {
+				value, ok = storage.IDValue(currentRecord.System.OwnerID), true
+			}
 		}
 		if ok && value.Kind != storage.ValueNull {
 			parentID := idFromStorageValue(value)
@@ -2155,7 +2169,23 @@ func formulaRelationshipFieldDefinition(org storage.OrgState, lookup storage.Fie
 	return storage.Field{}, "", false
 }
 
+// relationshipLookupField finds the lookup behind a relationship of a formula.
+// Owner:User reads a lookup to several objects as that one: the owner is empty
+// when it is a queue. A queue is a Group.
+//
+// NATIVE owner_fields/org.tsv OfTest.formulaQuery, formulaTrigger istest 50.0, 62.0, 67.0, 68.0
 func relationshipLookupField(definition storage.ObjectDefinition, namespace, relationship string) (storage.Field, bool) {
+	if name, target, typed := strings.Cut(relationship, ":"); typed {
+		if strings.EqualFold(target, "Queue") {
+			target = "Group"
+		}
+		field, ok := relationshipLookupField(definition, namespace, name)
+		if !ok || !slices.ContainsFunc(field.ReferenceTo, func(allowed string) bool { return strings.EqualFold(allowed, target) }) {
+			return storage.Field{}, false
+		}
+		field.ReferenceTo = []string{target}
+		return field, true
+	}
 	for _, lookupName := range relationshipLookupCandidates(relationship) {
 		if canonical, ok := storage.ResolveFieldName(definition, namespace, lookupName); ok {
 			field := definition.Fields[canonical]
@@ -2791,11 +2821,7 @@ func (e *Engine) formulaEvaluationOptions() FormulaEvaluationOptions {
 	if userID == "" {
 		userID = storage.DefaultUserID
 	}
-	options := FormulaEvaluationOptions{UserID: userID, PermissionUserFields: fields}
-	if e.PermissionAssignmentHidden != nil {
-		options.AssignmentActive = func(assignment storage.Record) bool { return !e.PermissionAssignmentHidden(assignment) }
-	}
-	return options
+	return FormulaEvaluationOptions{UserID: userID, PermissionUserFields: fields, PermissionSources: e.formulaPermissionSources}
 }
 
 // setupFormulaEvaluationOptions adds the system setup actor (small-clusters
@@ -2816,6 +2842,7 @@ var capturedAfterSavePriorReference = regexp.MustCompile(`(?i)\$Record__Prior\.(
 func (e *Engine) flowFormulaEvaluationOptions() FormulaEvaluationOptions {
 	options := e.setupFormulaEvaluationOptions()
 	options.FlowContext = true
+	options.FlowRecordID = e != nil && !e.EarlierRefusalsOnly
 	options.capturedAfterSaveSystemFields = e != nil && e.capturedMixedAfterSave
 	return options
 }

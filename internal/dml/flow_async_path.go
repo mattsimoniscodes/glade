@@ -77,6 +77,8 @@ func (e *Engine) RunFlowPathBatch(objectName string, rule storage.FlowRule, path
 	definition := e.Org.Objects[objectName].Definition
 	definition.FlowRules = []storage.FlowRule{rule}
 	var saves flowSaveCohort
+	// Creates wait for those of the other interviews, as after a save.
+	creates := &flowWriteBatch{rounds: !e.EarlierRefusalsOnly, deferred: true}
 	var changedRows []storage.Record
 	run := func(i int, yield func(struct{}) bool) error {
 		id := ids[i]
@@ -95,7 +97,13 @@ func (e *Engine) RunFlowPathBatch(objectName string, rule storage.FlowRule, path
 		if len(ids) > 1 && e.FlowDML != nil {
 			f.targetSaves = &saves
 			if yield != nil {
-				f.pause = func() bool { return yield(struct{}{}) }
+				f.pause = func() bool {
+					version, running := e.activeFlowAPIVersion, creates.frame
+					creates.frame = nil
+					resume := yield(struct{}{})
+					e.activeFlowAPIVersion, creates.frame = version, running
+					return resume
+				}
 			}
 		}
 		changed, err := e.applyFlowStepsWithFrame(rule.Name, objectName, &record, definition, path.Steps, f)
@@ -110,9 +118,22 @@ func (e *Engine) RunFlowPathBatch(objectName string, rule storage.FlowRule, path
 	flush := func() error {
 		pending := saves
 		saves = flowSaveCohort{}
-		return pending.save(e)
+		if err := pending.save(e); err != nil {
+			return err
+		}
+		if e.flowBatch == creates {
+			e.saveFlowCreateRounds()
+		}
+		return nil
 	}
-	if len(ids) > 1 && e.FlowDML != nil && flowNeedsRounds(rule) {
+	makes := false
+	visitFlowRuleCreates(rule, func(storage.FlowRecordCreate) { makes = !e.EarlierRefusalsOnly })
+	if len(ids) > 1 && e.FlowDML != nil && (makes || flowNeedsRounds(rule)) {
+		if !e.EarlierRefusalsOnly {
+			outer := e.flowBatch
+			e.flowBatch = creates
+			defer func() { e.flowBatch = outer }()
+		}
 		if err := runFlowRounds(len(ids), run, flush); err != nil {
 			return err
 		}

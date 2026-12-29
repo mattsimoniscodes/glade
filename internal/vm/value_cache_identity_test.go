@@ -65,12 +65,14 @@ func TestValuePersistedCacheMatchesParent(t *testing.T) {
 	// and MetadataRegistry.SharingSets and SharingRules (version 27, their levels
 	// and owners since version 28), and MetadataRegistry.DeclaredPackages (0.5.5),
 	// without which a restored run reads a declared package prefix as local. The type
-	// of OrgState.SummaryHolds is described too, although no hold is stored. The filters,
+	// of OrgState.SummaryHolds is described too, although no hold is stored. Since
+	// 0.5.6 WorkflowFieldUpdate.FlowUpdateNumber, without which a restored flow writes
+	// a literal 10 as 10 and not as 10.0, and WorkflowRule.BooleanFilter. The filters,
 	// the written values and the variables of flows have an UnreadReference, and variables
 	// a DefaultUnknown (0.5.5), without which a restored flow takes a value that Glade
 	// cannot read for empty.
 	valueHash, cacheHash := fmt.Sprintf("%x", sha256.Sum256(buffer.Bytes())), fmt.Sprintf("%x", sha256.Sum256(data))
-	if valueHash != "44685425f08834dc2b3ef8c9d9d72ba9f4001df0747dd9af05711a0efe0b4f95" || cacheHash != "3b5b8fe599ae1152015c2273be96e9e22a4dc513995879a0041a63dd349606fd" {
+	if valueHash != "44685425f08834dc2b3ef8c9d9d72ba9f4001df0747dd9af05711a0efe0b4f95" || cacheHash != "4829d9c6d41c47d7096062aa4630db05292e3b068606668281f24b2264c3494f" {
 		t.Fatalf("parent byte digests: gob=%s cache=%s", valueHash, cacheHash)
 	}
 }

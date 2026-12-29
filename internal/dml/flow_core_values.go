@@ -85,6 +85,11 @@ func (e *Engine) flowCoreRecordCreateWithFrame(create storage.FlowRecordCreate, 
 			}
 			assignment.SourceField, assignment.Formula = "", ""
 			assignment.LiteralValue = workflowValueString(value)
+			if value.Kind == storage.ValueID {
+				if name, ok := e.flowCreateTargetObjectName(create.ObjectName); ok {
+					assignment.LiteralValue = workflowValueString(e.flowTextIDNamed(e.Org.Objects[name].Definition, assignment.Field, value))
+				}
+			}
 			if value.Kind == storage.ValueDecimal {
 				assignment.LiteralValue = value.Decimal
 			}
