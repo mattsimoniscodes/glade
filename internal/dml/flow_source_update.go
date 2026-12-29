@@ -142,8 +142,9 @@ func (e *Engine) dropFlowSourceUpdates(mark int) {
 }
 
 // Preserve each explicit Update Records, including equal-value writes.
-// NATIVE flow_fault_side_effects/org.tsv selfgood, selfmanybad.
-func (e *Engine) storeFlowSourceElement(name string, def storage.ObjectDefinition, record storage.Record, fields []storage.WorkflowFieldUpdate) error {
+// NATIVE flow_fault_side_effects/org.tsv selfgood, selfmanybad. recovers says that the
+// element has a fault path.
+func (e *Engine) storeFlowSourceElement(name string, def storage.ObjectDefinition, record storage.Record, fields []storage.WorkflowFieldUpdate, recovers bool) error {
 	var rule storage.FlowRule
 	for i := range def.FlowRules {
 		if def.FlowRules[i].Name == name {
@@ -152,11 +153,13 @@ func (e *Engine) storeFlowSourceElement(name string, def storage.ObjectDefinitio
 		}
 	}
 	input := storage.Record{ID: record.ID, Object: record.Object, Fields: map[string]storage.Value{}, ExplicitNulls: map[string]bool{}}
+	var written []string
 	for _, update := range fields {
 		key, ok := storage.ResolveFieldName(def, e.Org.Namespace, update.Field)
 		if !ok {
 			continue
 		}
+		written = append(written, key)
 		if value, found := record.Fields[key]; found {
 			input.Fields[key] = value
 		} else {
@@ -165,7 +168,21 @@ func (e *Engine) storeFlowSourceElement(name string, def storage.ObjectDefinitio
 	}
 	finish := e.collectFlowSourceUpdate(input)
 	prior := e.Org.Objects[record.Object].Records[record.ID]
-	err := e.storeFlowFieldUpdates(rule, record.Object, prior, record.Clone())
+	// The host replays this write with its triggers. A fault path cannot wait for them:
+	// no row has one.
+	defer e.holdRefusals(!recovers)()
+	err := e.storeFlowFieldUpdates(rule, record.Object, prior, record.Clone(), written...)
 	finish(err)
 	return err
+}
+
+// KeepFlowEntry names a record that a trigger of the workflow save has saved again, as it
+// was before. That save has run its flows. The flows of the outer save start only if the
+// record met their conditions before it too.
+// NATIVE workflow_many/org.tsv item_nested istest 50.0 62.0 67.0 68.0.
+func (e *Engine) KeepFlowEntry(record storage.Record) {
+	if e.flowEntries == nil {
+		e.flowEntries = make(map[storage.ID]storage.Record)
+	}
+	e.flowEntries[storage.IDIdentityKey(record.ID)] = record
 }

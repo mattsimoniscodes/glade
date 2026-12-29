@@ -97,9 +97,9 @@ func sharingRuleTargets(object string, body []byte) []storage.SharingRuleTarget 
 			if object == "Account" && shared.Owner && (shared.Level == "Edit" || shared.Level == "Read") {
 				// A child grant follows AccountId. It is not a rule on the child's owner.
 				add := func(child, level string) {
-					if strings.TrimSpace(level) == "Read" {
+					if level = strings.TrimSpace(level); level == "Read" || level == "Edit" {
 						grant := shared
-						grant.Object, grant.Level = child+".AccountId", "Read"
+						grant.Object, grant.Level = child+".AccountId", level
 						out = append(out, grant)
 					}
 				}
