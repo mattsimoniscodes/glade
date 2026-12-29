@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/glade-sh/glade/internal/automation"
+	"github.com/glade-sh/glade/internal/dml"
 	"github.com/glade-sh/glade/internal/project"
 	"github.com/glade-sh/glade/internal/schema"
 	"github.com/glade-sh/glade/internal/storage"
@@ -738,7 +739,10 @@ func TestSObjectExternalIDRoutesCRUD(t *testing.T) {
 
 	update := httptest.NewRecorder()
 	handler.ServeHTTP(update, httptest.NewRequest(http.MethodPatch, serverTestDataPath+"/sobjects/Account/External_Id__c/EXT-1", strings.NewReader(`{"Name":"Trail Updated","External_Id__c":"EXT-1","Description":null}`)))
-	if update.Code != http.StatusNoContent {
+	// NATIVE request_values_routes/org.tsv "upsert by key, known", 50.0 62.0 67.0 68.0
+	created.ID, created.Success, created.Created = "", false, true
+	knownID := payload["Id"]
+	if err := json.Unmarshal(update.Body.Bytes(), &created); update.Code != http.StatusOK || err != nil || string(created.ID) != knownID || !created.Success || created.Created {
 		t.Fatalf("external id update status = %d body=%s", update.Code, update.Body.String())
 	}
 
@@ -813,11 +817,11 @@ func TestSObjectExternalIDRoutesHandleEscapedPathSegments(t *testing.T) {
 
 func TestStorageValuesEqualCaseInsensitiveIDStringCoercion(t *testing.T) {
 	field := storage.Field{Type: storage.FieldID, CaseSensitive: false}
-	if !storageValuesEqual(field, storage.IDValue("ABC001"), storage.StringValue("abc001")) {
+	if !dml.NewUpsertKey("Key__c", field, storage.StringValue("abc001")).Names(storage.IDValue("ABC001")) {
 		t.Fatal("case-insensitive ID/string external ID comparison failed")
 	}
 	field.CaseSensitive = true
-	if storageValuesEqual(field, storage.IDValue("ABC001"), storage.StringValue("abc001")) {
+	if dml.NewUpsertKey("Key__c", field, storage.StringValue("abc001")).Names(storage.IDValue("ABC001")) {
 		t.Fatal("case-sensitive ID/string external ID comparison matched")
 	}
 }
@@ -1365,12 +1369,15 @@ func TestSObjectCRUDValidationErrorsUseDMLStatusCodes(t *testing.T) {
 }
 
 func TestSObjectExternalIDNullBlankAndDuplicateEdges(t *testing.T) {
-	t.Run("path blank external id is required", func(t *testing.T) {
+	// NATIVE upsert_key_match/rest-org.tsv path.*.spaces
+	t.Run("path of spaces makes a record without the key", func(t *testing.T) {
 		org := testOrg()
 		handler := New(&org)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, serverTestDataPath+"/sobjects/Account/External_Id__c/%20", strings.NewReader(`{"Name":"Blank"}`)))
-		assertSalesforceError(t, rec, http.StatusBadRequest, "REQUIRED_FIELD_MISSING", "external id value is required")
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d body=%s", rec.Code, rec.Body)
+		}
 	})
 
 	t.Run("body null external id mismatches path", func(t *testing.T) {
@@ -2855,7 +2862,8 @@ func TestGenericCompositeAllOrNoneRollsBackMutatingSubrequests(t *testing.T) {
     {"method":"POST","url":"`+serverTestDataPath+`/sobjects/Account","referenceId":"bad","body":{"Description":"Missing name"}}
   ]
 }`)))
-	if rec.Code != http.StatusBadRequest {
+	// NATIVE request_values_routes/org.tsv "composite create allOrNone=true"
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "PROCESSING_HALTED") {
 		t.Fatalf("composite status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	if got := len(org.Objects["Account"].Records); got != 0 {
@@ -2890,11 +2898,16 @@ func TestGenericCompositeAllOrNoneDoesNotLeakQueryLocators(t *testing.T) {
     {"method":"POST","url":"`+serverTestDataPath+`/sobjects/Account","referenceId":"bad","body":{"Description":"Missing name"}}
   ]
 }`)))
-	if rec.Code != http.StatusBadRequest {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("composite status = %d body=%s", rec.Code, rec.Body.String())
 	}
+	// The query answers beside the failed save, but its other pages went with the
+	// request. No row shows what Salesforce sends, so the answer has no link.
 	if got := len(handler.queryLocators); got != 1 {
 		t.Fatalf("rolled back composite leaked query locators = %d", got)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "nextRecordsUrl") || !strings.Contains(body, `"totalSize":3`) {
+		t.Fatalf("composite answer = %s", body)
 	}
 }
 
@@ -3310,14 +3323,14 @@ func TestToolingQueryUnsupportedWithoutLocalModel(t *testing.T) {
 			handler := New(&org)
 
 			rec := httptest.NewRecorder()
-			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, endpoint+"?q=SELECT%20Id%20FROM%20ApexLog&batchSize=1", nil))
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, endpoint+"?q=SELECT%20Id%20FROM%20TraceFlag&batchSize=1", nil))
 			if strings.HasSuffix(endpoint, "/queryAll") {
 				// NATIVE route absent internal/apextest/testdata/conformance/g2p_tooling/org.tsv:153 tooling/queryAll 65.0
 				assertSalesforceError(t, rec, http.StatusNotFound, "NOT_FOUND", "The requested resource does not exist")
 				assertRESTRejectionMessage(t, rec, strings.TrimPrefix(strings.Split(endpoint, "/")[3], "v"), "The requested resource does not exist")
 				return
 			}
-			assertSalesforceError(t, rec, http.StatusNotImplemented, "UNSUPPORTED_FEATURE", "Tooling query for ApexLog")
+			assertSalesforceError(t, rec, http.StatusNotImplemented, "UNSUPPORTED_FEATURE", "Tooling query for TraceFlag")
 		})
 	}
 }

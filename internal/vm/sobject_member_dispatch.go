@@ -830,7 +830,7 @@ func (vm *VM) callSObjectMember(receiver Value, method string, args []Value) (ou
 		}
 		value = coerceRawRecordTypeDefaultTokenRuntimeValue(actualField, value)
 		if _, fieldDef, exists := vm.sObjectFieldDefinition(receiver.Type, actualField); exists {
-			value = coerceReadSObjectFieldRuntimeValue(receiver, value, fieldDef)
+			value = vm.savedPlaces(receiver, value, coerceReadSObjectFieldRuntimeValue(receiver, value, fieldDef), fieldDef)
 		}
 		if value.Kind == ValueNull {
 			if addressValue, hasAddress := vm.sObjectCompoundAddressValue(receiver, field); hasAddress {
@@ -981,7 +981,7 @@ func (vm *VM) callSObjectMember(receiver Value, method string, args []Value) (ou
 				return Null, true, newExceptionError("SObjectException", "Field "+field+" is not editable")
 			}
 		}
-		if !receiver.classInstance && vm.loadedDefaultDynamicPutReadOnly(receiver, field) {
+		if !receiver.classInstance && (vm.accountTierField(receiver.Type, field) || vm.loadedDefaultDynamicPutReadOnly(receiver, field)) {
 			return Null, true, newExceptionError("SObjectException", "Field "+field+" is not editable")
 		}
 		if !receiver.classInstance && strings.EqualFold(receiver.Type, "AccountShare") &&
@@ -1619,6 +1619,10 @@ func (vm *VM) callSObjectMember(receiver Value, method string, args []Value) (ou
 				if !valid {
 					relation, found := vm.sObjectParentRelationshipMetadataForRead(receiver.Type, field)
 					valid = found && len(relation.ParentObjects) > 0
+				}
+				if !valid && receiver.Fields[jsonSObjectQueryProjectionField].Runtime == "Name" && nameRelationship(field) {
+					// NATIVE owner_name_fields/org.tsv OfpTestA.plain_TaskWho Profile.Name istest 62.0, 67.0, 68.0
+					return Null, true, nil
 				}
 				if !valid {
 					return Null, true, newExceptionError("SObjectException", fmt.Sprintf("Invalid relationship %s for %s", fieldArg, receiver.Type))

@@ -5959,7 +5959,7 @@ func (vm *VM) describeFieldToken(receiver, objectValue, fieldValue Value) (Value
 	var describe Value
 	var err error
 	if receiver.Fields["__plainDeveloperTier"].Bool {
-		if (apexversion.Range{Since: 50, Until: 53}).Allows(vm.currentSourceExecutionPolicy().APIVersion) {
+		if (apexversion.Range{Since: 50, Until: 53}).Allows(vm.currentSourceExecutionPolicy().APIVersion) && vm.newRefusals() {
 			return Null, newExceptionError("SObjectException", "Field "+objectValue.Text+"."+fieldValue.Text+" is inaccessible in this context")
 		}
 		describe, err = vm.describePlainDeveloperTier(objectValue.Text)

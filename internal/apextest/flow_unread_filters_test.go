@@ -28,7 +28,11 @@ func TestUnreadFilterValuesChangeNothing(t *testing.T) {
 			calls += fmt.Sprintf("refused('%s', '%s'); ", mode, reference)
 			mode = fmt.Sprintf("%sEqual%d", kind, i)
 			unreadFilterFlow(files, mode, kind, "Note__c", "EqualTo", `<elementReference>`+reference+`</elementReference>`)
-			calls += fmt.Sprintf("System.assertEquals('ax by c', save('%s'), '%s'); System.assertEquals(null, fault); ", mode, reference)
+			// Equal To finds no record with such a value. A delete that finds none takes the
+			// fault path. NATIVE flow_delete_empty_filter/org.tsv FxTest.textFault istest
+			// 50.0 62.0 67.0 68.0.
+			fault := map[string]string{"Delete": "'No records in Salesforce match your delete criteria.'", "Update": "null"}[kind]
+			calls += fmt.Sprintf("System.assertEquals('ax by c', save('%s'), '%s'); System.assertEquals(%s, fault); ", mode, reference, fault)
 		}
 		// Get Records would hand the records to the Delete Records after it.
 		for _, op := range []string{"NotEqualTo", "EqualTo"} {
@@ -477,11 +481,14 @@ func TestUnreadValuesReviewCases(t *testing.T) {
 	started("Passes", "Do", `<subflows><name>Do</name><label>Do</label>`+flowAt+`<flowName>Child</flowName><inputAssignments><name>key</name><value><elementReference>$User.Email</elementReference></value></inputAssignments></subflows>`)
 	saveRepairSource(files, "classes/RpTest.cls", "ApexClass", `@IsTest private class RpTest {
     static User person(String name, Id manager) { return new User(LastName=name, ManagerId=manager, Alias=name.left(8), Email=name + '@example.com', Username=name + '@example.com.flowfilter', ProfileId=UserInfo.getProfileId(), TimeZoneSidKey='GMT', LocaleSidKey='en_US', EmailEncodingKey='UTF-8', LanguageLocaleKey='en_US'); }
+    // Every record has an owner, so the empty filter finds none, and a delete that finds none refuses the save.
+    // NATIVE flow_query_rows/org.tsv delNothing_1 and flow_delete_empty_filter/org.tsv FxTest.text, istest 50.0 62.0 67.0 68.0.
+    static void none(Rb__c row) { String refused = 'saved'; try { insert row; } catch (DmlException e) { refused = e.getDmlMessage(0); } System.assert(refused.contains('No records in Salesforce match your delete criteria.'), refused); System.assertEquals(0, [SELECT COUNT() FROM Rb__c]); }
     @IsTest static void Manager() { User chief = person('Chief', null); insert chief; User who = person('Second', chief.Id); insert who; System.runAs(new User(Id=UserInfo.getUserId())) { insert new Rb__c(Name='x', Mode__c='Manager', Who__c=who.Id); } System.assertEquals('Chief', [SELECT Mine__c FROM Rb__c].Mine__c); }
     @IsTest static void OwnCalc() { insert new List<Rp__c>{ new Rp__c(Name='a', Size__c=6), new Rp__c(Name='b', Size__c=20), new Rp__c(Name='c') }; insert new Rb__c(Name='x', Mode__c='OwnCalc', Size__c=5); System.assertEquals('b', [SELECT Name FROM Rp__c WHERE Note__c = 'new'].Name); }
     @IsTest static void CopiedCalc() { insert new List<Rp__c>{ new Rp__c(Name='a', Size__c=6), new Rp__c(Name='b', Size__c=20), new Rp__c(Name='c') }; insert new Rb__c(Name='x', Mode__c='CopiedCalc', Size__c=5); System.assertEquals('b', [SELECT Name FROM Rp__c WHERE Note__c = 'new'].Name); }
     @IsTest static void Person() { User who = person('Second', null); who.Department = 'Sales'; insert who; System.runAs(who) { insert new List<Rp__c>{ new Rp__c(Name='Second', Note__c='old'), new Rp__c(Name='b', Note__c='old') }; insert new Rb__c(Name='x', Mode__c='Person'); System.assertEquals('Sales', [SELECT Note__c FROM Rp__c WHERE Name = 'Second'].Note__c); System.assertEquals('old', [SELECT Note__c FROM Rp__c WHERE Name = 'b'].Note__c); } }
-    @IsTest static void Cleared() { insert new Rp__c(Name='a'); insert new Rb__c(Name='x', Mode__c='Cleared', Mine__c='nobody'); System.assertEquals(1, [SELECT COUNT() FROM Rp__c]); }
+    @IsTest static void Cleared() { insert new Rp__c(Name='a'); none(new Rb__c(Name='x', Mode__c='Cleared', Mine__c='nobody')); System.assertEquals(1, [SELECT COUNT() FROM Rp__c]); }
     @IsTest static void ParentCalc() { Rp__c up = new Rp__c(Name='up', Size__c=5); insert up; insert new Rp__c(Name='a', Size__c=10); insert new Rb__c(Name='x', Mode__c='ParentCalc', Parent__c=up.Id); System.assertEquals(null, [SELECT Note__c FROM Rp__c WHERE Name = 'a'].Note__c); System.assertEquals('new', [SELECT Note__c FROM Rp__c WHERE Name = 'up'].Note__c); }
     // The value or an error, never an empty field.
     @IsTest static void Copied() { insert new Rb__c(Name='x', Mode__c='Copied', Size__c=5); System.assertNotEquals(null, [SELECT Size__c FROM Rb__c].Size__c); }
@@ -490,7 +497,7 @@ func TestUnreadValuesReviewCases(t *testing.T) {
     @IsTest static void Fault() { insert new Rp__c(Name='a', Note__c='x'); insert new Rb__c(Name='x', Mode__c='Fault', Mine__c='old'); System.assert([SELECT Text__c FROM Rg__c].Text__c.contains('$Label.Here')); System.assert([SELECT Mine__c FROM Rb__c].Mine__c.contains('$Label.Here')); System.assertEquals(1, [SELECT COUNT() FROM Rp__c]); }
     @IsTest static void Formula() { insert new List<Rp__c>{ new Rp__c(Name='a', Note__c='xy'), new Rp__c(Name='b', Note__c='z') }; insert new Rb__c(Name='x', Mode__c='Formula', Mine__c='x'); System.assertEquals('b', [SELECT Name FROM Rp__c].Name); }
     @IsTest static void SameTime() { Rb__c old = new Rb__c(Name='old'); insert old; Test.setCreatedDate(old.Id, Datetime.newInstance(2020, 1, 1)); insert new Rb__c(Name='x', Mode__c='SameTime'); System.assertEquals('x', [SELECT Name FROM Rb__c].Name); }
-    @IsTest static void OwnName() { insert new Rp__c(Name='a'); insert new Rb__c(Name='x', Mode__c='OwnName'); System.assertEquals(1, [SELECT COUNT() FROM Rp__c]); }
+    @IsTest static void OwnName() { insert new Rp__c(Name='a'); none(new Rb__c(Name='x', Mode__c='OwnName')); System.assertEquals(1, [SELECT COUNT() FROM Rp__c]); }
     @IsTest static void Second() { insert new Rb__c(Name='x', Mode__c='Second', Mine__c='old', Other__c='old'); System.assertEquals('old', [SELECT Text__c FROM Rg__c].Text__c); }
     @IsTest static void WriteOwner() { User who = person('Second', null); insert who; System.runAs(new User(Id=UserInfo.getUserId())) { insert new Rp__c(Name='x', Note__c='old'); insert new Rb__c(Name='x', Mode__c='WriteOwner', OwnerId=who.Id); } System.assertEquals('Second', [SELECT Note__c FROM Rp__c].Note__c); }
     @IsTest static void Given() { insert new List<Rp__c>{ new Rp__c(Name='a', Note__c='x'), new Rp__c(Name='b') }; insert new Rb__c(Name='x', Mode__c='Given'); System.assertEquals('new', [SELECT Note__c FROM Rp__c WHERE Name = 'b'].Note__c); System.assertEquals('x', [SELECT Note__c FROM Rp__c WHERE Name = 'a'].Note__c); }

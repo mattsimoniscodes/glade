@@ -534,6 +534,9 @@ func (e *Engine) flowBindStep(flow string, step storage.FlowStep, record storage
 		step.RecordDelete.Criteria, err = e.flowBindFilters(use, step.RecordDelete.Criteria, record, definition, frame)
 	case "recordUpdate":
 		use := flowUse{flow, "Update Records", step.RecordUpdate.Name, step.RecordUpdate.ObjectName}
+		if frame != nil && frame.beforeDelete && updatesDeletedRecord(step.RecordUpdate) {
+			use.object = "" // The filter is one on $Record.
+		}
 		if step.RecordUpdate.Criteria, err = e.flowBindFilters(use, step.RecordUpdate.Criteria, record, definition, frame); err == nil {
 			step.RecordUpdate.InputAssignments, err = e.flowBindWrites(use, step.RecordUpdate.InputAssignments, record, definition, frame, nil)
 		}

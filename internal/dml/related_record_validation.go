@@ -21,6 +21,9 @@ const (
 	workOrderObject      materializedDMLObject = "WorkOrder"
 	workOrderLineObject  materializedDMLObject = "WorkOrderLineItem"
 	appointmentObject    materializedDMLObject = "ServiceAppointment"
+	liveChatEventObject  materializedDMLObject = "LiveChatTranscriptEvent"
+
+	liveChatTranscriptObject materializedDMLObject = "LiveChatTranscript"
 )
 
 // liveAgentObjects need Live Agent for every insert.
