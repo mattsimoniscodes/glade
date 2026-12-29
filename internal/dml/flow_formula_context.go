@@ -40,6 +40,7 @@ func (e *Engine) flowContextFormulaValueWithCapturedBindings(expression string, 
 }
 
 func (e *Engine) evaluateFlowContextFormula(expression string, frame *flowFrame, record storage.Record) (storage.Value, bool) {
+	e.flowFormulaIDs(&record, frame)
 	tokens := tokenizeFormula(html.UnescapeString(expression))
 	bound := make([]formulaToken, 0, len(tokens))
 	for i := 0; i < len(tokens); i++ {
@@ -86,7 +87,7 @@ func (e *Engine) evaluateFlowContextFormula(expression string, frame *flowFrame,
 		}
 		return formulaValue{}, false, false
 	}
-	value, _, ok := evaluateFlowFormulaParser(formulaParser{tokens: bound, record: record, org: e.Org, userID: e.systemUserID(), permissionUserFields: e.PermissionUserFields, assignmentActive: e.formulaEvaluationOptions().AssignmentActive, flowTextNulls: true, flowReference: resolve})
+	value, _, ok := evaluateFlowFormulaParser(formulaParser{tokens: bound, record: record, org: e.Org, userID: e.systemUserID(), permissionUserFields: e.PermissionUserFields, permissionSources: e.formulaPermissionSources, flowTextNulls: true, flowReference: resolve})
 	return value, ok
 }
 

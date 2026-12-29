@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -126,6 +127,18 @@ func (vm *VM) objectPermissionRows(parentID, objectName string) []objectPermissi
 				continue
 			}
 			rows[key] = append(rows[key], objectPermissionRow{object.String, record, storage.ObjectPermissionViewOf(vm.Org, record)})
+		}
+		// Callers take the first row that counts: a row that is there before a deleted one.
+		for _, held := range rows {
+			slices.SortFunc(held, func(a, b objectPermissionRow) int {
+				if a.record.System.IsDeleted != b.record.System.IsDeleted {
+					if b.record.System.IsDeleted {
+						return -1
+					}
+					return 1
+				}
+				return strings.Compare(string(a.record.ID), string(b.record.ID))
+			})
 		}
 		for _, denied := range storage.DeniedProfileObjects(vm.Org) {
 			key := objectPermissionKey(vm.Org.Namespace, string(denied.Set), denied.Object)
