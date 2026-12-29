@@ -4,7 +4,18 @@ import "errors"
 
 // FlowActionInputError marks a rejected numeric input without choosing the
 // caller-specific interview exception, DML row failure, or action result.
-type FlowActionInputError struct{ Cause error }
+type FlowActionInputError struct {
+	Cause error
+	// Text is the fault text of a flow before API 58.0; empty is the general text.
+	Text string
+}
+
+func (e *FlowActionInputError) faultText() string {
+	if e.Text != "" {
+		return e.Text
+	}
+	return flowActionGenericFault
+}
 
 func (e *FlowActionInputError) Error() string { return e.Cause.Error() }
 func (e *FlowActionInputError) Unwrap() error { return e.Cause }
@@ -26,7 +37,7 @@ func flowActionFailureWithDetail(name string, err error, detail string) error {
 func flowActionFailureError(name string, err error) error {
 	var input *FlowActionInputError
 	if errors.As(err, &input) {
-		return &FlowActionInputError{Cause: dmlErrorf("CANNOT_EXECUTE_FLOW_TRIGGER", nil, "dml: flow action %s failed: %v", name, err)}
+		return &FlowActionInputError{Cause: dmlErrorf("CANNOT_EXECUTE_FLOW_TRIGGER", nil, "%s", unhandledFlowActionText(input.faultText())), Text: input.Text}
 	}
 	return dmlErrorf("CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY", nil, "dml: flow action %s failed: %v", name, err)
 }

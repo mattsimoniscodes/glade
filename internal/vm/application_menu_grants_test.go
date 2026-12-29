@@ -27,7 +27,7 @@ func TestAppMenuRevokedAssignment(t *testing.T) {
 	machine.testContext.CurrentUser = reader
 	for want := 1; want >= 0; want-- {
 		assignment["IsRevoked"] = storage.BooleanValue(want == 0)
-		if got := len(machine.CurrentUserActivePermissionSetIDs()); got != want {
+		if got := len(machine.CurrentUserPermissionSetIDs()); got != want {
 			t.Fatalf("active grants = %d, want %d", got, want)
 		}
 		program, err := CompileAnonymousWithOptions(fmt.Sprintf(`System.assertEquals(%d,[SELECT Id FROM AppMenuItem WHERE Type='TabSet' WITH SYSTEM_MODE].size()); System.assertEquals(%d,[SELECT COUNT() FROM AppMenuItem WHERE Type='TabSet' WITH SYSTEM_MODE]);`, want, want), CompileOptions{APIVersion: "62.0"})
