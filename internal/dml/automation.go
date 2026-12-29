@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -97,6 +98,12 @@ func (e *Engine) applyWorkflowFieldUpdates(objectName string, id storage.ID) (bo
 			if !ok {
 				return false, dmlErrorf("INVALID_FIELD_FOR_INSERT_UPDATE", []string{fieldName}, "dml: workflow field update %s has unsupported value expression", update.Name)
 			}
+			if update.SourceField == "" && update.Formula != "" {
+				value = e.workflowFormulaNumber(object.Definition, update.Formula, object.Definition.Fields[fieldName], value)
+			}
+			if err := refusesEmptyName(object.Definition, fieldName, update, value, record.ID); err != nil {
+				return false, err
+			}
 			if explicitNull {
 				delete(record.Fields, fieldName)
 				record.ExplicitNulls[fieldName] = true
@@ -130,8 +137,13 @@ func (e *Engine) applyWorkflowFieldUpdates(objectName string, id storage.ID) (bo
 		e.workflowTaskOnly = taskCreated
 		return taskCreated, nil
 	}
-	if err := validateRequired(object.Definition, record); err != nil {
+	if err := e.checkAutomationValues(workflowWriter, storage.FlowRule{}, object.Definition, previous, &record); err != nil {
 		return false, err
+	}
+	if err := validateRequired(object.Definition, record); err != nil {
+		// Only the row whose rule emptied the field fails, NATIVE
+		// emptied_required_fields/org.tsv wf_Must_* istest 50.0 62.0.
+		return false, &ProcessFailure{Result: resultFromError("", err), Failed: map[storage.ID]bool{record.ID: true}}
 	}
 	if err := e.validateReferences(object.Definition, record); err != nil {
 		return false, err
@@ -238,9 +250,19 @@ func (e *Engine) ApplyAutomation(objectName string, id storage.ID, inputs ...sto
 	assignment := e.Options.AssignmentRule
 	e.Options.AssignmentRule = nil
 	defer func() { e.Options.AssignmentRule = assignment }()
+	var before map[string]storage.Value
+	compare := !e.EarlierRefusalsOnly && len(e.Org.Objects[objectName].Definition.WorkflowRules) > 0
+	if compare {
+		before = e.storedRecordFields(objectName, id)
+	}
 	workflowUpdated, err := e.applyWorkflowFieldUpdates(objectName, id)
 	if err != nil {
 		return result, err
+	}
+	if compare && workflowUpdated && !e.workflowTaskOnly && sameStoredFields(before, e.storedRecordFields(objectName, id)) {
+		// As in ApplyWorkflowPhase, a value that stays the same is no update.
+		// NATIVE ancestor_workflow_score/org.tsv quiet1 rows.
+		workflowUpdated = false
 	}
 	result.WorkflowUpdated, result.TaskOnly = workflowUpdated, e.workflowTaskOnly
 	// A save within a running process cohort still runs the record's other automation.
@@ -260,8 +282,8 @@ func (e *Engine) ApplyAutomation(objectName string, id storage.ID, inputs ...sto
 
 // BatchWorkflow reports whether the run has field updates. Process Builder
 // already handles its own workflow phase.
-func (e *Engine) BatchWorkflow(records []storage.Record, beforeParents bool) bool {
-	if len(records) == 0 || beforeParents && len(e.summaryOrder) == 0 {
+func (e *Engine) BatchWorkflow(records []storage.Record) bool {
+	if len(records) == 0 {
 		return false
 	}
 	name := records[0].Object
@@ -373,6 +395,11 @@ func (e *Engine) applyTriggeredFlows(objectName string, record *storage.Record, 
 		if !ok || !matches {
 			continue
 		}
+		before := *record
+		beforeSave := triggerType == "RecordBeforeSave"
+		if beforeSave {
+			before.Fields = maps.Clone(record.Fields)
+		}
 		if len(rule.Branches) > 0 {
 			branch, matched, branchErr := e.selectFlowBranch(rule, *record, object.Definition)
 			if branchErr != nil {
@@ -397,6 +424,11 @@ func (e *Engine) applyTriggeredFlows(objectName string, record *storage.Record, 
 			if _, err := e.applyFlowEffects(rule.Name, objectName, record, object.Definition, branch.Steps, branch.FieldUpdates, nil, branchLookups, nil, rule.TextTemplates, rule.Variables); err != nil {
 				return flowBeforeSaveFault(rule, err)
 			}
+			if beforeSave {
+				if err := e.checkAutomationValues(beforeSaveFlowWriter, rule, object.Definition, before, record); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if !flowTriggeredStepsSafe(rule, rule.Steps, label) {
@@ -404,6 +436,11 @@ func (e *Engine) applyTriggeredFlows(objectName string, record *storage.Record, 
 		}
 		if _, err := e.applyFlowEffects(rule.Name, objectName, record, object.Definition, rule.Steps, rule.FieldUpdates, nil, rule.RecordLookups, nil, rule.TextTemplates, rule.Variables); err != nil {
 			return flowBeforeSaveFault(rule, err)
+		}
+		if beforeSave {
+			if err := e.checkAutomationValues(beforeSaveFlowWriter, rule, object.Definition, before, record); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -491,7 +528,8 @@ func flowStepsBeforeSaveSafeWithTargets(steps []storage.FlowStep, allowApexActio
 			return !allowApexActions && !allowDeleteEffects && strings.TrimSpace(step.Loop.CollectionReference) != "" && strings.EqualFold(strings.TrimSpace(step.Loop.IterationOrder), "Asc") && len(step.Loop.Steps) > 0
 		case "action":
 			return allowApexActions && strings.EqualFold(strings.TrimSpace(step.Action.ActionType), "apex")
-		case "recordCreate":
+		case "recordCreate", "recordDelete":
+			// NATIVE flow_refused_delete_writes/org.tsv log and gone istest 50.0 62.0 67.0 68.0
 			return allowDeleteEffects && (root || nestedCreates)
 		case "recordUpdate", "subflow":
 			return allowDeleteEffects
@@ -656,7 +694,7 @@ func (e *Engine) applyAfterSaveFlowRule(rule storage.FlowRule, objectName string
 		// Records counts an earlier flow's created record (NATIVE
 		// flow_core/ordering.json F1_001 62.0 67.0 68.0; r6c-probes
 		// org.tsv:14-17 p4_anon, p4d_anon 62.0 67.0).
-		if err := e.saveStagedFlowCreates(); err != nil {
+		if err := e.showFlowCreates(); err != nil {
 			return false, flowCoreRecordTriggerError(rule, err)
 		}
 	}
@@ -744,6 +782,9 @@ func (e *Engine) applyFlowFieldUpdates(objectName string, id storage.ID, rules .
 			continue
 		}
 		matches, ok := e.evaluateFlowRule(rule, record, object.Definition)
+		if entry, kept := e.flowEntries[storage.IDIdentityKey(id)]; kept && ok && matches {
+			matches, ok = e.evaluateFlowRule(rule, entry, object.Definition)
+		}
 		e.traceAutomation("apex.flow.rule", map[string]any{
 			"flow":    rule.Name,
 			"object":  objectName,
@@ -791,11 +832,15 @@ func (e *Engine) applyFlowFieldUpdates(objectName string, id storage.ID, rules .
 }
 
 // storeFlowFieldUpdates completes a selected interview using the same checks
-// and audit fields for individual and batched action execution.
-func (e *Engine) storeFlowFieldUpdates(rule storage.FlowRule, objectName string, previous, record storage.Record) error {
+// and audit fields for individual and batched action execution. written names the fields
+// of a single element.
+func (e *Engine) storeFlowFieldUpdates(rule storage.FlowRule, objectName string, previous, record storage.Record, written ...string) error {
 	object := e.Org.Objects[objectName]
-	if err := validateRequired(object.Definition, record); err != nil {
+	if err := e.checkAutomationValues(ownRecordFlowWriter, rule, object.Definition, previous, &record, written...); err != nil {
 		return err
+	}
+	if err := validateRequired(object.Definition, record); err != nil {
+		return flowSelfUpdateRefusal(rule, record.ID, err) // emptied_required_fields/org.tsv fa_Must_*
 	}
 	if err := e.validateReferences(object.Definition, record); err != nil {
 		return err
@@ -804,8 +849,12 @@ func (e *Engine) storeFlowFieldUpdates(rule storage.FlowRule, objectName string,
 	if err := e.validateValidationRules(objectName, object.Definition, record, &priorRecord, false); err != nil {
 		return flowSelfUpdateRefusal(rule, record.ID, err)
 	}
+	taken := false
 	if err := e.validateAutomationUnique(objectName, object.Definition, record); err != nil {
-		return withFlowRowSource(flowUniqueUpdateFailure(rule, err), record.ID)
+		taken = e.uniqueConflict(objectName, object.Definition, record, record.ID, false) != nil && e.holdRefusal(record.ID, heldRefusal{writer: ownRecordFlowWriter, rule: rule})
+		if !taken {
+			return withFlowRowSource(e.flowUniqueUpdateFailure(rule, err), record.ID)
+		}
 	}
 	if err := e.recordFlowDuplicateUpdate(record, priorRecord); err != nil {
 		return err
@@ -820,7 +869,9 @@ func (e *Engine) storeFlowFieldUpdates(rule storage.FlowRule, objectName string,
 	e.putAutomationRecord(objectName, &object, record)
 	e.Org.Objects[objectName] = object
 	e.removeUniqueIndexRecord(objectName, object.Definition, previous)
-	e.addUniqueIndexRecord(objectName, object.Definition, record)
+	if !taken {
+		e.addUniqueIndexRecord(objectName, object.Definition, record)
+	}
 	return nil
 }
 
@@ -1006,6 +1057,9 @@ func (e *Engine) newFlowStepFrame(flowName string, record *storage.Record, defin
 			if frame.beforeDelete = activeFlowForTrigger(rule, beforeDeleteFlowTrigger); frame.beforeDelete && e.flowBatch != nil {
 				frame.targetSaves = e.flowBatch.targets
 				frame.heldCreates = e.batchableCreates(rule)
+				if record.ID == e.heldSource {
+					frame.pause = e.flowBatch.pause
+				}
 			}
 			frame.apiVersion = rule.APIVersion
 			frame.saveLabel = processFlowLabel(rule)
@@ -1135,6 +1189,9 @@ type flowFrame struct {
 	actionOutputs         map[string]storage.Value
 	preparedAction        *flowPreparedAction
 	targetSaves           *flowSaveCohort
+	queryVisits           map[flowQueryKey]int // How often the interview reached a query.
+	foundRows             *[]storage.ID        // Takes each match of the running query.
+	faultRound            bool                 // The running write has a fault path and waits for the round.
 	pause                 func() bool
 	savePath              string
 	heldCreates           map[string]bool
@@ -1239,6 +1296,12 @@ func (e *Engine) flowActionContextFromFrame(frame *flowFrame) FlowActionContext 
 	if frame == nil {
 		return context
 	}
+	if !e.EarlierRefusalsOnly {
+		context.Formula = func(expression string) (storage.Value, bool) {
+			return e.flowContextFormulaValue(expression, frame)
+		}
+		context.Read = e.flowActionReader(frame)
+	}
 	for key, record := range frame.records {
 		context.Records[key] = record.Clone()
 	}
@@ -1309,10 +1372,12 @@ func (e *Engine) applyFlowStepsWithFrame(flowName, objectName string, record *st
 		}
 	}
 	for i := 0; i < len(steps); i++ {
-		step := steps[i]
+		step := e.deletedRecordUpdate(frame.beforeDelete, objectName, steps[i])
 		// A consumer or a fault connector needs the save immediately.
 		updates := frame.targetSaves
-		if i < last && frame.pause == nil || len(step.FaultBranch) != 0 || step.FaultTarget != "" {
+		round := frame.faultRound
+		frame.faultRound = e.flowBatch.roundFaults(frame, step)
+		if i < last && frame.pause == nil || flowStepHasFaultPath(step) && !frame.faultRound {
 			frame.targetSaves = nil
 		}
 		element := e.flowElement
@@ -1322,18 +1387,45 @@ func (e *Engine) applyFlowStepsWithFrame(flowName, objectName string, record *st
 		if step.Kind == "recordCreate" && frame.targetSaves != nil && frame.heldCreates[flowFrameKey(step.RecordCreate.Name)] {
 			e.heldCreates = frame.targetSaves
 		}
+		batch := e.flowBatch
+		var running *flowFrame
+		if batch != nil {
+			running, batch.frame = batch.frame, frame
+		}
+		var endCharge func()
+		if e.sharedCharges != nil && step.Kind == "action" && frame.beforeDelete && (frame.pause == nil || !groupFlowAction(step.Action)) {
+			endCharge = e.shareElementCharge(flowQueryKey{frame.savePath, "action", step.Action.Name}, 0)
+		}
 		stepChanged, err := e.applyFlowStep(flowName, objectName, record, definition, step, frame)
+		if endCharge != nil {
+			endCharge()
+		}
+		if batch != nil {
+			batch.frame = running
+		}
 		frame.noteOutput(step, err)
 		e.flowElement, e.heldCreates = element, held
-		batchWrite := frame.targetSaves != nil && (step.Kind == "recordUpdate" || step.Kind == "recordDelete")
-		frame.targetSaves = updates
-		if err == errFlowStopped || err == nil && batchWrite && frame.pause != nil && !frame.pause() {
+		batchWrite := frame.targetSaves != nil && flowStepWrites(step)
+		faultRound := frame.faultRound
+		frame.targetSaves, frame.faultRound = updates, round
+		if err == errFlowStopped || err == nil && batchWrite && frame.pause != nil && !e.flowBatch.await(frame.pause) {
 			return false, errFlowStopped
+		}
+		if err == nil && frame.beforeDelete && flowStepWrites(step) {
+			e.readDeletedRecord(record)
+			frame.records[flowFrameKey("$Record")] = record.Clone()
+		}
+		if err == nil && faultRound {
+			err = e.flowBatch.takeFault(frame.savePath+flowWriteName(step), record.ID)
 		}
 		if err != nil {
 			if flowStagedCreateFailed(err) {
 				// Another interview's staged row failed: its own fault, never
 				// this element's fault connector.
+				return changed, err
+			}
+			if flowDeleteRecursion(err) {
+				// No fault path goes on inside a recursion without end.
 				return changed, err
 			}
 			if len(step.FaultBranch) > 0 {
@@ -1425,7 +1517,7 @@ func (e *Engine) applyFlowStep(flowName, objectName string, record *storage.Reco
 	e.activeFlowAPIVersion = frame.apiVersion
 	defer func() { e.activeFlowAPIVersion = previousVersion }()
 	if flowStepObservesCreates(step.Kind) {
-		if err := e.saveStagedFlowCreates(); err != nil {
+		if err := e.showFlowCreates(); err != nil {
 			return false, err
 		}
 	}
@@ -1474,9 +1566,15 @@ func (e *Engine) applyFlowStep(flowName, objectName string, record *storage.Reco
 		}
 		step.FieldUpdates = updates
 		changed := false
+		takeBack := func() {}
+		recovers := flowStepHasFaultPath(step) && !e.EarlierRefusalsOnly
+		if recovers && step.RecordUpdate.Name != "" && e.storesFlowSource(*record) {
+			takeBack = frame.keepSource(record) // The fault path goes on without the refused values.
+		}
 		for _, update := range step.FieldUpdates {
 			stepChanged, err := e.applyFlowFieldUpdate(flowName, objectName, record, definition, update, frame)
 			if err != nil {
+				takeBack()
 				return changed, err
 			}
 			changed = changed || stepChanged
@@ -1491,8 +1589,13 @@ func (e *Engine) applyFlowStep(flowName, objectName string, record *storage.Reco
 		} else {
 			frame.records[flowFrameKey("$Record")] = flowRecordWithWritten(frame.records[flowFrameKey("$Record")], *record, definition, e.Org.Namespace, step.FieldUpdates)
 		}
-		if step.RecordUpdate.Name != "" && e.recordTriggeredFlow > 0 && e.flowSourceUpdates != nil && record.ID != "" {
-			return false, e.storeFlowSourceElement(flowName, definition, *record, step.FieldUpdates)
+		if step.RecordUpdate.Name != "" && e.storesFlowSource(*record) {
+			err := e.storeFlowSourceElement(flowName, definition, *record, step.FieldUpdates, recovers)
+			if err != nil && recovers {
+				takeBack()
+				err = e.flowOwnUpdateFault(err, record.ID)
+			}
+			return false, err
 		}
 		return changed, nil
 	case "recordLookup":
@@ -1580,6 +1683,21 @@ func (e *Engine) applyFlowStep(flowName, objectName string, record *storage.Reco
 		if err := e.validateFlowRelationshipUpdate(flowName, step, *record, definition); err != nil {
 			return false, err
 		}
+		if frame.beforeDelete && updatesDeletedRecord(step.RecordUpdate) {
+			// The filter and the values are those of an update of $Record after a save.
+			if applies, err := e.flowRecordUpdateApplies(flowName, step, *record, definition, frame); err != nil || !applies {
+				return false, err
+			}
+			updates, err := e.flowBindRecordWrites(flowName, step.FieldUpdates, *record, definition, frame)
+			if err != nil {
+				return false, err
+			}
+			for _, update := range updates {
+				if _, err := e.applyFlowFieldUpdate(flowName, objectName, record, definition, update, frame); err != nil {
+					return false, err
+				}
+			}
+		}
 		updated, err := e.executeFlowRecordUpdate(step.RecordUpdate, *record, definition, frame)
 		if err != nil {
 			return false, err
@@ -1598,7 +1716,7 @@ func (e *Engine) applyFlowStep(flowName, objectName string, record *storage.Reco
 			"object": objectName,
 			"record": string(record.ID),
 		})
-		if frame.pause != nil && e.flowBatch != nil && e.FlowActionBatchInvoker != nil && groupFlowAction(step.Action) {
+		if frame.pause != nil && e.flowBatch != nil && !e.flowBatch.deferred && e.FlowActionBatchInvoker != nil && groupFlowAction(step.Action) {
 			return false, e.awaitFlowAction(flowName, step.Action, *record, definition, frame)
 		}
 		if handled, err := e.applyBuiltinFlowAction(flowName, step.Action, *record, definition, frame.lookupOutputs, frame); handled {
@@ -1831,10 +1949,25 @@ func (e *Engine) applyFlowAssignmentStep(assignment storage.FlowAssignment, fram
 		if !ok {
 			return dmlErrorf("CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY", nil, "dml: flow assignment %s references unknown collection %s", assignment.Name, assignment.SourceField)
 		}
-		frame.setScalar(target, storage.IntegerValue(int64(len(records))))
+		count := storage.IntegerValue(int64(len(records)))
+		// A field of a record takes the count, as with an ordinary assignment.
+		// NATIVE flow-query-rows/org.tsv bAll_1 and bAll_3 istest 50.0 62.0 67.0 68.0.
+		// Apex saved before API 50 keeps the empty field of v0.5.4.
+		if name, field, dotted := strings.Cut(target, "."); dotted && !strings.Contains(field, ".") && !e.EarlierRefusalsOnly {
+			if record, found := frame.records[flowFrameKey(name)]; !flowApexRecord(record) && (found || flowFrameSObjectVariable(frame, flowFrameKey(name))) {
+				frame.records[flowFrameKey(name)], _ = frame.writeField(record.Clone(), strings.TrimSpace(field), FlowApexField{Scalar: count})
+				return nil
+			}
+		}
+		frame.setScalar(target, count)
 		return nil
 	case "add", "addatstart":
 		source, ok := frame.assignmentSource(assignment.SourceField)
+		if output, found := frame.lookupOutputs[flowFrameKey(assignment.SourceField)]; !ok && found && output.record.ID != "" {
+			// The one record of a Get Records.
+			// NATIVE flow_same_record_twice/org.tsv DeleteSingle istest 50.0 62.0 67.0 68.0
+			source, ok = output.record, true
+		}
 		if !ok {
 			return dmlErrorf("CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY", nil, "dml: flow assignment %s references unknown record %s", assignment.Name, assignment.SourceField)
 		}
@@ -2125,7 +2258,8 @@ func (e *Engine) flowFrameFormulaValue(expression string, frame *flowFrame, capt
 	if captured {
 		record = flowFrameCapturedFormulaRecord(frame, expression)
 	}
-	value, _, ok := evaluateFlowFormulaParser(formulaParser{tokens: tokenizeFormula(html.UnescapeString(expression)), record: record, org: e.Org, userID: e.systemUserID(), permissionUserFields: e.PermissionUserFields, assignmentActive: e.formulaEvaluationOptions().AssignmentActive, flowReference: frame.apexFormulaReference})
+	e.flowFormulaIDs(&record, frame)
+	value, _, ok := evaluateFlowFormulaParser(formulaParser{tokens: tokenizeFormula(html.UnescapeString(expression)), record: record, org: e.Org, userID: e.systemUserID(), permissionUserFields: e.PermissionUserFields, permissionSources: e.formulaPermissionSources, flowReference: frame.apexFormulaReference})
 	return value, ok
 }
 
@@ -2430,7 +2564,7 @@ func (e *Engine) executeFlowRecordCreateCollection(create storage.FlowRecordCrea
 	}
 	// The created rows' triggers can query the rows staged so far (NATIVE
 	// r6c-probes org.tsv:2-5 p1_anon, p1n_anon 62.0 67.0).
-	if err := e.saveStagedFlowCreates(); err != nil {
+	if err := e.beforeFlowCreate(); err != nil {
 		return 0, err
 	}
 	// The collection saves with one insert through the host's Apex DML, so
@@ -2443,7 +2577,9 @@ func (e *Engine) executeFlowRecordCreateCollection(create storage.FlowRecordCrea
 	// with FIELD_CUSTOM_VALIDATION_EXCEPTION (NATIVE
 	// internal/apextest/testdata/conformance/s043-flowcreate-input/org.tsv:6-9
 	// ff_anon, fn_anon anonymous 62.0 67.0).
-	if _, err := e.insertInvocableFlowRecords(rows); err != nil {
+	if _, err := e.insertFlowCreate(create, rows); err == errFlowStopped {
+		return 0, err
+	} else if err != nil {
 		return 0, e.flowCreateError(invocableFlowActionRecordCreateError(targetName, create.Name, err), err)
 	}
 	// The records of the collection receive their Ids, for the elements
@@ -2483,18 +2619,20 @@ func (e *Engine) executeFlowRecordCreateRecord(create storage.FlowRecordCreate, 
 	}
 	// The created row's triggers can query the rows staged so far (NATIVE
 	// r6c-probes org.tsv:2-5 p1_anon, p1n_anon 62.0 67.0).
-	if err := e.saveStagedFlowCreates(); err != nil {
+	if err := e.beforeFlowCreate(); err != nil {
 		return "", err
 	}
 	// Saved through the host's Apex DML, so the created object's triggers and
 	// record-triggered Flows run (NATIVE
 	// internal/apextest/testdata/conformance/s043-flowcreate-input/org.tsv:2-3 fv_anon anonymous
 	// 62.0 67.0).
-	createdID, err := e.insertInvocableFlowRecord(record)
-	if err != nil {
+	rows := []storage.Record{record}
+	if _, err := e.insertFlowCreate(create, rows); err == errFlowStopped {
+		return "", err
+	} else if err != nil {
 		return "", e.flowCreateError(invocableFlowActionRecordCreateError(targetName, create.Name, err), err)
 	}
-	return createdID, nil
+	return rows[0].ID, nil
 }
 
 // Flow record variables can contain fields that are readable on the source
@@ -2591,6 +2729,9 @@ func (e *Engine) executeFlowRecordUpdate(update storage.FlowRecordUpdate, source
 		return updated, nil
 	}
 	if strings.TrimSpace(update.InputReference) != "" {
+		if frame.beforeDelete && updatesDeletedRecord(update) {
+			return save([]storage.Record{e.deletedRecordEdit(source)})
+		}
 		if id, modeled := e.flowTriggeringRelationshipRecordID(update.InputReference, targetName, source, sourceDefinition); modeled {
 			if id == "" {
 				return save(nil)
@@ -2657,6 +2798,9 @@ func (e *Engine) executeFlowRecordUpdate(update storage.FlowRecordUpdate, source
 		}
 		if !ok {
 			return 0, dmlErrorf("CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY", nil, "dml: flow record update %s references unknown collection %s", update.Name, update.InputReference)
+		}
+		if err := e.flowSameRecordTwice(frame, "update", update.Name, records); err != nil {
+			return 0, err
 		}
 		rows := make([]storage.Record, len(records))
 		for i, record := range records {
@@ -2735,6 +2879,9 @@ func (e *Engine) executeFlowRecordUpdate(update storage.FlowRecordUpdate, source
 		}
 	}()
 	if err != nil {
+		return 0, err
+	}
+	if err := e.chargeFlowQueryRows(frame, "update", update.Name, flowRecordIDs(updates), false); err != nil {
 		return 0, err
 	}
 	sortFlowRecords(updates)
@@ -2926,7 +3073,9 @@ func (e *Engine) evaluateFlowRecordUpdateCriterion(item storage.WorkflowCriteria
 	if !ok {
 		return false, false
 	}
-	if matches, compared := flowFilterMatchesTime(item.Operation, targetDefinition.Fields[fieldName].Type, targetValue, sourceValue); compared {
+	field := targetDefinition.Fields[fieldName]
+	sourceValue = e.flowTextID(field, sourceValue)
+	if matches, compared := flowFilterMatchesTime(item.Operation, field.Type, targetValue, sourceValue); compared {
 		return matches, true
 	}
 	switch strings.ToLower(strings.TrimSpace(item.Operation)) {
@@ -3018,9 +3167,24 @@ func (e *Engine) flowRecordUpdateRecord(update storage.FlowRecordUpdate, id stor
 			out.ExplicitNulls[fieldName] = true
 			continue
 		}
-		out.Fields[fieldName] = value
+		out.Fields[fieldName] = e.spellFlowLiteral(field, assignment, frame, value)
 	}
 	return out, true
+}
+
+// spellFlowLiteral writes a whole number that Update Records has as a literal the
+// way triggers read it: 50 is 50.0. A query still reads 50.
+//
+// NATIVE captures of delete_flow_order/org.tsv (amt 1>amt 50.0), for a Number
+// without decimal places, @IsTest and anonymous at 50.0, 62.0, 67.0 and 68.0. No row
+// has another field, Create Records, a variable, a constant or a formula.
+func (e *Engine) spellFlowLiteral(field storage.Field, assignment storage.WorkflowFieldUpdate, frame *flowFrame, value storage.Value) storage.Value {
+	if value.Kind != storage.ValueDecimal || field.Type != storage.FieldDecimal || !field.ScaleSpecified || field.Scale != 0 || !strings.EqualFold(field.DisplayType, "DOUBLE") ||
+		!assignment.FlowUpdateNumber || strings.TrimSpace(assignment.SourceField) != "" ||
+		frame != nil && frame.processInterview || e.EarlierRefusalsOnly || strings.ContainsAny(value.Decimal, ".eE") {
+		return value
+	}
+	return storage.DecimalValue(value.Decimal + ".0")
 }
 
 func (e *Engine) flowRecordUpdateAssignmentValue(field storage.Field, source storage.Record, assignment storage.WorkflowFieldUpdate, sourceDefinition storage.ObjectDefinition, frame *flowFrame, parent bool) (storage.Value, bool, bool) {
@@ -3038,7 +3202,7 @@ func (e *Engine) flowRecordUpdateAssignmentValue(field storage.Field, source sto
 					value = storage.DateValue(date.UTC().Format("2006-01-02"))
 				}
 			}
-			return value, false, true
+			return e.flowTextID(field, value), false, true
 		}
 		return storage.Value{}, false, false
 	}
@@ -3370,7 +3534,7 @@ func flowSetupFieldValue(org *storage.OrgState, reference string, options ...For
 		return storage.Value{}, false
 	}
 	opts := firstFormulaOptions(options)
-	parser := formulaParser{tokens: tokenizeFormula(html.UnescapeString(reference)), org: org, userID: opts.UserID, permissionUserFields: opts.PermissionUserFields, assignmentActive: opts.AssignmentActive, setupUserID: opts.SetupUserID}
+	parser := formulaParser{tokens: tokenizeFormula(html.UnescapeString(reference)), org: org, userID: opts.UserID, permissionUserFields: opts.PermissionUserFields, permissionSources: opts.PermissionSources, setupUserID: opts.SetupUserID}
 	value, _, ok := evaluateFlowFormulaParser(parser)
 	return value, ok
 }
@@ -3583,6 +3747,7 @@ func (e *Engine) applyFlowFieldUpdate(flowName, objectName string, record *stora
 		if value.Kind == storage.ValueString && isSingleLineTextField(definition.Fields[fieldName]) && strings.ContainsAny(value.String, "\r\n") {
 			value.String = singleLineTextReplacer.Replace(value.String)
 		}
+		value = e.spellFlowLiteral(definition.Fields[fieldName], update, frame, value)
 		record.Fields[fieldName] = value
 		delete(record.ExplicitNulls, fieldName)
 	}
@@ -4071,8 +4236,19 @@ func (e *Engine) applyFlowRecordLookupStep(lookup storage.FlowRecordLookup, sour
 	if fault := e.flowLookupFault(lookup); fault != nil {
 		return fault
 	}
+	var found []storage.ID
+	if e.chargesFlowRows(frame) && (e.FlowSources != 1 || !lookup.GetFirstRecordOnly) {
+		frame.foundRows = &found
+	}
 	records, definition, err := e.flowRecordLookupRecords(lookup, source, sourceDefinition, frame)
+	frame.foundRows = nil
 	if err != nil {
+		return err
+	}
+	if e.FlowSources == 1 && lookup.GetFirstRecordOnly {
+		found = flowRecordIDs(records)
+	}
+	if err := e.chargeFlowQueryRows(frame, "get", lookup.Name, found, lookup.GetFirstRecordOnly); err != nil {
 		return err
 	}
 	// Get Records exposes calculated read values without persisting them.
@@ -4191,7 +4367,7 @@ func (e *Engine) executeFlowRecordCreate(create storage.FlowRecordCreate, source
 			record.ExplicitNulls[fieldName] = true
 			delete(record.Fields, fieldName)
 		} else {
-			record.Fields[fieldName] = value
+			record.Fields[fieldName] = e.flowTextID(field, value)
 			delete(record.ExplicitNulls, fieldName)
 		}
 	}
@@ -4208,14 +4384,16 @@ func (e *Engine) executeFlowRecordCreate(create storage.FlowRecordCreate, source
 	// the rows staged so far, so those save first, as when every Create
 	// Records saved at once (NATIVE r6c-probes org.tsv:2-5 p1_anon,
 	// p1n_anon 62.0 67.0: the trigger sees seen=1).
-	if err := e.saveStagedFlowCreates(); err != nil {
+	if err := e.beforeFlowCreate(); err != nil {
 		return "", err
 	}
-	createdID, err := e.insertInvocableFlowRecord(record)
-	if err != nil {
+	rows := []storage.Record{record}
+	if _, err := e.insertFlowCreate(create, rows); err == errFlowStopped {
+		return "", err
+	} else if err != nil {
 		return "", e.flowCreateError(invocableFlowActionRecordCreateError(targetName, create.Name, err), err)
 	}
-	return createdID, nil
+	return rows[0].ID, nil
 }
 
 func (e *Engine) executeFlowRecordDelete(del storage.FlowRecordDelete, source storage.Record, sourceDefinition storage.ObjectDefinition, frame *flowFrame) (int, error) {
@@ -4234,6 +4412,10 @@ func (e *Engine) executeFlowRecordDelete(del storage.FlowRecordDelete, source st
 		rows, found := frame.flowCollection(ref)
 		if output, lookup := frame.lookupOutputs[flowFrameKey(ref)]; lookup {
 			if _, ok := frame.flowRecordID(output.record); !ok {
+				if frame.faultRound {
+					frame.targetSaves.missDelete(frame, del.Name, targetName, source.ID, false)
+					return 0, nil
+				}
 				return 0, dmlErrorf("CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY", nil, "dml: flow record delete %s references lookup output %s without an id", del.Name, ref)
 			}
 			rows, found = []storage.Record{output.record}, true
@@ -4243,6 +4425,11 @@ func (e *Engine) executeFlowRecordDelete(del storage.FlowRecordDelete, source st
 		if !found {
 			return 0, dmlErrorf("CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY", nil, "dml: flow record delete %s references unknown collection %s", del.Name, ref)
 		}
+		if err := e.flowSameRecordTwice(frame, "delete", del.Name, rows); err != nil {
+			return 0, err
+		}
+		_, single := frame.lookupOutputs[flowFrameKey(ref)]
+		taken := make(map[storage.ID]bool, len(rows))
 		for _, row := range rows {
 			id, ok := frame.flowRecordID(row)
 			if !ok {
@@ -4250,7 +4437,17 @@ func (e *Engine) executeFlowRecordDelete(del storage.FlowRecordDelete, source st
 			}
 			_, existing, found := storage.LookupRecordByID(target.Records, id)
 			if !found || existing.System.IsDeleted {
+				if !single {
+					continue
+				}
+				// The delete of the one record that Get Records found reports that
+				// it is gone. A collection leaves such records out, as in v0.5.4.
+				existing = row
+			}
+			if key := storage.IDIdentityKey(id); taken[key] {
 				continue
+			} else {
+				taken[key] = true
 			}
 			matches, ok := e.evaluateFlowRecordDeleteCriteria(del, existing, target.Definition, sourceDefinition, source, frame)
 			if !ok {
@@ -4281,9 +4478,15 @@ func (e *Engine) executeFlowRecordDelete(del storage.FlowRecordDelete, source st
 		if err != nil {
 			return 0, err
 		}
+		if err := e.chargeFlowQueryRows(frame, "delete", del.Name, ids, false); err != nil {
+			return 0, err
+		}
 		slices.Sort(ids)
 		if len(ids) == 0 && flowCoreDeleteCriteriaShape(del, target.Definition, e.Org.Namespace) {
 			return 0, &flowCoreDeleteCriteriaError{}
+		}
+		if len(ids) == 0 && len(del.Criteria) > 0 && e.recordTriggeredFlow > 0 && !e.EarlierRefusalsOnly {
+			return 0, &flowCoreDeleteCriteriaError{row: true}
 		}
 	}
 	if len(ids) == 0 {
@@ -4298,7 +4501,7 @@ func (e *Engine) executeFlowRecordDelete(del storage.FlowRecordDelete, source st
 		return 0, err
 	}
 	if frame != nil && frame.targetSaves != nil && e.FlowDML != nil {
-		frame.targetSaves.addDelete(frame, del.Name, targetName, source.ID, rows, checkAccess)
+		frame.targetSaves.addDelete(frame, del.Name, targetName, source.ID, rows, checkAccess, strings.TrimSpace(del.InputReference) == "")
 		return len(rows), nil
 	}
 	failed := 0
@@ -4310,12 +4513,7 @@ func (e *Engine) executeFlowRecordDelete(del storage.FlowRecordDelete, source st
 			}
 		}
 	} else {
-		for i, row := range rows {
-			if err = e.deleteOne(row); err != nil {
-				failed = i
-				break
-			}
-		}
+		failed, err = e.deleteFlowRows(rows)
 	}
 	if err != nil {
 		return 0, e.flowDeleteErrorOf(dmlErrorf("CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY", nil, "dml: flow record delete %s failed: %v", del.Name, err), err, targetName, ids[failed], len(ids))
@@ -4352,6 +4550,7 @@ func (e *Engine) evaluateFlowRecordDeleteCriteria(del storage.FlowRecordDelete, 
 				}
 				continue
 			}
+			value = e.flowTextIDNamed(targetDefinition, item.Field, value)
 			item.Value, item.SourceField = flowFilterText(value), ""
 			item.Bind(nil)
 		}
@@ -4525,6 +4724,10 @@ func (e *Engine) subflowInputFrame(rule storage.FlowRule, subflow storage.FlowSu
 
 func (e *Engine) runSubflow(rule storage.FlowRule, def storage.ObjectDefinition, subflow storage.FlowSubflow, source storage.Record, sourceDefinition storage.ObjectDefinition, frame *flowFrame) error {
 	subflowFrame := e.subflowInputFrame(rule, subflow, source, sourceDefinition, frame)
+	// The names of creates that can stay staged belong to the calling flow.
+	names := e.flowCreateNames
+	e.flowCreateNames = nil
+	defer func() { e.flowCreateNames = names }()
 	subflowRecord := source.Clone()
 	_, err := e.applyFlowStepsWithFrame(rule.Name, def.APIName, &subflowRecord, def, rule.Steps, subflowFrame)
 	if err != nil {
@@ -4923,6 +5126,10 @@ func (e *Engine) flowRecordLookupRecords(lookup storage.FlowRecordLookup, source
 		strings.EqualFold(frame.afterSaveTrigger, "Create") && flowCapturedPricebookNameLookup(lookup, targetName))
 	var records []storage.Record
 	firstOnly := lookup.GetFirstRecordOnly && lookup.SortField == ""
+	var found *[]storage.ID
+	if frame != nil {
+		found = frame.foundRows
+	}
 	// A criterion that Glade does not support fails for the records that reach
 	// it. The record with the lowest Id decides, not the walk over the map.
 	var failure error
@@ -4944,7 +5151,7 @@ func (e *Engine) flowRecordLookupRecords(lookup storage.FlowRecordLookup, source
 	}
 candidates:
 	for _, candidate := range candidatesByID {
-		if firstOnly && len(records) != 0 && candidate.ID > records[0].ID || failure != nil && candidate.ID > failed {
+		if found == nil && firstOnly && len(records) != 0 && candidate.ID > records[0].ID || failure != nil && candidate.ID > failed {
 			continue
 		}
 		if candidate.System.IsDeleted || !e.flowRecordVisible(frame, targetName, candidate) {
@@ -4987,8 +5194,13 @@ candidates:
 		if hideTestBaseline && !lookupVisible(candidate.ID) {
 			continue
 		}
+		if found != nil {
+			*found = append(*found, candidate.ID)
+		}
 		if firstOnly {
-			records = append(records[:0], candidate) // Copied below, once.
+			if len(records) == 0 || candidate.ID < records[0].ID {
+				records = append(records[:0], candidate) // Copied below, once.
+			}
 			continue
 		}
 		records = append(records, candidate.Clone())
@@ -5023,6 +5235,9 @@ candidates:
 		if lookup.GetFirstRecordOnly && len(records) > 1 {
 			records = records[:1]
 		}
+	}
+	for _, record := range records {
+		e.queriedPlaces(target.Definition, record)
 	}
 	return records, target.Definition, nil
 }
@@ -5175,7 +5390,7 @@ func (e *Engine) evaluateFlowLookupCriteriaCached(criterion *storage.WorkflowCri
 	if !resolved.fieldOK || targetField == "" || !resolved.valueOK {
 		return false, false
 	}
-	sourceValue := resolved.value
+	sourceValue := e.flowTextID(targetDefinition.Fields[targetField], resolved.value)
 	targetValue, targetOK := flowStoredFieldValue(target, targetDefinition, targetField)
 	if !targetOK {
 		targetValue = storage.NullValue()
@@ -5259,26 +5474,13 @@ func evaluateWorkflowRule(rule storage.WorkflowRule, record storage.Record, defi
 }
 
 func evaluateWorkflowRuleWithUser(rule storage.WorkflowRule, record storage.Record, definition storage.ObjectDefinition, org *storage.OrgState, userID storage.ID, permissionFields ...map[string]storage.Value) (bool, bool) {
-	namespace := ""
-	if org != nil {
-		namespace = org.Namespace
-	}
 	if strings.TrimSpace(rule.Formula) != "" {
 		if org != nil {
 			return evaluateRecordFormulaInOrgWithNamespace(rule.Formula, "", org, definition, record, nil, false, userID, permissionFields...)
 		}
 		return evaluateValidationFormula(rule.Formula, record)
 	}
-	if len(rule.Criteria) == 0 {
-		return true, true
-	}
-	for _, item := range rule.Criteria {
-		matches, ok := evaluateWorkflowCriteria(item, record, definition, namespace)
-		if !ok || !matches {
-			return matches, ok
-		}
-	}
-	return true, true
+	return ruleSubject{workflowRule, org, userID, record, definition}.match(rule.Criteria, rule.BooleanFilter)
 }
 
 func (e *Engine) evaluateFlowRule(rule storage.FlowRule, record storage.Record, definition storage.ObjectDefinition) (bool, bool) {
@@ -5557,12 +5759,17 @@ func workflowUpdateValue(field storage.Field, record storage.Record, update stor
 		if !ok {
 			return storage.Value{}, false, false
 		}
+		if value, ok := flowRecordID(field, record, sourceField, options...); ok {
+			return value, false, true
+		}
 		value, ok := record.Fields[sourceField]
 		if !ok {
 			// A stored formula field is not in the record; a flow reads its
 			// finished value (flow_br_surfaces: BR() reads as a line feed).
 			if formulaField := definition.Fields[sourceField]; org != nil && strings.TrimSpace(formulaField.Formula) != "" && firstFormulaOptions(options).FlowContext {
-				if value, isNull, ok := EvaluateRecordFormulaValueInOrgWithOptions(formulaField.Formula, formulaField, org, definition, record, firstFormulaOptions(options)); ok {
+				options := firstFormulaOptions(options)
+				options.FlowRecordID = false // The formula is the field's, not the flow's.
+				if value, isNull, ok := EvaluateRecordFormulaValueInOrgWithOptions(formulaField.Formula, formulaField, org, definition, record, options); ok {
 					return value, isNull, true
 				}
 			}
@@ -5649,6 +5856,9 @@ func workflowExpressionValue(field storage.Field, record storage.Record, express
 		namespace = org.Namespace
 	}
 	if fieldName, ok := storage.ResolveFieldName(definition, namespace, expression); ok {
+		if value, ok := flowRecordID(field, record, fieldName, options...); ok {
+			return value, false, true
+		}
 		if value, ok := record.Fields[fieldName]; ok {
 			return value.Clone(), false, true
 		}

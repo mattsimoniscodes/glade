@@ -299,10 +299,17 @@ type flowElementFault struct {
 	// trigger threw.
 	triggerException bool
 	triggerAddError  bool
+	// generic marks a fault whose unhandled form names no element.
+	generic bool
 	// shared marks a fault of one operation for all the interviews of a save:
 	// a partial save cannot retry the other rows.
 	shared       bool
 	participants []FlowActionRequest
+	// rowTexts are the texts of the participants that failed for different reasons.
+	rowTexts map[storage.ID]string
+	// refused is the row error behind a fault without a captured text.
+	refused     dmlError
+	refusedVerb string
 }
 
 func (f *flowElementFault) Error() string { return f.err.Error() }
@@ -376,12 +383,20 @@ func (e *Engine) flowActionError(name string, err error) error {
 		}
 	}
 	if !e.platformEventInterview {
+		var input *FlowActionInputError
+		if errors.As(err, &input) && e.recordTriggeredFlow > 0 {
+			return &flowElementFault{err: flowActionFailureError(name, err), message: unhandledFlowActionText(input.faultText()), verb: flowApexActionVerb, code: "CANNOT_EXECUTE_FLOW_TRIGGER", text: input.faultText(), inTest: e.flowFaultInTest()}
+		}
 		if detail := e.FlowFaultDetail(err); detail != "" && e.recordTriggeredFlow > 0 {
 			// The text stays out of $Flow.FaultMessage, which keeps its earlier
 			// wording; only the unhandled form reports it.
-			code := "APEX_FAILED"
+			code, message := "APEX_FAILED", ""
 			inTest := e.flowFaultInTest()
-			if inTest {
+			var refusal *FlowActionRefusal
+			var rowTexts map[storage.ID]string
+			if errors.As(err, &refusal) {
+				code, message, rowTexts = refusal.Code, unhandledFlowActionText(detail), refusal.Records
+			} else if inTest {
 				toolingVersion := ""
 				if e.Org != nil {
 					toolingVersion = e.Org.TestToolingAPIVersion()
@@ -393,7 +408,7 @@ func (e *Engine) flowActionError(name string, err error) error {
 					code = "UNKNOWN_EXCEPTION"
 				}
 			}
-			return &flowElementFault{err: flowActionFailureError(name, err), verb: flowApexActionVerb, code: code, text: detail, inTest: inTest}
+			return &flowElementFault{err: flowActionFailureError(name, err), message: message, verb: flowApexActionVerb, code: code, text: detail, inTest: inTest, rowTexts: rowTexts}
 		}
 		return flowActionFailure(name, err)
 	}

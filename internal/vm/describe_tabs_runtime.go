@@ -175,7 +175,7 @@ func (vm *VM) componentTabGrantView() bool {
 func (vm *VM) componentTabGrants() (map[string]bool, map[string]bool) {
 	parents := make(map[storage.ID]bool)
 	profile := vm.currentUserInfoField("ProfileId", "")
-	ids := append(vm.assignedPermissionSetIDsFiltered(vm.currentUserID(), true), vm.profileOwnedPermissionSetID(profile), profile)
+	ids := append(vm.assignedPermissionSetIDs(vm.currentUserID()), vm.profileOwnedPermissionSetID(profile), profile)
 	for _, id := range ids {
 		if id != "" {
 			parents[storage.IDIdentityKey(storage.ID(id))] = true

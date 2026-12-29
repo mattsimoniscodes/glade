@@ -1,0 +1,5 @@
+id	line	apis	native	glade
+WvTest.fa_spPlus_insert		62.0	OBS Pct__c = 25.60 | triggers bi ai bu au	OBS Pct__c = 0.355 | triggers bi ai bu au
+WvTest.fa_spPlus_update		62.0	OBS Pct__c = 25.60 | triggers bu au bu au	OBS Pct__c = 0.355 | triggers bu au bu au
+WvTest.fb_spPlus_insert		62.0	OBS Pct__c = 25.60 | triggers bi ai	OBS Pct__c = 0.355 | triggers bi ai
+WvTest.fb_spPlus_update		62.0	OBS Pct__c = 25.60 | triggers bu au	OBS Pct__c = 0.355 | triggers bu au

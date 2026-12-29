@@ -320,21 +320,16 @@ func loadWorkflowWithUpdates(read func(string) ([]byte, error), path string, ext
 	}
 	for _, rawRule := range raw.Rules {
 		rule := storage.WorkflowRule{
-			Name:    firstNonBlank(rawRule.FullName, filepath.Base(path)),
-			Active:  rawRule.Active,
-			Formula: strings.TrimSpace(rawRule.Formula),
+			Name:          firstNonBlank(rawRule.FullName, filepath.Base(path)),
+			Active:        rawRule.Active,
+			Formula:       strings.TrimSpace(rawRule.Formula),
+			BooleanFilter: strings.TrimSpace(rawRule.BooleanFilter),
+			Criteria:      ruleCriteriaItems(objectNameFromWorkflowPath(path), rawRule.CriteriaItems),
 		}
 		ruleCanRunActions := rawRule.Active && len(rawRule.Actions) > 0
 		if ruleCanRunActions && !workflowBooleanFilterSupported(rawRule.BooleanFilter, len(rawRule.CriteriaItems)) {
-			diagnostics = append(diagnostics, unsupported(path, rule.Name, "workflow booleanFilter is not supported; criteriaItems use implicit AND"))
+			diagnostics = append(diagnostics, unsupported(path, rule.Name, "workflow booleanFilter is not supported; only AND, OR and brackets are"))
 			continue
-		}
-		for _, rawCriteria := range rawRule.CriteriaItems {
-			rule.Criteria = append(rule.Criteria, storage.WorkflowCriteriaItem{
-				Field:     trimObjectPrefix(strings.TrimSpace(rawCriteria.Field)),
-				Operation: strings.TrimSpace(rawCriteria.Operation),
-				Value:     strings.TrimSpace(rawCriteria.Value),
-			})
 		}
 		for _, action := range rawRule.Actions {
 			actionType := strings.TrimSpace(action.Type)
@@ -453,6 +448,9 @@ func workflowBooleanFilterSupported(filter string, criteriaItems int) bool {
 	if filter == "" {
 		return true
 	}
+	if strings.Count(filter, "(") != strings.Count(filter, ")") {
+		return false
+	}
 	filter = strings.ReplaceAll(filter, "(", " ")
 	filter = strings.ReplaceAll(filter, ")", " ")
 	tokens := strings.Fields(filter)
@@ -469,7 +467,7 @@ func workflowBooleanFilterSupported(filter string, criteriaItems int) bool {
 			expectCriterion = false
 			continue
 		}
-		if !strings.EqualFold(token, "AND") {
+		if !strings.EqualFold(token, "AND") && !strings.EqualFold(token, "OR") {
 			return false
 		}
 		expectCriterion = true

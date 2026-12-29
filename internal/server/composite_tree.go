@@ -60,6 +60,9 @@ func (s *Server) handleCompositeTree(w http.ResponseWriter, r *http.Request, par
 		writeSalesforceError(w, errUnknownObject, "unknown object "+parts[0])
 		return
 	}
+	if s.refuseDocument(w, r, objectName) {
+		return
+	}
 	var body struct {
 		Records *[]map[string]json.RawMessage `json:"records"`
 	}
@@ -183,7 +186,7 @@ func (s *Server) decodeCompositeTreeRecord(w http.ResponseWriter, objectName str
 			children = append(children, compositeTreeChildRecord{Record: record, ParentField: parentField, ReferenceID: childReferenceID})
 		}
 	}
-	record, err := recordFromRawFields(objectName, "", fields)
+	record, err := s.recordFromRawFields(objectName, "", fields)
 	if err != nil {
 		writeSalesforceError(w, errMalformedJSON, err.Error())
 		return storage.Record{}, nil, "", false
@@ -289,6 +292,7 @@ func (s *Server) handleCompositeGraph(w http.ResponseWriter, r *http.Request, ve
 	// Each graph sees earlier successes. Keep them staged until one save
 	// can publish the request without another writer coming between graphs.
 	staged := s
+	changed := false
 	for _, graph := range body.Graphs {
 		next := staged.Org.Clone()
 		child := staged.compositeChild(&next)
@@ -312,15 +316,22 @@ func (s *Server) handleCompositeGraph(w http.ResponseWriter, r *http.Request, ve
 			if isCompositeMutationMethod(resolved.Method) {
 				hasMutation = true
 			}
-			response := child.executeCompositeSubrequest(r, version, resolved)
+			response := child.executeCompositeSubrequest(r, version, resolved, true)
 			if response.HTTPStatusCode >= 400 {
 				hasFailure = true
 			}
 			references[resolved.ReferenceID] = response.Body
 			subresponses = append(subresponses, response)
 		}
-		if hasMutation && !hasFailure {
+		if hasMutation && hasFailure {
+			staged.skipHandles(&child)
+			for i := range subresponses {
+				dropQueryLinks(subresponses[i].Body)
+			}
+			haltSubresponses(graph.CompositeRequest, subresponses)
+		} else {
 			staged = &child
+			changed = changed || hasMutation
 		}
 		responses = append(responses, map[string]any{
 			"graphId":      graph.GraphID,
@@ -330,16 +341,14 @@ func (s *Server) handleCompositeGraph(w http.ResponseWriter, r *http.Request, ve
 			},
 		})
 	}
-	if staged != s {
+	if changed {
 		if err := s.commitOrg(*staged.Org); err != nil {
 			writeSalesforceError(w, errStoreFailure, err.Error())
 			return
 		}
-		s.queryLocators = staged.queryLocators
-		s.queryOrder = staged.queryOrder
-		s.nextQueryID = staged.nextQueryID
-		s.bulkQueryJobs = staged.bulkQueryJobs
-		s.nextBulkJobID = staged.nextBulkJobID
+	}
+	if staged != s {
+		s.keepHandles(staged)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"graphs": responses})
 }

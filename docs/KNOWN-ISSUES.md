@@ -5,15 +5,24 @@
 In one update of several rows, an object with workflow field updates and
 record-triggered flows takes each row's workflow and flows in turn, as in
 0.5.4. Salesforce documents workflow rules before flows for the whole batch;
-no capture covers it yet.
+no capture covers it yet. A flow of such an object can use one DML statement
+for each row.
 
-If a workflow field update starts the update triggers again and an after update trigger refuses the record with `addError`, Glade ignores the refusal and keeps the record.
+## Criteria of rules
+
+- Auto-response rules on Case compare text with letter case, and a list such as
+  `Open,Closed` as one text. A saved test on Salesforce does not show which entry
+  answered, so this is not checked. Rules on Lead ignore letter case.
+- Glade does not evaluate escalation rules.
+- Criteria sharing rules work on the Subject of a private Case, with one
+  criterion and read access for one public group. Glade leaves out the others,
+  also a list with an empty element, such as `Open,`, and a list after
+  `startsWith` or `notContain`.
+- The filter of a duplicate rule compares text as Salesforce does. Other types of
+  fields are not checked: letter case counts in a picklist, and a rule whose
+  filter uses `greaterOrEqual` or `lessOrEqual` finds no duplicates.
 
 ## Query locators
-
-A Composite Graph that only reads drops the query cursor it created, so the
-next paged query can reuse its `nextRecordsUrl` and the graph's URL then
-returns that query's page.
 
 Standard REST and Tooling query pages stay in memory for up to two days
 on a running server. Restarting the server, replacing the org, a data reset or
@@ -22,10 +31,6 @@ The two-day deadline follows the Salesforce specification and has been
 tested with a simulated clock. The scratch-org checks covered immediate
 replay and cursor counts. They did not wait two days to measure expiration.
 Glade's local batchSize URL parameter still uses bounded storage.
-
-A row fetched through `Database.getQueryLocator` or a cursor has null in its
-`UserRecordAccess` fields, such as `HasReadAccess`. Query the record directly
-to read them.
 
 ## DataWeave
 
@@ -70,6 +75,25 @@ For saved tests that depend on exact totals,
 [calibrate the startup baseline](CONFIG.md#calibrating-the-saved-test-heap)
 against the target org.
 
+The CPU reading is a count of work, not Salesforce's measured milliseconds. Each
+statement, loop pass and SOQL or DML row adds a microsecond, and each DML
+statement that saves rows a millisecond, so it is far below Salesforce's figure
+for code that saves records. It only moves forward within a transaction,
+triggers included. Each asynchronous job counts its own. A SOAP debug log at
+level Debugonly prints the last value that `Limits.getCpuTime()` returned, as
+Salesforce does.
+
+A future, Queueable or Finalizer writes a debug log of its own, as in
+Salesforce. `glade exec` writes these beside the caller's log. `glade server`
+keeps them as `ApexLog` records, which `sf apex list log`, `sf apex get log`
+and VS Code read. It records them for executeAnonymous requests that ask for a
+log, as `sf apex run` does; there are no trace flags, the caller's own log is
+in the response only, and jobs queued by other requests have no record. A user
+reads the logs of their own jobs, a System Administrator all of them. Profiles
+set no field permissions on `ApexLog`, so only an explicit permission row hides
+a field or the body. Each transaction of a batch has its own log. A scheduled
+class runs when its time comes, outside the request, and has no record. It holds 100 logs or 5 MB in memory until you stop it.
+
 Readings in batch, scheduled, queueable and future jobs follow the captured
 Salesforce readings in most cases at Apex APIs 50–68, but not in all. Glade
 can undercount storage used by a `finally` block and child query results
@@ -107,8 +131,8 @@ other report definitions still require Salesforce.
 Start `glade server --db <path>` or `glade dev lwc --db <path>` to run
 delayed Queueables, scheduled batches and Apex schedules. The startup message
 shows how many jobs are waiting. Pass `--no-jobs` to leave them waiting.
-`glade db ui` leaves them waiting too. Another server on the same database
-can still take a job.
+`glade db ui` leaves them waiting too, and says so when a save starts one.
+Another server on the same database can still take a job.
 
 Jobs run with the submitting user's access. In a standalone database,
 the worker can run callbacks declared in anonymous Apex or saved through
@@ -130,7 +154,7 @@ Check any external effects before you submit a failed job again. Each delayed
 successor waits for its own delay. A Queueable chain stops after 100
 callbacks. Check `AsyncApexJob.ExtendedStatus` for the failure.
 
-A delayed job keeps each map key and set member where you added it and does not call its `hashCode` when it starts, like an immediate job. It has not been measured whether Salesforce files keys with their own `hashCode` again at that point.
+A job calls the `hashCode` of its map keys and set members again when it starts, as in Salesforce, but Glade keeps each one where you added it. A key that you changed after you added it can be found in Salesforce and not in Glade, or the other way round. That has not been measured. A job that `Test.stopTest` runs does not call `hashCode` again.
 
 After a schedule name is reused, `System.pauseJobByName` can pause the completed job and leave the new one running. Use `System.pauseJobById` with the new trigger ID.
 
@@ -178,9 +202,30 @@ test inventory. Installed package tests are outside that inventory.
 
 When another process saves to the same database, `glade server`,
 `glade db ui` and `glade dev lwc --db` start a new server on the same
-address. Downloads already in progress can finish. Start open Bulk and
-Metadata jobs and queries again, refresh Visualforce forms and request
-new access tokens. Your browser stays signed in.
+address. Downloads already in progress can finish. Query cursors, Bulk
+jobs, Metadata job results and the logs of jobs last. Request new access tokens. A
+Visualforce form opened before is refused; the page that says so shows what
+you entered. Your browser stays signed in. If a long request is still
+running as the new server takes over, cursors and jobs end with the old one.
+Of the finished Bulk and Metadata results, each such start keeps the newest 32
+of a kind, and fewer when they hold more than 100,000 rows together. Bulk API
+v1 jobs that are still open stay, with their newest batch results up to the
+same number of rows. A Bulk job and its results are open to its creator and to
+users with Manage Data Integrations. Salesforce documents
+that rule for aborting a job; for reading one it has not been measured. The
+list of upload jobs still shows the jobs of all users.
+
+All of that ends when the other process resets the database, loads a fixture
+in replace mode or gives the org another ID: an old record ID can then name
+another record. Do not reset a database with Glade 0.5.5 or older while a newer
+server on it has an upload open: the server may not notice, and the upload can
+change a new record.
+
+A form open in `glade db ui` can still be saved after another process saves,
+and after `glade db ui` itself starts again on the same address. If its record
+was changed since you opened the form, the first save is refused and the form
+shows what is saved now beside what you typed. After a reset the form is
+refused for good; copy what you typed before you reload the page.
 
 - A write that overlaps another process's save can fail. If a write is still
   running when the new server is ready, the server waits briefly, then
@@ -191,8 +236,6 @@ new access tokens. Your browser stays signed in.
   serving its previous data. A full save would overwrite the other process's
   changes and is refused. A manual restart can discard a record counter
   repaired after a conflicting insert.
-- Records saved in the database manager (`glade db ui` and its local routes)
-  do not run Apex triggers, so a trigger's `addError` does not stop them.
 - Creating an `ApexClass` or a `MetadataContainer` through the Tooling API
   needs the Author Apex permission in Salesforce. Glade does not check it, and
   the behavior there has not been measured.
@@ -202,23 +245,25 @@ new access tokens. Your browser stays signed in.
 - A queueable that a Visualforce page submits can report a different exception
   for a denied insert at API 50.0, and keeps the describe and publish access of
   the page's future method, which differs from Salesforce.
-- A save through the local server's data APIs does not run Apex, for any user,
-  as in 0.5.4. This covers REST records, collections, composite and tree
-  requests, Bulk 1.0 and 2.0, SOAP, the UI API, Lightning record saves and
-  Visualforce Remote Objects.
-  - Triggers do not run, also not those of a parent whose roll-up changes. A
-    trigger's `addError` does not stop the save, and the jobs, email and events
-    that a trigger would start do not start.
-  - Record-triggered flows run once for each record, one record after the other,
-    before and after the save. A flow does not see later records of the request.
-  - If a flow calls an Apex action, the save is refused with `requires Apex
-    action execution support`. A flow's asynchronous and scheduled paths do not
-    run.
-  - A platform event that the save or its flow publishes is stored, but its
-    triggers and flows do not run.
-
-  DML in Apex runs all of this, for example from anonymous Apex, a controller
-  or a test.
+- A save through the local server's data APIs runs the project's Apex triggers.
+  In a project without triggers, a record-triggered flow of a single record or of
+  an upsert by external ID runs once for each record, after the save only, and a
+  save whose flow calls an Apex action is refused with `requires Apex action
+  execution support`. Record collections and Bulk inserts, updates and deletes
+  run their flows for the whole batch, with Apex actions.
+- Visualforce Remote Objects store text that a field cannot hold, such as `abc`
+  in a number or a date, if the save runs no trigger or flow. Lightning record
+  saves and the UI API do so for checkboxes only. All of them refuse it for
+  datetimes and times. REST, Bulk API and SOAP refuse it for every field.
+- A datetime that a page of 0.5.5 or older stored without a time zone, such as
+  `2026-12-28T10:11`, keeps its text. Apex throws a `System.TypeException` when it
+  uses the value. Enter the datetime again to repair it.
+- A Lightning or UI API save refuses text that is no datetime or time with
+  `Invalid datetime format: soon` or `Invalid time format: soon`. The wording
+  follows the captured one for dates. Salesforce's own was not captured.
+- An upsert by external ID inside a composite request answers 204 without a body
+  for a known record. The answer of a single request, 200, is captured; that of a
+  subrequest is not.
 - Include `Name` or `Alias` when importing `AutomatedProcess` users. If both
   are missing, REST queries show the two imported records under the platform
   names, but Glade cannot tell which of them runs event triggers.
@@ -227,11 +272,17 @@ new access tokens. Your browser stays signed in.
   old generated format. An edit or import in that same format with no audit
   history is indistinguishable from a project default. Check those settings
   after upgrading.
-- If two earlier servers are still sending downloads, a request that needs
-  another reload can return HTTP 503. Retry once a download finishes.
+- If requests are still running on two earlier servers, a request that needs
+  another one can return HTTP 503. Retry once a request finishes.
 
-The playground does not read such a write. Its next saved run, seed or reset is
-refused, and it asks you to restart it. Before using
+The playground loads such a write before its next run or view. A save that
+another process overtakes is refused; run it again. The first reset or example
+load over records you have not seen in the database view is refused too, and
+leaves your workspace files as they are. With `--examples`, opening the page
+loads the first example only while the database holds no records of yours. If
+the changed database cannot be
+loaded, runs and the database view report that until you start the playground
+again. Before using
 `glade playground --reset-on-start`, close other programs that use the same
 database. Glade checks for open Glade connections and active SQLite
 transactions. An older Glade version or another SQLite tool can keep an
@@ -272,9 +323,21 @@ their starting point. Their behavior on Salesforce is unverified.
   `getPopulatedFieldsAsMap`.
 - After `record.Parent = null`, `getPopulatedFieldsAsMap` can list `Parent` in
   Glade and not in Salesforce, or the reverse.
-- A queried `Case.Owner.Name` gives a record in Glade; Salesforce gave `null` in
-  one measurement. `Task.Who` and `Task.What` report `Contact` or `Account` where
-  Salesforce reports `Name`.
+- In a test without `SeeAllData=true`, `Owner` is null in Salesforce when the
+  owner is a user or queue from before the test, such as the user who runs it.
+  Glade gives the owner. This is so for each field of `Owner` on a Case, Lead,
+  Task, Event or custom record, also in a child list, a batch or behind another
+  lookup, and a filter such as `Owner.Name = 'x'` finds nothing. Both give the
+  owner when the test or its `@TestSetup` creates or updates that user, and
+  through `TYPEOF Owner`, `Account.Owner`, `CreatedBy`, `GROUP BY Owner.Name` and
+  formula fields. A test that has to pass in both creates the owner itself.
+- In system mode, `Who.Title`, `Who.Phone`, `Who.Email` and `What.Phone` give the
+  value of the contact, lead or account in Glade. In Salesforce they are always
+  null, and a filter on them finds nothing. In user mode Glade does the same.
+- `Owner.NameOrAlias` is refused, and so are `NameOrAlias`, `Username` and
+  `IsActive` through `What` and `IsActive` through `Who`. Salesforce gives a value.
+- In a test, `Task.Who` is null in Salesforce when it is the contact of a person
+  account that the test created. Glade gives its `Name`.
 
 ## Roll-up summary fields
 
@@ -285,7 +348,8 @@ their starting point. Their behavior on Salesforce is unverified.
 - When two parents reject an undelete, a failed row can have fewer error
   messages in Glade. Check the result for each row.
 - A formula over a roll-up can show another value in an after delete trigger.
-- If a workflow rule or an after-save flow changes a field that a roll-up adds up, the parent's validation rules and update triggers still see the total from before the change during that save. The stored total is right afterwards.
+- A merge of Cases does not run the flows before the delete of the Cases that it
+  takes away. This has not been measured on Salesforce.
 - After a merge, a query with `ALL ROWS` still shows the last totals of the record
   that was merged away. This has not been measured on Salesforce.
 - In a partial update of a list with several object types, a parent that refuses its
@@ -315,11 +379,38 @@ fields after a clone or a call to `StandardSetController.getRecords()`.
 After a permission set insert, Glade can report mixed DML before the field
 access error.
 
+## Fields of Account
+
+In a project without a scratch definition or `org.features`, Glade does not
+know your org. The field map of `Account` then has `RecordTypeId` and
+`IsCustomerPortal`, which an org without record types and portals lacks. For
+the exact list of a plain Developer org, declare it, for example with
+`{"edition": "Developer"}` in `config/project-scratch-def.json`. A record type
+of `Account` in your project then brings `RecordTypeId` back.
+
+In a project that declares no org, the field map of `Account` is longer inside
+`System.runAs` than outside it, whoever the user is: it also has `Division`,
+`BillingStateCode`, `BillingCountryCode`, `ShippingStateCode` and
+`ShippingCountryCode`. A test that compares the two counts can fail. With a
+declared Developer or Enterprise org both maps have the same fields.
+
+In a declared Developer org the field map leaves `IsCustomerPortal` out, but
+Glade still compiles, queries and writes the field. Salesforce does not know it
+there, and refuses `put` of the field in an Enterprise org too.
+
 ## Upserts
 
 - If a row conflicts with stored rows on two unique fields, Glade names one of the
   fields in the error message. Salesforce did not name the field in tests. Do not
   compare the whole message.
+- When `Database.upsert(record, field, false)` refuses a single record that it
+  matches by an external key, `getId()` is null in Glade. From API 53.0 Salesforce
+  gives the ID of the stored record. For a refused new record, `isCreated()` can be
+  false in Glade and is true in Salesforce. Lists and upserts by `Id` give the right
+  ID.
+- A row of SOAP or Bulk that gives both the ID of a parent and its external ID is
+  saved with the ID in Glade. REST and Apex refuse such a row, as Salesforce does.
+  SOAP and Bulk were not compared with Salesforce here.
 
 ## Deleting related records together
 
@@ -367,15 +458,23 @@ different role name or group membership. A query for a new Partner user's
 
 For owner rules on private Accounts, Cases, Opportunities, Leads and Contacts,
 check other external profiles besides Customer Community Plus on Salesforce.
-Also check edits to related records through an Account rule and sharing
-changes after commit.
+In a test with Accounts that all users can edit, Salesforce refused a user-mode
+update of an Account by another user if the same test had changed its owner.
+Glade saves it. The reason in Salesforce is not known.
 
-A query in user mode can return fields of a parent record that sharing hides
-from the user, such as `Parent__r.Name`. Query the parent itself to check
-access.
+In code saved at API 50 to 58, a partial user-mode delete of a standard record
+without the delete permission throws in Glade. Salesforce returns a failed row.
+On records saved before the test, Salesforce also refuses a partial user-mode
+update that names the present `OwnerId`, if the user has only Edit access.
 
-A search `WITH SNIPPET` can return matching text from a field that the user
-cannot read.
+For external users, also check what a share, a team or a rule on an Account
+gives on its Contacts, Cases and Opportunities, and the other way round.
+
+`<`, `<=`, `>` and `>=` on a picklist compare the value. Salesforce compares the
+label, and `<` finds records without a value too. On a multi-select picklist
+Salesforce refuses these operators and `LIKE` ("invalid operator on multipicklist
+field"); Glade answers them. Glade also accepts `LIKE ('a', 'b')` in the text of a
+query, which Salesforce refuses; a bound list works in both.
 
 A search that asks for a function on a field of the parent, such as
 `RETURNING Note__c(Id, toLabel(Parent__r.Status__c))`, returns no value for it.
@@ -385,7 +484,10 @@ Glade does not check every lookup or manual share of a standard record.
 Check changes to required lookups on Salesforce. Transferring an Opportunity
 whose Account is hidden can return a different error code.
 
-A Contact report over all records shows and counts private Contacts that the running user cannot open when the user can read their Account.
+A report lists the saved records but follows the shares of the running
+transaction. A share that you add or remove before the report runs already
+changes what it lists. Save the shares first and run the report in a later
+transaction.
 
 ## Package dependencies
 
@@ -403,9 +505,11 @@ can read your own object of that name. `record.ns__Field__c` still fails to
 compile when `record` is declared with your custom object's name without the
 prefix.
 
-While `glade dev vf` or `glade dev lwc` runs, a package you add to `glade.yml`
-counts from the next class you save. Its own objects and labels appear after a
-restart.
+While `glade dev vf` or `glade dev lwc` runs, some setup changes wait for a
+restart: networks, sites, email templates, reports and dashboards, and grants
+you take out of a permission set or profile. A database also keeps the
+permission sets, profiles, roles and queues it was made with. The terminal and
+the page say so.
 
 ## Labels of package artifacts
 
@@ -420,17 +524,49 @@ that lists only names fails the same way. Declare the package's source, or an
 artifact built from it, under `project.managedPackageDependencies`. If your
 project is the package itself, set `namespace` in `sfdx-project.json`.
 
+## Whole numbers from flows
+
+A whole number that a flow's Update Records element sets as a literal on a Number
+field without decimal places reads as 50.0 in a trigger, as on Salesforce. Numbers
+from a Create Records element, a variable, a constant or a formula, and those for
+other fields, read as 50. No capture covers them.
+
+## Apex actions called from flows
+
+- The REST resource `actions/custom/apex` is not available on the local server.
+  A call is refused with a message that says so.
+- `Invocable.Action.invoke()` calls the method once for each invocation.
+  Salesforce makes one call with a list of all of them. An exception of the
+  method has no code in the result, where Salesforce gives `APEX_FAILED`.
+- A number that a flow passes on keeps no trailing zeros of its field, formula or
+  variable: 1.5 where Salesforce gives 1.50.
+- An Id of 15 characters has 18 in the list that the method receives. Salesforce
+  keeps 15 until the method reads it as an Id.
+
 ## Flow statements
 
-After a save of several records, a flow can use one DML statement for each record, as in 0.5.4, if its Create Records element comes with another element that reads or writes records, a fault path, a record variable, a subflow or a second flow that reads records. A save of more than about 150 records can then reach the DML limit in Glade. Glade does not support a Delete Records element in a flow that runs before a delete.
+A delete with partial success is made again without the refused records, as in Salesforce. Static variables keep what both attempts did, and only the last one counts toward the limits.
 
-A delete with partial success is made again without the refused records. If a flow before the delete creates records, a trigger on those records runs once for each group of neighboring records that can be deleted, and once for each refused record. With about 50 or more refused records spread over one delete and a query in that trigger, the delete can reach the limit of 100 queries. It is also slower than in 0.5.4: 5 to 8 seconds instead of 0.2 for 2,000 records of which every third is refused. Delete fewer records at a time.
+If a flow before a delete writes a number that the parent's roll-up adds up, for records of the same delete, the parent's update triggers run once more and see a total with the new number. Salesforce counts the old number until the record is gone. The total that is stored in the end is the same.
 
-In a save with partial success, if records that a flow creates are refused for three or more rows, Glade can refuse the other rows too, with "Too many retries of batch save".
+Interviews of one save that write different values to the same record share one
+statement of at most twelve parts, as on Salesforce. A flow that runs before a
+delete still uses one statement for each value. No capture covers this case.
 
-If a flow and its subflow each have a Create Records element with the same name, the subflow can lose the ID of its new record. A later element that uses the ID then writes an empty lookup, without an error. Give the elements different names.
+## Refused values and triggers
 
-A Bulk request, or a request with `allOrNone` false, that saves several opportunity products through the local server can set the `Amount` of an Opportunity to 0. This needs a workflow that writes `TotalPrice`, a flow that refuses the line after that, another line that is saved, and an Opportunity without products whose `Amount` was typed in. The answer does not mention the lost amount. Send these lines through REST with `allOrNone` true, or one by one. Quotes and orders are not affected.
+Glade refuses a value that its field cannot hold with the answer of Salesforce, whoever
+writes it, and runs the triggers of the other records as often. Some cases differ:
+
+- A flow after the save writes an inactive picklist value into its own record by an element
+  with a fault path. The fault path starts before the `before update` triggers run again.
+  No capture shows what Salesforce does there. Without a fault path they run once more in
+  both.
+- `Approval.process` is not available, so the field updates of an approval do not run.
+
+A flow formula that does more than name a percent field, such as
+`{!$Record.Rate__c} + 0.1`, reads 25.5 % as 0.255. Salesforce reads 25.5 there. A flow
+that copies the field is right.
 
 ## Flow queries
 
@@ -486,6 +622,10 @@ computes and Glade does not.
 The queries of a flow that Apex starts, with `Flow.Interview` or an action, do
 not count toward the SOQL limit. Salesforce counts them and fails the interview
 with a `FlowException`.
+
+When the queries of several records of a save have different filters and find
+some of the same records, Glade counts those records once toward the limit of
+query rows. No capture covers this case.
 
 ## Time zones
 
@@ -549,6 +689,10 @@ documents.
 - In anonymous Apex, `Database.query` with `WITH SYSTEM_MODE` can return
   permission set assignments directly or in a child query where Salesforce
   raises `System.SecurityException`.
+- A REST query of `UserRecordAccess.HasReadAccess` and the other access fields
+  of a record gives them as flat keys, such as `"UserRecordAccess.HasReadAccess"`.
+  Glade nests the fields of other parents in an object. The form in Salesforce
+  has not been captured.
 - The local server keeps unrestricted data access for administrators, projects
   without permission files and users whose profile it cannot resolve. For other
   users, some standard field lists and write flags still differ from Salesforce.
@@ -562,21 +706,31 @@ documents.
 - A custom profile with View All Data and no object grant can create, edit and
   delete `Asset`, `Contract`, `Holiday`, `Task` and `Event` in Glade, as in
   0.5.4. View All Data gives only reading in Salesforce.
-- Glade does not know which user permission opens `Organization`, `Profile`
-  or `Holiday` to a custom profile without object grants. It refuses them only
-  to a user who holds no user permission, and otherwise answers as 0.5.4 did.
 - With the standard `CommerceUser` permission set, some users without
   administrator access can read `Order`, `Product2`, `Pricebook2` or
   `Individual` in Salesforce while Glade's Apex describe reports the object as
   not accessible.
 - Any signed-in user of the local server can open another user's Bulk jobs and
   their results, and can change list views. Salesforce may refuse this.
+- `Database.update(record, false, AccessLevel.USER_MODE)` throws
+  `System.SecurityException` for a user without any right on a custom object.
+  Salesforce returns a failed row with `CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY`.
+- Over REST, a `PATCH` of a record of an object that the user cannot read answers
+  400 with `INVALID_FIELD` or `INSUFFICIENT_ACCESS_OR_READONLY`. Salesforce answers
+  404 `NOT_FOUND`.
+- A muted app, tab, Apex class or page of a permission set group is not muted.
 - In `System.runAs`, Glade refuses to move a detail record to another master
   that the user owns, and saves a system-mode update that sets a lookup the
   user cannot read. Salesforce does the reverse in both cases.
 
 ## Apex query checks
 
+- An administrator can use a custom field of a standard object without a field grant
+  in user-mode queries, searches and saves, and `Security.stripInaccessible` keeps
+  it. On `Account` this holds only through a lookup, such as `Account.Secret__c` in a
+  query of `Case`. Salesforce refuses such a field, and Glade refuses it to other
+  users. Describe in tests does report the missing grant. Deploy the field permission
+  in a profile or an assigned permission set.
 - With `WITH SECURITY_ENFORCED`, an administrator can read a custom `User`
   field without a field grant through `Owner`, `CreatedBy` or
   `LastModifiedBy`. For a restricted user, Glade refuses some queries that
@@ -604,10 +758,6 @@ describe `v60.0`, `v62.0` or `v65.0` to `v68.0`, and a REST search or a
 Bulk job of `/services/async` `v60.0` or `v65.0` to `v68.0`. Use a version
 listed by `/services/data`. Apex classes are unaffected.
 
-At API 67, a REST custom lookup insert with reserved characters in a missing
-parent ID reports `MALFORMED_ID`. Salesforce reports
-`INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY` for the captured request.
-
 A `ROLLUP` query in Apex, or on more than one field, can return its subtotal
 and grand total rows in another order than Salesforce.
 
@@ -622,9 +772,21 @@ A Blob that is not UTF-8 text reads as empty in Glade 0.5.4 and earlier once
 
 ## Windows
 
-Glade ships native archives for macOS and Linux on amd64 and arm64. There is
-no native Windows archive or Windows installer. The walkthrough has not
-been verified on Windows or WSL.
+Native Windows support is new. A release has amd64 and arm64 zip archives only
+when they passed the release check on Windows. Most of the test suite runs on
+macOS and Linux only, and the walkthroughs have not been followed on Windows.
+
+- The persistent test server is not available on Windows. `glade test serve`,
+  `glade test daemon stop` and `glade test --connect` stop with a message that
+  says so. `glade test` runs the tests in its own process, and
+  `glade test --daemon --watch`, which VS Code uses, keeps one running.
+- Not tried on Windows yet: a junction or symbolic link as toolchain or program
+  folder, attestation checks with the real GitHub CLI, the Scoop and winget
+  manifests, the full-screen terminal views, and the VS Code extension.
+- In Windows PowerShell 5.1, the installer refuses a `GLADE_HOME` so deep that
+  a toolchain file would pass 259 characters. PowerShell 7 has no such limit.
+- Terminal input that does not come from a console, such as a pipe, is read as
+  UTF-8 and not in the system code page.
 
 ## Classes saved before API 50
 

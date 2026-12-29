@@ -797,11 +797,12 @@ func compileFlowSource(path string, data []byte, processBuilderSkip, metadataAPI
 			}
 			formula := flowExpressionValue(assignment.Value, formulas)
 			rule.FieldUpdates = append(rule.FieldUpdates, flowMarkUnread(storage.WorkflowFieldUpdate{
-				Name:         firstNonBlank(update.Name, update.Label, field),
-				Field:        field,
-				LiteralValue: flowLiteralValue(assignment.Value),
-				Formula:      formula,
-				SourceField:  flowLookupSourceFieldValueUnlessFormula(assignment.Value, formula, variables, raw.RecordLookups),
+				Name:             firstNonBlank(update.Name, update.Label, field),
+				Field:            field,
+				LiteralValue:     flowLiteralValue(assignment.Value),
+				Formula:          formula,
+				SourceField:      flowLookupSourceFieldValueUnlessFormula(assignment.Value, formula, variables, raw.RecordLookups),
+				FlowUpdateNumber: flowUpdateNumber(assignment.Value, formula),
 			}, assignment.Value))
 		}
 	}
@@ -822,7 +823,7 @@ func compileFlowSource(path string, data []byte, processBuilderSkip, metadataAPI
 		rule.RecordCreates = append(rule.RecordCreates, recordCreate)
 	}
 	for _, action := range raw.ActionCalls {
-		flowAction, ok := modeledFlowActionCall(action, formulas, variables, raw.RecordLookups)
+		flowAction, ok := modeledFlowActionCall(action, formulas, variables, raw.RecordLookups, raw.Constants)
 		if !ok {
 			diagnostics = append(diagnostics, flowUnsupported(path, name, fmt.Sprintf("action node %q is not a modeled Apex action", firstNonBlank(action.Name, action.Label, action.ActionName))))
 			continue
@@ -1786,6 +1787,10 @@ func flowDecisionRightValue(value flowValueXML) string {
 	return ""
 }
 
+func flowUpdateNumber(value flowValueXML, formula string) bool {
+	return formula == "" && strings.TrimSpace(value.NumberValue) != "" && strings.TrimSpace(value.StringValue) == "" && strings.TrimSpace(value.ElementReference) == ""
+}
+
 func flowLiteralValue(value flowValueXML) string {
 	switch {
 	case strings.TrimSpace(value.StringValue) != "":
@@ -2654,7 +2659,7 @@ func flowPopulateBranchBody(branch storage.FlowBranch, target, stop string, raw 
 					}
 					// An update of the whole record is a step where another update of
 					// the record has a filter: it stores what the flow assigned before.
-					if len(updates) > 0 || len(update.Filters) == 0 && flowFiltersTheRecord(raw) {
+					if len(updates) > 0 || flowSavesDeletedRecord(raw, update) || len(update.Filters) == 0 && flowFiltersTheRecord(raw) {
 						branch.Steps = append(branch.Steps, step)
 					}
 				}
@@ -2811,7 +2816,7 @@ func flowPopulateBranchBody(branch storage.FlowBranch, target, stop string, raw 
 			}
 			modeled = true
 			fault := strings.TrimSpace(action.FaultConnector.TargetReference)
-			if flowAction, ok := modeledFlowActionCall(action, formulas, variables, raw.RecordLookups); ok {
+			if flowAction, ok := modeledFlowActionCall(action, formulas, variables, raw.RecordLookups, raw.Constants); ok {
 				branch.Actions = append(branch.Actions, flowAction)
 				branch.Steps = append(branch.Steps, storage.FlowStep{Kind: "action", FaultTarget: fault, Action: flowAction})
 			} else {
@@ -3271,11 +3276,12 @@ func modeledFlowRecordUpdates(update flowRecordUpdateXML, formulas map[string]st
 		}
 		formula := flowExpressionValue(assignment.Value, formulas)
 		updates = append(updates, flowMarkUnread(storage.WorkflowFieldUpdate{
-			Name:         firstNonBlank(update.Name, update.Label, field),
-			Field:        field,
-			LiteralValue: flowLiteralValue(assignment.Value),
-			Formula:      formula,
-			SourceField:  flowRecordUpdateAssignmentSource(assignment.Value, formula, variables, lookups),
+			Name:             firstNonBlank(update.Name, update.Label, field),
+			Field:            field,
+			LiteralValue:     flowLiteralValue(assignment.Value),
+			Formula:          formula,
+			SourceField:      flowRecordUpdateAssignmentSource(assignment.Value, formula, variables, lookups),
+			FlowUpdateNumber: flowUpdateNumber(assignment.Value, formula),
 		}, assignment.Value))
 	}
 	return updates, true
@@ -3346,11 +3352,12 @@ func modeledFlowRecordUpdate(update flowRecordUpdateXML, formulas map[string]str
 		}
 		formula := flowExpressionValue(assignment.Value, formulas)
 		out.InputAssignments = append(out.InputAssignments, flowMarkUnread(storage.WorkflowFieldUpdate{
-			Name:         field,
-			Field:        field,
-			LiteralValue: flowLiteralOrVariableValue(assignment.Value, variables),
-			Formula:      formula,
-			SourceField:  flowRecordUpdateAssignmentSource(assignment.Value, formula, variables, lookups),
+			Name:             field,
+			Field:            field,
+			LiteralValue:     flowLiteralOrVariableValue(assignment.Value, variables),
+			Formula:          formula,
+			SourceField:      flowRecordUpdateAssignmentSource(assignment.Value, formula, variables, lookups),
+			FlowUpdateNumber: flowUpdateNumber(assignment.Value, formula),
 		}, assignment.Value))
 	}
 	return out, true
@@ -3659,12 +3666,20 @@ func flowTriggerTypeDML(triggerType string) bool {
 	}
 }
 
+// flowSavesDeletedRecord reports an Update Records element that saves what earlier
+// elements assigned to $Record, in a flow before a delete.
+// NATIVE delete_flow_order/org.tsv FoSelfTest.selfAsg_* istest 50.0 62.0 67.0 68.0.
+func flowSavesDeletedRecord(raw flowXML, update flowRecordUpdateXML) bool {
+	return strings.EqualFold(strings.TrimSpace(raw.Start.TriggerType), "RecordBeforeDelete") &&
+		strings.EqualFold(strings.TrimSpace(update.InputReference), "$Record")
+}
+
 func flowUpdatesTriggeringRecord(input string) bool {
 	input = strings.ToLower(strings.TrimSpace(input))
 	return input == "" || input == "$record" || input == "record" || input == "$record__prior"
 }
 
-func modeledFlowActionCall(action flowActionCallXML, formulas map[string]string, variables map[string]flowVariableXML, lookups []flowRecordLookupXML) (storage.FlowAction, bool) {
+func modeledFlowActionCall(action flowActionCallXML, formulas map[string]string, variables map[string]flowVariableXML, lookups []flowRecordLookupXML, constants []flowConstantXML) (storage.FlowAction, bool) {
 	actionType := strings.TrimSpace(action.ActionType)
 	if actionType != "" && !strings.EqualFold(actionType, "apex") && !flowBuiltinActionType(actionType) {
 		return storage.FlowAction{}, false
@@ -3704,14 +3719,17 @@ func modeledFlowActionCall(action flowActionCallXML, formulas map[string]string,
 				sourceField = reference
 			}
 		}
-		out.Inputs = append(out.Inputs, flowMarkUnread(storage.WorkflowFieldUpdate{
+		update := storage.WorkflowFieldUpdate{
 			Name:         name,
 			Field:        name,
 			LiteralValue: flowLiteralOrVariableValue(input.Value, variables),
 			Formula:      formula,
 			SourceField:  sourceField,
-		}, input.Value))
-
+		}
+		if strings.EqualFold(actionType, "apex") || actionType == "" {
+			flowApexActionLiteral(&update, input.Value, constants)
+		}
+		out.Inputs = append(out.Inputs, flowMarkUnread(update, input.Value))
 	}
 	for _, output := range action.OutputParameters {
 		name, target := strings.TrimSpace(output.Name), strings.TrimSpace(output.AssignToReference)
