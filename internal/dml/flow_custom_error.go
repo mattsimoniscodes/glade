@@ -10,6 +10,8 @@ import (
 type flowCustomErrorFailure struct {
 	cause           error
 	capturedFormula bool
+	// wholeSave refuses all records of the save, not only its own.
+	wholeSave bool
 	// source is the triggering record of an after-save interview.
 	source storage.ID
 }
@@ -46,11 +48,12 @@ func flowSelfUpdateRefusal(rule storage.FlowRule, id storage.ID, err error) erro
 	result := resultFromError("", err)
 	detail := processUpdateDetail(result)
 	if api, ok := apexversion.Major(rule.APIVersion); ok && api >= 67 {
-		detail = "The flow tried to update these records: " + string(id) + ". This error occurred: " + result.StatusCode + ": " + result.Error + ". You can look up ExceptionCode values in the <a href='https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_concepts_core_data_objects.htm#'>SOAP API Developer Guide</a>."
+		detail = "The flow tried to update these records: " + storage.ID18(string(id)) + ". This error occurred: " + result.StatusCode + ": " + result.Error + ". You can look up ExceptionCode values in the <a href='https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_concepts_core_data_objects.htm#'>SOAP API Developer Guide</a>."
 	}
 	return &ProcessFailure{
 		Result: failedResult("", processFailureMessage(rule, "CANNOT_EXECUTE_FLOW_TRIGGER: "+detail), result.StatusCode, nil),
 		Failed: map[storage.ID]bool{id: true},
+		cause:  err,
 	}
 }
 

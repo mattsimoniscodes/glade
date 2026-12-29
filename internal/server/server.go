@@ -43,11 +43,14 @@ type Server struct {
 	repairedSequences map[string]uint64
 	generation        uint64
 	dbGeneration      uint64
+	apexLogs          apexLogStore
 	owner             *RestartingServer
 	users             int // protected by owner.mu
 
 	// RequireDBGeneration rejects unversioned writes on the dedicated DB UI listener.
 	RequireDBGeneration bool
+	// JobsWait says that this process does not run the delayed jobs of its database.
+	JobsWait bool
 
 	Source       SourceMetadata
 	LimitProfile string
@@ -76,6 +79,7 @@ type Server struct {
 	queryExpiryTimer       *time.Timer
 	queryTimerDeadline     time.Time
 	nextQueryID            int
+	earlierCursors         []issuedCursors // newest first
 	bulkQueryJobs          map[string]bulkQueryJob
 	bulkIngestJobs         map[string]bulkIngestJob
 	nextBulkJobID          int
@@ -94,6 +98,7 @@ type Server struct {
 
 	visualforceViewStateMu     sync.Mutex
 	visualforceViewStateSecret []byte
+	previousViewStateSecret    []byte // of the server this one replaced
 }
 
 type queryLocatorState struct {
@@ -238,7 +243,7 @@ func NewWithStoreAndSource(org *storage.OrgState, store interface{ Save(storage.
 		org.AdvanceStoredIDSequences()
 	}
 	processUsers := removeSeededProcessUser(org)
-	s := &Server{Org: org, processUsers: processUsers, dbGeneration: newGeneration(), Store: store, Source: source, VisualforceHTMLUserID: configuredVisualforceHTMLUserID()}
+	s := &Server{Org: org, processUsers: processUsers, dbGeneration: databaseGeneration(store, org), Store: store, Source: source, VisualforceHTMLUserID: configuredVisualforceHTMLUserID()}
 	s.toolingSourceErr = s.restoreToolingRecords()
 	return s
 }
@@ -282,11 +287,19 @@ func (s *Server) setProjectRuntime(index typesys.Index, runtime *vm.VM, runtimeE
 
 // ReloadProjectState returns any validation error that prevents publication.
 func (s *Server) ReloadProjectState(source SourceMetadata, index typesys.Index, runtime *vm.VM, runtimeErr error) error {
+	return s.reloadProjectState(source, index, runtime, runtimeErr, nil)
+}
+
+func (s *Server) reloadProjectState(source SourceMetadata, index typesys.Index, runtime *vm.VM, runtimeErr error, refresh ProjectOrgRefresh) error {
 	if s == nil {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.refreshProjectOrg(index, refresh); err != nil {
+		log.Printf("project reload failed: %v", err)
+		return err
+	}
 	// Validate the project before replacing the live runtime. Saved sources
 	// are overlaid below, so keep their stream positions until then.
 	subscribers := s.Org
@@ -810,7 +823,8 @@ func restVersionUnservedNatively(requested string) restVersionNativeState {
 	return restVersionServed
 }
 
-// The direct limits and Composite captures span API 50–68.
+// The direct limits and Composite captures span API 50–68. PATCH of a
+// collection: testdata/conformance/request_values_routes/org.tsv "collection update".
 func capturedCompositeLimitsRequest(r *http.Request, version string) bool {
 	if capturedRESTMajor(version) == 0 || r.URL.RawQuery != "" || r.URL.ForceQuery {
 		return false
@@ -820,10 +834,21 @@ func capturedCompositeLimitsRequest(r *http.Request, version string) bool {
 	switch path {
 	case base + "/composite":
 		return bodylessGET(r) || r.Method == http.MethodPost
-	case base + "/composite/batch", base + "/composite/graph", base + "/composite/sobjects", base + "/composite/tree/Account":
+	case base + "/composite/batch", base + "/composite/graph":
 		return r.Method == http.MethodPost
+	case base + "/composite/sobjects":
+		return r.Method == http.MethodPost || r.Method == http.MethodPatch
 	case base + "/limits":
 		return bodylessGET(r)
+	}
+	// NATIVE testdata/conformance/request_values_routes/org.tsv "tree" and
+	// "collection upsert", 50.0 62.0 67.0 68.0.
+	if object, ok := strings.CutPrefix(path, base+"/composite/tree/"); ok {
+		return r.Method == http.MethodPost && object != "" && !strings.Contains(object, "/")
+	}
+	if target, ok := strings.CutPrefix(path, base+"/composite/sobjects/"); ok {
+		object, key, typed := strings.Cut(target, "/")
+		return r.Method == http.MethodPatch && typed && object != "" && key != "" && !strings.Contains(key, "/")
 	}
 	return false
 }

@@ -1,6 +1,11 @@
 package vm
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/glade-sh/glade/internal/dml"
+	"github.com/glade-sh/glade/internal/storage"
+)
 
 func recordCopiesVM(t *testing.T) *VM {
 	t.Helper()
@@ -119,5 +124,28 @@ func TestRecordsShareFields(t *testing.T) {
 	}
 	if len(machine.recordCopies.seen)+len(machine.recordCopies.fields) != 0 {
 		t.Fatal("the search keeps containers alive")
+	}
+}
+
+// The rows of a flow belong to no variable. A flow that saves row by row must
+// not look through all live records each time.
+func TestFlowRowsAreNotSearchedForCopies(t *testing.T) {
+	defer SetRecordPathVerification(false)()
+	for _, flow := range []bool{true, false} {
+		machine := recordCopiesVM(t)
+		machine.Globals["rows"] = List(accountWithRef(42, "Acme"))
+		var results []dml.Result
+		var err error
+		if row := (storage.Record{Object: "Account", Fields: map[string]storage.Value{"Name": storage.StringValue("New")}}); flow {
+			results, err = machine.saveFlowRows("insert", []storage.Record{row}, dml.Options{}, &Result{})
+		} else {
+			results, err = machine.applyDML("insert", List(vmValueFromRecord(row)), true, "", dml.Options{}, &Result{})
+		}
+		if err != nil || len(results) != 1 || !results[0].Success {
+			t.Fatalf("flow %v: %+v, %v", flow, results, err)
+		}
+		if searched := machine.recordCopies.seen != nil; searched == flow {
+			t.Errorf("flow %v: searched %v", flow, searched)
+		}
 	}
 }

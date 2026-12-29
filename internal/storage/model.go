@@ -172,13 +172,23 @@ type orgQueryContext struct {
 		ReadField(string, string) bool
 		LookupParent(string, ObjectState, ID) (Record, bool)
 	}
+	// ParentVisible answers for a parent that a projection of an Apex query
+	// reads. Nil shows every parent.
+	ParentVisible func(object string, parent Record) bool
+	// HidesSetLicenses makes License of a permission set null in a projection.
+	HidesSetLicenses bool
 	// DisplayUser holds the time zone and locale of a read projection, whose
 	// own User rows are only those its reader selected.
 	DisplayUser      *Record
 	RESTQueryVersion string
 	// EarlierChildNames keeps the child relationship names that Glade 0.5.4
 	// built, for code saved before API 50.
-	EarlierChildNames       bool
+	EarlierChildNames bool
+	// NamedLookupsOnly refuses a path through a standard lookup without a
+	// relationship name (StandardLookupUnnamed).
+	NamedLookupsOnly bool
+	// NullNameColumns is that of the ExecutionContext of the query.
+	NullNameColumns         bool
 	ToolingQueryVersion     string
 	formulaUserID           ID
 	formulaPermissionFields map[string]Value
@@ -194,6 +204,7 @@ type OrgState struct {
 	sourceNamespaces []string
 	localJobs        map[ID]LocalJob
 	localClaim       *localJobLease
+	replacements     uint64 // saved under metaOrgReplacements
 	localJobClock    func() time.Time
 	// The Tooling request version belongs to the running named test.
 	testToolingAPIVersion string
@@ -1041,14 +1052,18 @@ type WorkflowTask struct {
 	Protected        bool   `json:"protected,omitempty"`
 }
 
+// RuleUserPrefix starts the field of a rule criterion on the running user.
+const RuleUserPrefix = "$User."
+
 type WorkflowRule struct {
-	Name         string                 `json:"name"`
-	Active       bool                   `json:"active,omitempty"`
-	Formula      string                 `json:"formula,omitempty"`
-	Criteria     []WorkflowCriteriaItem `json:"criteria,omitempty"`
-	FieldUpdates []WorkflowFieldUpdate  `json:"fieldUpdates,omitempty"`
-	EmailAlerts  []WorkflowEmailAlert   `json:"emailAlerts,omitempty"`
-	Tasks        []WorkflowTask         `json:"tasks,omitempty"`
+	Name          string                 `json:"name"`
+	Active        bool                   `json:"active,omitempty"`
+	Formula       string                 `json:"formula,omitempty"`
+	BooleanFilter string                 `json:"booleanFilter,omitempty"`
+	Criteria      []WorkflowCriteriaItem `json:"criteria,omitempty"`
+	FieldUpdates  []WorkflowFieldUpdate  `json:"fieldUpdates,omitempty"`
+	EmailAlerts   []WorkflowEmailAlert   `json:"emailAlerts,omitempty"`
+	Tasks         []WorkflowTask         `json:"tasks,omitempty"`
 }
 
 type WorkflowCriteriaItem struct {
@@ -1083,8 +1098,10 @@ type WorkflowFieldUpdate struct {
 	Field        string `json:"field"`
 	LiteralValue string `json:"literalValue,omitempty"`
 	// FlowLiteralString marks a present string literal, including an empty one.
-	FlowLiteralString bool   `json:"flowLiteralString,omitempty"`
-	Formula           string `json:"formula,omitempty"`
+	FlowLiteralString bool `json:"flowLiteralString,omitempty"`
+	// FlowUpdateNumber marks a number that a flow's Update Records has as a literal.
+	FlowUpdateNumber bool   `json:"flowUpdateNumber,omitempty"`
+	Formula          string `json:"formula,omitempty"`
 	// FlowFrameFormula marks an individually selected record-triggered Flow formula.
 	FlowFrameFormula bool   `json:"flowFrameFormula,omitempty"`
 	SourceField      string `json:"sourceField,omitempty"`
@@ -3040,6 +3057,35 @@ func (v Value) Clone() Value {
 		}
 	}
 	return out
+}
+
+// FieldValuesEqual compares two values of a field as its keys, filters and rules
+// do: numbers by value, and text without its case unless the field keeps it.
+func FieldValuesEqual(field Field, left, right Value) bool {
+	switch {
+	case left.Kind == ValueString && right.Kind == ValueString:
+		return left.String == right.String || !field.CaseSensitive && strings.EqualFold(left.String, right.String)
+	case left.Kind == ValueID && right.Kind == ValueString:
+		return string(left.ID) == right.String
+	case left.Kind == ValueString && right.Kind == ValueID:
+		return left.String == string(right.ID)
+	case left.Kind == ValueInteger || left.Kind == ValueDecimal:
+		return SameNumber(left, right)
+	case left.Kind != right.Kind:
+		return false
+	}
+	switch left.Kind {
+	case ValueNull:
+		return true
+	case ValueDate, ValueDateTime, ValueBlob:
+		return left.String == right.String
+	case ValueBoolean:
+		return left.Boolean == right.Boolean
+	case ValueID:
+		return left.ID == right.ID
+	default:
+		return false
+	}
 }
 
 func ValuesEqual(left, right Value) bool {

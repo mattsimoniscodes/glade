@@ -95,6 +95,14 @@ func (vm *VM) defaultRunAsPrivateTextUpdate(op string, value Value) bool {
 // C137 DEFAULT denials distinguish unreadable objects from readable objects
 // without write permission. Explicit modes keep their own enforcement path.
 func (vm *VM) defaultRunAsDMLDenial(op string, value Value) error {
+	err := vm.defaultRunAsDMLDenialUnnoted(op, value)
+	if err != nil {
+		vm.noteDefaultRunAsDML(op, value, err)
+	}
+	return err
+}
+
+func (vm *VM) defaultRunAsDMLDenialUnnoted(op string, value Value) error {
 	if !vm.runAsSecureDefaults() && !(op == "delete" && vm.runAsSecureDefaultsAnyContext()) {
 		return nil
 	}
@@ -215,6 +223,14 @@ func (vm *VM) runAsUndeleteException(results []dml.Result, objectName string) er
 // from 58. Upsert reports the inaccessible fields in a DmlException. See the
 // sharing_access_modes d1 rows and C137_353-359/374-380 for read-only grants.
 func (vm *VM) explicitRunAsObjectDMLDenial(op string, value Value, legacyUndeleteInput bool) error {
+	err := vm.explicitRunAsObjectDMLDenialUnnoted(op, value, legacyUndeleteInput)
+	if err != nil {
+		vm.noteExplicitRunAsDML(op, value, legacyUndeleteInput, err)
+	}
+	return err
+}
+
+func (vm *VM) explicitRunAsObjectDMLDenialUnnoted(op string, value Value, legacyUndeleteInput bool) error {
 	switch op {
 	case "insert", "update", "delete", "upsert", "undelete":
 	default:
@@ -290,6 +306,14 @@ func (vm *VM) explicitRunAsObjectDMLDenial(op string, value Value, legacyUndelet
 // DELETE_FAILED. An unreadable object fails insert rows with the denied-entity
 // text (C137_198/240, d1_10). Mixed lists keep the old path.
 func (vm *VM) explicitRunAsPartialFailures(op string, value Value, explicitAllOrNoneIDList bool) ([]dml.Result, bool) {
+	results, handled := vm.explicitRunAsPartialFailuresUnnoted(op, value, explicitAllOrNoneIDList)
+	if handled && hasDMLFailures(results) {
+		vm.noteExplicitRunAsRows(op, value, explicitAllOrNoneIDList, results)
+	}
+	return results, handled
+}
+
+func (vm *VM) explicitRunAsPartialFailuresUnnoted(op string, value Value, explicitAllOrNoneIDList bool) ([]dml.Result, bool) {
 	version := vm.currentSourceExecutionPolicy().APIVersion
 	// NATIVE limited_profile_baseline_access. A partial USER_MODE insert
 	// returns an object denial in each SaveResult, including on older APIs.
@@ -360,6 +384,14 @@ func (vm *VM) explicitRunAsPartialFailures(op string, value Value, explicitAllOr
 // unreadable or readonly lists: each row is a failed SaveResult without writes.
 // Mixed permission lists and partially writable objects retain their old path.
 func (vm *VM) defaultRunAsInsertFailures(value Value) ([]dml.Result, bool) {
+	results, handled := vm.defaultRunAsInsertFailuresUnnoted(value)
+	if handled && hasDMLFailures(results) {
+		vm.noteDefaultInsertRows(value, results)
+	}
+	return results, handled
+}
+
+func (vm *VM) defaultRunAsInsertFailuresUnnoted(value Value) ([]dml.Result, bool) {
 	if !vm.runAsSecureDefaults() || value.Kind != ValueList || len(value.Coll.GetList()) == 0 {
 		return nil, false
 	}
@@ -448,6 +480,14 @@ func (vm *VM) defaultRunAsSOQLDenial(query soql.Query) error {
 // on a readable object that lacks the delete grant returns a DELETE_FAILED row
 // for each record, with the statement TypeException's message.
 func (vm *VM) defaultRunAsDeleteFailures(value Value) ([]dml.Result, bool) {
+	results, handled := vm.defaultRunAsDeleteFailuresUnnoted(value)
+	if handled && hasDMLFailures(results) {
+		vm.noteDefaultDeleteRows(value, results)
+	}
+	return results, handled
+}
+
+func (vm *VM) defaultRunAsDeleteFailuresUnnoted(value Value) ([]dml.Result, bool) {
 	if !vm.runAsSecureDefaults() || value.Kind != ValueList || len(value.Coll.GetList()) == 0 {
 		return nil, false
 	}

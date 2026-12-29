@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/glade-sh/glade/internal/apexast"
+	"github.com/glade-sh/glade/internal/dml"
 	"github.com/glade-sh/glade/internal/storage"
 )
 
@@ -1393,19 +1394,21 @@ func (vm *VM) invokeCustomApexAction(action Value, invocation Value, result *Res
 		result = &Result{}
 	}
 	request := Object(elementType)
-	if invocablePrimitiveElement(elementType) {
-		request = Null
+	requestType := vm.qualifyFlowActionElementType(method, elementType)
+	if _, record := vm.invocableRecordInputType(requestType); !record && vm.flowActionPlainType(requestType) {
+		request = typedNull(elementType)
 		if invocation.Kind == ValueMap {
 			for _, key := range invocation.Coll.GetMapOrder() {
 				parameter := invocation.Coll.GetMapKeys()[key]
-				if parameter.Kind != ValueString || parameter.Text != method.Params[0].Name {
-					return Null, false, fmt.Errorf("Unknown invocation parameter: %s", parameter.String())
+				if parameter.Kind != ValueString || !strings.EqualFold(parameter.Text, method.Params[0].Name) {
+					return Null, false, unknownActionParameter(name, parameter.String())
 				}
-				request = invocation.Coll.GetMap()[key]
+				if request, err = vm.invocableActionInput(elementType, invocation.Coll.GetMap()[key], name, "Parameter "+method.Params[0].Name, false); err != nil {
+					return Null, false, err
+				}
 			}
 		}
 	} else {
-		requestType := vm.qualifyFlowActionElementType(method, elementType)
 		if class, ok := vm.lookupClass(requestType); ok && !class.PlatformType {
 			// The action constructs each request before applying named inputs.
 			// Omitted fields keep their initialized values, including null.
@@ -1435,6 +1438,13 @@ func (vm *VM) invokeCustomApexAction(action Value, invocation Value, result *Res
 			value, err = vm.invocableRequestRecordListInput(requestType, keyValue.Text, value)
 			if err != nil {
 				return Null, false, err
+			}
+			if field, _, declared := vm.lookupField(requestType, keyValue.Text); declared {
+				if value, err = vm.invocableActionInput(field.Type, value, name, "Variable "+field.Name, true); err != nil {
+					return Null, false, err
+				}
+			} else if class, found := vm.lookupClass(requestType); found && flowActionDeclaresInputs(class) && vm.newRefusals() {
+				return Null, false, unknownActionVariable(name, keyValue.Text)
 			}
 			vm.setObjectFieldValue(&request, keyValue.Text, value)
 		}
@@ -1486,6 +1496,11 @@ func invocableActionErrors(err error) Value {
 		errorValue.Fields["code"] = String(fault.code)
 	case *invocableFlowActionParameterError:
 		errorValue.Fields["code"] = String("UNKNOWN_EXCEPTION")
+	case *dml.FlowActionRefusal:
+		errorValue.Fields["code"] = String(fault.Code)
+	case *dml.FlowActionInputError:
+		errorValue.Fields["code"] = String("UNKNOWN_EXCEPTION")
+		errorValue.Fields["message"] = String("An error occurred. Try again, or contact Salesforce Customer Support and provide this error ID: 0-0 (0)")
 	}
 	errors.SetList(append(errors.Coll.GetList(), errorValue))
 	return errors

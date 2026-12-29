@@ -200,6 +200,26 @@ func flowRecordWithWritten(held, record storage.Record, definition storage.Objec
 	return held
 }
 
+// keepSource remembers the record of the flow before an update of $Record. The function it
+// returns takes a refused update back from every place where a later element or the end of
+// the flow could read it.
+func (frame *flowFrame) keepSource(record *storage.Record) func() {
+	key := flowFrameKey("$Record")
+	before, written, respelled := record.Clone(), frame.written, frame.respelled
+	held, found := frame.records[key]
+	if found {
+		held = held.Clone()
+	}
+	return func() {
+		*record, frame.written, frame.respelled = before, written, respelled
+		if found {
+			frame.records[key] = held
+		} else {
+			delete(frame.records, key)
+		}
+	}
+}
+
 // recordFieldCount is the number of fields that a record has a value or a null for. It
 // falls when a write drops another spelling of its field.
 func recordFieldCount(record storage.Record) int {
