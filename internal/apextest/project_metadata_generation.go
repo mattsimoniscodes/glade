@@ -228,7 +228,7 @@ func captureVisualforceRuntimeInputs(p project.Project, generation *runtimeMetad
 
 func visualforceRuntimeInputGroups(q project.Project) [][]string {
 	return [][]string{q.VisualforcePageFiles, q.VisualforceComponentFiles,
-		q.EmailTemplateFiles, q.FlowFiles, q.LabelFiles, q.TranslationFiles,
+		q.EmailTemplateFiles, q.FlowFiles, q.QuickActionFiles, q.LabelFiles, q.TranslationFiles,
 		q.StaticResourceFiles, q.StaticResourceMetas, q.MessageChannelFiles,
 		q.TabFiles, q.ProfileFiles, q.PermissionSetFiles, q.PermissionSetGroupFiles}
 }

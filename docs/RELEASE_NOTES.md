@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Case, Task and Opportunity saves keep IsClosed and IsWon in sync with
+  status and stage changes made by flows and workflow rules. The project's value sets
+  for task statuses and opportunity stages count, too.
+- The filters of Get, Update and Delete Records follow Salesforce for every field type,
+  formula fields and roll-ups included. A percent formula compares as 5 and not as 0.05.
+  A formula resource, `$Label`, `$Organization.Id` and `$Profile.Name` can be the value.
+  Filters joined by `or` or by numbers such as `1 AND (2 OR 3)` run in all three elements.
+  **Look at your flows:** a Delete Records element that finds no record now fails the save,
+  as in Salesforce, unless it has a fault path. Before, that held only for some filters.
+  Where Glade has no measured answer, the element fails and changes nothing.
+- In saved Apex tests, a Standard User running under `System.runAs` sees the
+  Classic app and its tabs when the group grants access. A muted or missing
+  grant hides them. Queries of custom setting and custom metadata grants
+  return the same ID as `EntityDefinition.DurableId`.
+- A single owner submission to an ad hoc approver can run its initial
+  workflow field update in API 62 tests. Flow currency errors preserve the
+  two decimal places of a Number formula. A failed insert whose Flow 67
+  long-text error names the record no longer reuses that ID on the next insert.
+- Flows reject empty checkbox writes at older versions and reject UserMode
+  without an API version. Apex actions roll back failed writes, return outputs
+  by position and report missing outputs and conversion errors. Interview
+  inputs support more global values and pass empty formula results as null.
+
 <a name="v055"></a>
 
 ## v0.5.5 - 2026-12-29

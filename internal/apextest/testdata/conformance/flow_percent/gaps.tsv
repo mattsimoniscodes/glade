@@ -1,0 +1,2 @@
+id	line	apis	native	glade
+HpTest.t_pct_b_equal		62.0	OBS 25.5: number null, percent null, text null, box true ; empty: REFUSED INVALID_TYPE_ON_FIELD_IN_RECORD {OutB: value not of required type: }	RuntimeError: OutB: value not of required type:
