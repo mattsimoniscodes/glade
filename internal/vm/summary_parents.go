@@ -344,7 +344,7 @@ func (r *summaryParentRun) save(turn int, group []dml.SummaryUpdate, failures ma
 	// NATIVE parent_self_update/org.tsv, @IsTest at 50.0, 62.0, 67.0 and 68.0
 	drop(vm.preflightTriggerSelfReferenceFailures("update", records, nil))
 	if vm.hasBeforeSaveFlowForDML(records) {
-		drop(vm.applyParentBeforeSaveFlows(records, r.result))
+		drop(vm.applyParentBeforeSaveFlows(records, r.result, r.engine))
 	}
 	rows, err := vm.runTriggers(triggerTimingBefore, "update", records, before, r.result)
 	if err != nil {
@@ -475,16 +475,24 @@ func (r *summaryParentRun) automate(records, before []storage.Record) ([]dml.Res
 // errors refuse a parent before its triggers run. A flow that fails in another
 // way leaves its parent as it was.
 //
-// NATIVE parent_refusal/org.tsv flowb methods, @IsTest at 50.0, 62.0, 67.0 and 68.0
-func (vm *VM) applyParentBeforeSaveFlows(records []storage.Record, result *Result) []dml.Result {
+// NATIVE parent_refusal/org.tsv flowb methods, and parent_self_update/org.tsv flow_long and
+// flow_small, where a value that does not fit refuses all parents of the save, @IsTest at
+// 50.0, 62.0, 67.0 and 68.0
+func (vm *VM) applyParentBeforeSaveFlows(records []storage.Record, result *Result, engine *dml.Engine) []dml.Result {
 	rows := make([]dml.Result, len(records))
-	for i, record := range records {
+	for i := range rows {
 		rows[i].Success = true
-		changed := []storage.Record{record.Clone()}
-		if err := vm.applyBeforeSaveFlows(changed, result); err == nil {
+	}
+	for i := 0; i < len(records); i++ {
+		changed := []storage.Record{records[i].Clone()}
+		var part string
+		if err := vm.applyBeforeSaveFlows(changed, result, func(_ int, reason string) { part = reason }); err == nil {
+			engine.ContinueFlowSave(changed[0].ID, part)
 			records[i] = changed[0]
 		} else if failure, custom := dml.FlowCustomErrorFailureResult(err); custom {
-			rows[i] = failure
+			if rows[i] = failure; dml.FlowRefusesWholeSave(err) {
+				i = refuseSaveBatch(rows, i, failure)
+			}
 		}
 	}
 	return rows
@@ -571,9 +579,11 @@ func (vm *VM) summaryParentMayRefuse(engine *dml.Engine, object string) bool {
 
 // NATIVE parent_refusal sumBad, upsert_order oneKindSave and
 // parents_and_totals_rows refusedLine. One detail type reaches its
-// parent's update triggers with the rows that passed validation.
-func (vm *VM) parentTurnBeforeRetry(engine *dml.Engine, op string, input []storage.Record, results []dml.Result) bool {
-	if (op != "insert" && op != "update") || !recordsShareSingleObject(input) {
+// parent's update triggers with the rows that passed validation. So does a delete
+// whose flows run before its triggers (delete_flow_order/org.tsv FoSumTest istest
+// 50.0 62.0 67.0 68.0); other deletes have no captured row.
+func (vm *VM) parentTurnBeforeRetry(engine *dml.Engine, op string, flowsFirst bool, input []storage.Record, results []dml.Result) bool {
+	if (op != "insert" && op != "update" && !flowsFirst) || !recordsShareSingleObject(input) {
 		return false
 	}
 	for _, row := range results {
